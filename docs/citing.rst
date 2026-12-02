@@ -60,6 +60,11 @@ Software citation metadata
 
 Machine-readable metadata for the library's preferred citation is available in
 `CITATION.cff <https://github.com/NL-BioImaging/biomero/blob/main/CITATION.cff>`_.
+The same metadata is available in the CodeMeta format as
+`codemeta.json <https://github.com/NL-BioImaging/biomero/blob/main/codemeta.json>`_,
+which is generated from ``CITATION.cff`` with
+``cffconvert --format codemeta --outfile codemeta.json``; CI checks that the two
+stay in sync.
 For reproducibility, also report the BIOMERO version used. The software archive
 DOI for all BIOMERO versions is
 `10.5281/zenodo.8108214 <https://doi.org/10.5281/zenodo.8108214>`_.

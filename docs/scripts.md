@@ -326,3 +326,20 @@ days; a failed cleanup only logs a warning.
 For manual operation, Image Transfer exports inputs, Remote Conversion changes
 formats when required, and the appropriate result script retrieves outputs.
 `SLURM_CellPose_Segmentation.py` is a manual example, not the general runner.
+
+## Notes on individual scripts
+
+- **Example Minimal Slurm Script** has command injection for the SSH user as a
+  feature. Do not install it if you do not trust your users with your Slurm
+  cluster; recent releases no longer include it.
+- **Slurm Get Update** runs while you wait for a job: it tries to read a `%`
+  progress from the job's logfile, so it only works for workflows that log a `%`.
+- **Slurm Run Workflow Batched** runs several `Slurm Run Workflow` jobs in
+  parallel by batching the input images into smaller chunks (for example 64
+  images into 2 batches of 32), and polls all of them.
+- **Slurm CellPose Segmentation** only runs the `CellPose` workflow (if
+  configured). Transfer the data first with `Slurm Image Transfer` and retrieve
+  the results afterwards with `Slurm Get Results`.
+
+You are encouraged to create your own custom scripts. Note the copy-left
+license enforced by OME.

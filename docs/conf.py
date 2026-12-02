@@ -40,6 +40,8 @@ extensions = [
     'myst_parser'
 ]
 
+myst_heading_anchors = 4
+
 templates_path = ['_templates']
 exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 

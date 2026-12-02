@@ -49,7 +49,7 @@ declarations specify the maintained component versions.
 - **`SLURM_check_setup.py`**: Validate BIOMERO configuration
 - **`SLURM_Cownary.py`**: Run a fixed, admin-only lolcow cownary to verify SSH, Slurm scheduling, configured shared storage, and Singularity execution end to end. It accepts no command or path input and inherits BIOMERO's default partition, global `sbatch_*` settings, and configured Apptainer cache, temporary, and bind paths without allowing them to override the fixed cownary job scope.
 - **`Tail_logs.py`**: View recent BIOMERO log entries (admin only)
-- **`Example_Minimal_Slurm_Script.py`**: Administrator-only example for ad-hoc SSH diagnostics on the Slurm cluster. NL-BIOMERO does not install it by default.
+- **`Example_Minimal_Slurm_Script.py`**: Administrator-only example for ad-hoc SSH diagnostics on the Slurm cluster. NL-BIOMERO does not install it by default. It has literal command injection for the SSH user as a feature: do not install it if you do not trust your users with your Slurm cluster.
 
 ### Workflow Process
 1. **Export**: Selected data transferred from OMERO to SLURM cluster
@@ -327,19 +327,21 @@ For manual operation, Image Transfer exports inputs, Remote Conversion changes
 formats when required, and the appropriate result script retrieves outputs.
 `SLURM_CellPose_Segmentation.py` is a manual example, not the general runner.
 
-## Notes on individual scripts
+## Example scripts
 
-- **Example Minimal Slurm Script** has command injection for the SSH user as a
-  feature. Do not install it if you do not trust your users with your Slurm
-  cluster; recent releases no longer include it.
-- **Slurm Get Update** runs while you wait for a job: it tries to read a `%`
-  progress from the job's logfile, so it only works for workflows that log a `%`.
-- **Slurm Run Workflow Batched** runs several `Slurm Run Workflow` jobs in
-  parallel by batching the input images into smaller chunks (for example 64
-  images into 2 batches of 32), and polls all of them.
-- **Slurm CellPose Segmentation** only runs the `CellPose` workflow (if
-  configured). Transfer the data first with `Slurm Image Transfer` and retrieve
-  the results afterwards with `Slurm Get Results`.
+The basic interaction from OMERO with this library currently is through our BIOMERO.scripts, which are just a set of OMERO scripts using this library for all the steps one needs to run a image analysis workflow from OMERO on Slurm and retrieve the results back into OMERO.
 
-You are encouraged to create your own custom scripts. Note the copy-left
-license enforced by OME.
+We have provided the BIOMERO.scripts at https://github.com/NL-BioImaging/biomero-scripts (see [Installation and upgrades](#installation-and-upgrades)).
+
+For example, [workflows/Slurm Run Workflow](https://github.com/NL-BioImaging/biomero-scripts/blob/master/__workflows/SLURM_Run_Workflow.py) should provide an easy way to send data to Slurm, run the configured and chosen workflow, poll Slurm until jobs are done (or errors) and retrieve the results when the job is done. This workflow script uses some of the other scripts, like
+
+- [`data/Slurm Image Transfer`](https://github.com/NL-BioImaging/biomero-scripts/blob/master/_data/_SLURM_Image_Transfer.py): to export your selected images / dataset / screen as TIFF files to a Slurm dir.
+- [`data/Slurm Get Results`](https://github.com/NL-BioImaging/biomero-scripts/blob/master/_data/SLURM_Get_Results.py): to import your Slurm job results back into OMERO as a zip, dataset or attachment.
+
+Other example OMERO scripts are:
+
+- [`data/Slurm Get Update`](https://github.com/NL-BioImaging/biomero-scripts/blob/master/_data/SLURM_Get_Update.py): to run while you are waiting on a job to finish on Slurm; it will try to get a `%` progress from your job's logfile. Depends on your job/workflow logging a `%` of course.
+- [`workflows/Slurm Run Workflow Batched`](https://github.com/NL-BioImaging/biomero-scripts/blob/master/__workflows/SLURM_Run_Workflow_Batched.py): This will allow you to run several `workflows/Slurm Run Workflow` in parallel, by batching your input images into smaller chunks (e.g. turn 64 images into 2 batches of 32 images each). It will then poll all these jobs.
+- [`workflows/Slurm CellPose Segmentation`](https://github.com/NL-BioImaging/biomero-scripts/blob/master/__workflows/SLURM_CellPose_Segmentation.py): This is a more primitive script that only runs the actual workflow `CellPose` (if correctly configured). You will need to manually transfer data first (with `Slurm Image Transfer`) and manually retrieve data afterward (with `Slurm Get Results`).
+
+You are encouraged to create your own custom scripts. Do note the copy-left license enforced by OME.

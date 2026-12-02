@@ -1,6 +1,6 @@
 # Installation and setup
 
-How to install the `biomero` library, what your Slurm and OMERO servers need, and how to connect them. For a complete ready-made deployment use [NL-BIOMERO](https://github.com/NL-BioImaging/NL-BIOMERO) instead (see the [README Quickstart](readme_link.md)).
+How to install the `biomero` library, what your Slurm and OMERO servers need, and how to connect them. For a complete ready-made deployment use [NL-BIOMERO](https://github.com/NL-BioImaging/NL-BIOMERO) instead (see the [README Quickstart](https://nl-bioimaging.github.io/biomero/readme_link.html#quickstart)).
 
 The package includes the `SlurmClient` class, which provides **SSH-based connectivity** and interaction with a [Slurm](https://slurm.schedmd.com/quickstart.html) (high-performance compute) cluster. The package enables users to submit jobs, monitor job status, retrieve job output, and perform other Slurm-related tasks. Additionally, the package offers functionality for configuring and managing paths to Slurm data and Singularity images (think Docker containers...), as well as specific FAIR image analysis workflows and their associated repositories. 
 
@@ -100,7 +100,7 @@ Your OMERO _server_ node needs to have:
     - My examples on github: `https://github.com/NL-BioImaging/biomero-scripts`
     - Install those at `/opt/omero/server/OMERO.server/lib/scripts/slurm/`, e.g. `git clone https://github.com/NL-BioImaging/biomero-scripts.git <path>/slurm`
 
-!!*NOTE*: Do not install [Example Minimal Slurm Script](https://github.com/NL-BioImaging/biomero-scripts/blob/master/Example_Minimal_Slurm_Script.py) if you do not trust your users with your Slurm cluster. It has literal Command Injection for the SSH user as a **FEATURE**. 
+!!*NOTE*: Do not install [Example Minimal Slurm Script](https://github.com/NL-BioImaging/biomero-scripts/blob/master/admin/Example_Minimal_Slurm_Script.py) if you do not trust your users with your Slurm cluster. It has literal Command Injection for the SSH user as a **FEATURE**. 
 
 
 
@@ -149,7 +149,6 @@ To connect an OMERO processor to a Slurm cluster using the `biomero` library, us
     - `cd /opt/omero/server/OMERO.server/lib/scripts`
     - `git clone https://github.com/NL-BioImaging/biomero-scripts.git slurm`
 
-!!*NOTE*: Do not install [Example Minimal Slurm Script](https://github.com/NL-BioImaging/biomero-scripts/blob/master/Example_Minimal_Slurm_Script.py) if you do not trust your users with your Slurm cluster. It has literal Command Injection for the SSH user as a **FEATURE**. 
 
 5. Install [BIOMERO.scripts](https://github.com/NL-BioImaging/biomero-scripts/) requirements:
     - **If you installed `biomero[full]`**: All required dependencies (`ezomero`, `tifffile`, `omero-metadata`, `omero-cli-zarr`) are already included

@@ -735,9 +735,9 @@ In our example, we have aggregates (spots) outside of the nucleus and we want to
 </section>
 <section id="import-data-to-omero">
 <h2>1. Import data to OMERO<a class="headerlink" href="#import-data-to-omero" title="Permalink to this heading"></a></h2>
-<p>Import <a class="reference internal" href="#./images/Cells.tif"><span class="xref myst">data</span></a> as you would normally.</p>
+<p>Import <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/docs/tutorials/images/Cells.tif">data</a> as you would normally.</p>
 <p>We use this image ‘Cells.tif’, shown as part of this png with a mask here:</p>
-<p><img alt="Nuclei label image" src="https://github.com/NL-BioImaging/biomero/blob/main/resources/tutorials/images/nuclei_labels.png?raw=true" /></p>
+<p><img alt="Nuclei label image" src="_images/nuclei_labels.png" /></p>
 </section>
 <section id="extract-masks-with-cellpose">
 <h2>2. Extract masks with Cellpose<a class="headerlink" href="#extract-masks-with-cellpose" title="Permalink to this heading"></a></h2>
@@ -756,7 +756,7 @@ We store them as images in a new dataset and particularly name them: “{origina
 <p>To estimate the amount of aggregates per cell, we actually need the cytoplasm in our example. Then we can calculate overlap.</p>
 <p>One could segment the cytoplasm, especially in this image (its just channel 1), but we have a Python script that does this algorithmically instead for the fun of it.</p>
 <p>We apply the CellExpansion algorithm on the nuclei mask and estimate the full reach of the cells with new masks.</p>
-<p><img alt="4 images showing cell expansion" src="https://github.com/NL-BioImaging/biomero/blob/main/resources/tutorials/images/cellexpansion.png?raw=true" /></p>
+<p><img alt="4 images showing cell expansion" src="_images/cellexpansion.png" /></p>
 <p>For this, we have to first add it to OMERO:
 We could just add the Python code to a OMERO job script. But then the Processor needs to have the right Python libraries installed.
 Instead, we should package it in a lightweight container with the correct Python environment. This in turn makes the workflow more FAIR.</p>
@@ -1025,7 +1025,7 @@ So now we can connect SSH to our localhost and be forwarded to this Slurm contai
 <p>Congratulations!</p>
 <p>======= 2c. Add SSH config for simple login =======</p>
 <p>But, we can simplify the SSH, and our library needs a simple way to login.</p>
-<p>For this, add <a class="reference internal" href="#../example.config"><span class="xref myst">this</span></a> config file as your <code class="docutils literal notranslate"><span class="pre">~/.ssh/config</span></code>, no extension. See <a class="reference external" href="https://www.ssh.com/academy/ssh/config">here</a> for more information.</p>
+<p>For this, add <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/example.config">this</a> config file as your <code class="docutils literal notranslate"><span class="pre">~/.ssh/config</span></code>, no extension. See <a class="reference external" href="https://www.ssh.com/academy/ssh/config">here</a> for more information.</p>
 <p>Of course, first update the values with those you used to SSH before, e.g.:</p>
 <div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="na">Host slurm</span>
 <span class="w">	</span><span class="na">HostName localhost</span>
@@ -1112,7 +1112,7 @@ c2
 <li><p>Clone my example NL-BIOMERO locally: <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">clone</span> <span class="pre">https://github.com/NL-BioImaging/NL-BIOMERO.git</span></code></p></li>
 <li><p>Fire up the OMERO containers: <code class="docutils literal notranslate"><span class="pre">docker-compose</span> <span class="pre">up</span> <span class="pre">-d</span> <span class="pre">--build</span></code></p></li>
 <li><p>Go to OMERO.web (<code class="docutils literal notranslate"><span class="pre">localhost:4080</span></code>), login <code class="docutils literal notranslate"><span class="pre">root</span></code> pw <code class="docutils literal notranslate"><span class="pre">omero</span></code></p></li>
-<li><p>Upload some images (to <code class="docutils literal notranslate"><span class="pre">localhost</span></code>) with OMERO.Insight or our BIOMERO.importer (e.g. <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/tutorials/images/Cells.tif">Cells.tiff</a>).</p></li>
+<li><p>Upload some images (to <code class="docutils literal notranslate"><span class="pre">localhost</span></code>) with OMERO.Insight or our BIOMERO.importer (e.g. <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/docs/tutorials/images/Cells.tif">Cells.tiff</a>).</p></li>
 <li><p>In web, run the <code class="docutils literal notranslate"><span class="pre">biomero/admin/SLURM</span> <span class="pre">Init</span> <span class="pre">environment</span></code> script (<a class="reference external" href="https://github.com/NL-BioImaging/biomero-scripts/blob/master/admin/SLURM_Init_environment.py">here</a>)</p></li>
 </ol>
 <details>
@@ -1159,7 +1159,7 @@ c2
 </pre></div>
 </div>
 <p>======= slurm-config.ini =======</p>
-<p>Let us setup the library’s config file <a class="reference internal" href="#../slurm-config.ini"><span class="xref myst">slurm-config.ini</span></a> correctly.</p>
+<p>Let us setup the library’s config file <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini">slurm-config.ini</a> correctly.</p>
 <p>Now, the <code class="docutils literal notranslate"><span class="pre">biomero</span></code> library by default expects the <code class="docutils literal notranslate"><span class="pre">Slurm</span></code> ssh connection to be called <code class="docutils literal notranslate"><span class="pre">localslurm</span></code>, but you can adjust it to whatever you named your ssh <em>Host</em> in config, like <code class="docutils literal notranslate"><span class="pre">slurm</span></code>.</p>
 <p>In this Docker setup, the config file is located at the <code class="docutils literal notranslate"><span class="pre">biomeroworker</span></code> folder and in the Dockerfile it is copied to <code class="docutils literal notranslate"><span class="pre">/etc/</span></code>, where the library will pick it up.</p>
 <p>Let’s use these values:</p>
@@ -1198,7 +1198,7 @@ c2
 </pre></div>
 </div>
 <p>We have put all the storage paths on <code class="docutils literal notranslate"><span class="pre">/data/my-scratch/</span></code> and named the SSH Host connection <code class="docutils literal notranslate"><span class="pre">slurm</span></code>.</p>
-<p>The other values we can keep as <a class="reference internal" href="#../slurm-config.ini"><span class="xref myst">default</span></a>, except we don’t have a GPU, so let’s turn that off for CellPose:</p>
+<p>The other values we can keep as <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini">default</a>, except we don’t have a GPU, so let’s turn that off for CellPose:</p>
 <div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="c1"># -------------------------------------</span>
 <span class="c1"># CELLPOSE SEGMENTATION</span>
 <span class="c1"># -------------------------------------</span>
@@ -1361,8 +1361,8 @@ c2
 </div>
 <p>======= Init environment =======</p>
 <p>Now we go to OMERO web and run the <code class="docutils literal notranslate"><span class="pre">biomero/admin/SLURM</span> <span class="pre">Init</span> <span class="pre">environment</span></code> script to apply this config and setup our Slurm. We will use the default location, no need to fill in anything, just run the script.</p>
-<p><img alt="Slurm Init Busy" src="images/webclient_init_env.PNG" /></p>
-<p><img alt="Slurm Init Done" src="images/webclient_init_env_done.PNG" /></p>
+<p><img alt="Slurm Init Busy" src="_images/webclient_init_env.PNG" /></p>
+<p><img alt="Slurm Init Done" src="_images/webclient_init_env_done.PNG" /></p>
 </details>
 <p>Note, this will take a while, since it is downloading workflow docker images and building (singularity) containers from them.</p>
 <p>Congratulations! We have setup workflows CellPose <code class="docutils literal notranslate"><span class="pre">v1.2.7</span></code>, Cellprofiler Spot <code class="docutils literal notranslate"><span class="pre">v1.0.1</span></code> and CellExpansion <code class="docutils literal notranslate"><span class="pre">v1.0.1</span></code>. And there are no data files yet.</p>
@@ -1394,10 +1394,10 @@ c2
   <summary>Details</summary>
 <p>So, I hope you added some data already; if not, import some images now.</p>
 <p>Let’s run <code class="docutils literal notranslate"><span class="pre">slurm/SLURM</span> <span class="pre">Run</span> <span class="pre">Workflow</span></code>:</p>
-<p><img alt="Slurm Run Workflow" src="images/webclient_run_workflow.PNG?raw=true" /></p>
+<p><img alt="Slurm Run Workflow" src="_images/webclient_run_workflow.PNG" /></p>
 <p>You can see that this script recognized that we downloaded 3 workflows, and what their parameters are. For more information on this magic, follow the other tutorials.</p>
 <p>Let’s select <code class="docutils literal notranslate"><span class="pre">cellpose</span></code> and click <code class="docutils literal notranslate"><span class="pre">use</span> <span class="pre">gpu</span></code> off (sadly). Tune the other parameters as you like for your images. Also, for output let’s select <code class="docutils literal notranslate"><span class="pre">Import</span> <span class="pre">into</span> <span class="pre">NEW</span> <span class="pre">Dataset</span></code> by filling in a dataset name: cellpose_images. Click <code class="docutils literal notranslate"><span class="pre">Run</span> <span class="pre">Script</span></code>.</p>
-<p><img alt="Slurm Run Cellpose" src="images/webclient_run_cellpose.PNG?raw=true" /></p>
+<p><img alt="Slurm Run Cellpose" src="_images/webclient_run_cellpose.PNG" /></p>
 <p>Result: Job 1 is FAILED.
 Turns out, our Slurm doesn’t have the compute nodes to execute this operation.</p>
 <p>======= Improve Slurm =======</p>
@@ -1667,8 +1667,8 @@ hpcsmall-debug-ghpc-3
 </div>
 <p>======= Init environment =======</p>
 <p>Now we go to OMERO web and run the <code class="docutils literal notranslate"><span class="pre">biomero/admin/SLURM</span> <span class="pre">Init</span> <span class="pre">environment</span></code> script to apply this config and setup our Slurm. We will use the default location, no need to fill in anything, just run the script.</p>
-<p><img alt="Slurm Init Busy" src="images/webclient_init_env.PNG" /></p>
-<p><img alt="Slurm Init Done" src="images/webclient_init_env_done.PNG" /></p>
+<p><img alt="Slurm Init Busy" src="_images/webclient_init_env.PNG" /></p>
+<p><img alt="Slurm Init Done" src="_images/webclient_init_env_done.PNG" /></p>
 </details>
 <p>Note, this will take a while, since it is downloading workflow docker images and building (singularity) containers from them.</p>
 <p>Congratulations! We have setup workflows CellPose <code class="docutils literal notranslate"><span class="pre">v1.2.7</span></code>, Cellprofiler Spot <code class="docutils literal notranslate"><span class="pre">v1.0.1</span></code> and CellExpansion <code class="docutils literal notranslate"><span class="pre">v1.0.1</span></code>. And there are no data files yet.</p>
@@ -1700,10 +1700,10 @@ hpcsmall-debug-ghpc-3
   <summary>Details</summary>
 <p>So, I hope you added some data already; if not, import some images now.</p>
 <p>Let’s run <code class="docutils literal notranslate"><span class="pre">slurm/SLURM</span> <span class="pre">Run</span> <span class="pre">Workflow</span></code>:</p>
-<p><img alt="Slurm Run Workflow" src="images/webclient_run_workflow.PNG?raw=true" /></p>
+<p><img alt="Slurm Run Workflow" src="_images/webclient_run_workflow.PNG" /></p>
 <p>You can see that this script recognized that we downloaded 3 workflows, and what their parameters are. For more information on this magic, follow the other tutorials.</p>
 <p>Let’s select <code class="docutils literal notranslate"><span class="pre">cellpose</span></code> and click <code class="docutils literal notranslate"><span class="pre">use</span> <span class="pre">gpu</span></code> off (sadly). Tune the other parameters as you like for your images. Also, for output let’s select <code class="docutils literal notranslate"><span class="pre">Import</span> <span class="pre">into</span> <span class="pre">NEW</span> <span class="pre">Dataset</span></code> by filling in a dataset name: cellpose_images. Click <code class="docutils literal notranslate"><span class="pre">Run</span> <span class="pre">Script</span></code>.</p>
-<p><img alt="Slurm Run Cellpose" src="images/webclient_run_cellpose.PNG?raw=true" /></p>
+<p><img alt="Slurm Run Cellpose" src="_images/webclient_run_cellpose.PNG" /></p>
 <p>This will take ages because we did not invest in good compute on the Slurm cluster. It took 12m:30s for 4 small images for me.</p>
 <p>You can check the progress with the <code class="docutils literal notranslate"><span class="pre">Slurm</span> <span class="pre">Get</span> <span class="pre">Update</span></code> script.</p>
 </details>

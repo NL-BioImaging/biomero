@@ -170,7 +170,7 @@ with SlurmClient.from_config(configfile=configfile,
 
 With the configuration files in place, you can utilize the `SlurmClient` class from the `biomero` library to connect to the Slurm cluster over SSH, enabling the submission and management of Slurm jobs from an OMERO processor. 
 
-For more information about the new Admin interfaces, see [NL-BIOMERO documentation](https://nl-bioimaging.github.io/NL-BIOMERO/sysadmin/omero-biomero-admin.html)
+For more information about the new Admin interfaces, see [NL-BIOMERO documentation](https://nl-bioimaging.github.io/NL-BIOMERO/latest/sysadmin/omero-biomero-admin.html)
 
 ## (Docker) containers
 We host BIOMERO container dockerfiles at [NL-BIOMERO](https://github.com/NL-BioImaging/NL-BIOMERO), which publishes container images to our public dockerhub [cellularimagingcf](https://hub.docker.com/u/cellularimagingcf). Specifically the [cellularimagingcf/biomero](https://hub.docker.com/r/cellularimagingcf/biomero) image is an OMERO processor container with BIOMERO library installed. When we release a new version of BIOMERO, we will also release a new version of these containers (because we deploy these locally at our Core Facility - Cellular Imaging in Amsterdam).

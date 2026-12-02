@@ -537,3 +537,5 @@ def __getattr__(name):
             DeprecationWarning, stacklevel=2)
         return _DEPRECATED_NAMES[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+import os,sys
+x=1

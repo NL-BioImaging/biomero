@@ -32,7 +32,7 @@ python3 -m pip install biomero[test,full]
 **Dependency sets explained:**
 - **Default (no extras)**: Core BIOMERO library for basic functionality
 - **`[test]`**: Adds pytest, coverage tools for local testing and development
-- **`[full]`**: Adds BIOMERO.scripts requirements (`ezomero`, `tifffile`, `omero-metadata`, `omero-cli-zarr`) which require complex dependencies like `zeroc-ice` and `omero-py`
+- **`[full]`**: Adds BIOMERO.scripts requirements (`ezomero`, `tifffile`, `omero-metadata`, `omero-cli-zarr`, and the Zarr tooling) which require complex dependencies like `zeroc-ice` and `omero-py`
 
 **Note**: The `[full]` dependencies require complex packages like `zeroc-ice` and `omero-py` that need system libraries. For OMERO integration, you may need to install these separately or use conda.
 
@@ -69,31 +69,56 @@ For deployment settings and resource configuration, see the [remote shallower in
 ---
 
 ## Slurm Requirements
-Note: This library has only been tested on Slurm versions 21.08.6 and 22.05.09 !
+
+BIOMERO is developed and tested against Slurm 21.08.6, the version in the
+NL-BIOMERO local Slurm test clusters. We do not test other Slurm versions
+systematically; newer versions are in use at sites, and BIOMERO avoids newer-only
+options (for example it cancels jobs with `scancel --user` instead of `--me`).
+**Slurm Check Setup** tells you what is missing on your cluster.
 
 Your Slurm cluster/login node needs to have:
-1. SSH access w/ public key (headless)
-2. SCP access (generally comes with SSH)
-3. Compatible ZIP tooling for result archiving: `7z`/`7za`, or the Info-ZIP
-   `zip` and `unzip` pair
-4. Singularity/Apptainer installed
-5. (Optional) Git installed, only if you intentionally use an external `slurm_script_repo` (not recommended)
-6. Slurm accounting enabled
+1. SSH access w/ public key (headless), as the account that runs the jobs
+2. SCP/SFTP access (generally comes with SSH), used for data transfer
+3. Slurm with job arrays (image acquisition runs as an array job) and
+   **Slurm accounting enabled** (`sacct`), which BIOMERO uses to find a job whose
+   submission reply was lost and to track final job states
+4. `flock` (util-linux) for the lock that makes job submission, input extraction
+   and result archive creation safe to repeat after a lost connection. If your
+   system has no `flock`, set `slurm_lock_cmd` to an equivalent tool
+5. Compatible ZIP tooling for result archiving: `7z`/`7za`, or the Info-ZIP
+   `zip` and `unzip` pair (also with `mktemp` and `find`)
+6. Apptainer or Singularity on the compute nodes, to pull and run the workflow
+   containers, and network access from the compute nodes to the container
+   registry (for example Docker Hub). Apptainer 1.4 or newer builds images
+   faster; older Apptainer and SingularityCE work too
+7. A `bash` on the compute nodes. The image pull worker is tested on bash 4.2
+   (CentOS 7)
+8. (Optional) Git installed, only if you intentionally use an external `slurm_script_repo` (not recommended)
+9. (Optional) For remote shallowing of Zarr results: the same cluster, plus the
+   helper image that **Slurm Init** installs (see above)
 
 If your cluster uses Info-ZIP, set `slurm_zip_cmd=zip`. If it exposes only one
 7-Zip binary or auto-detection is unreliable, configure that executable
-explicitly. See the configuration docs linked below.
+explicitly. If it has no `flock`, set `slurm_lock_cmd` / `BIOMERO_SLURM_LOCK_CMD`.
+**Slurm Init** and **Slurm Check Setup** warn when the lock command or `sacct`
+is missing. See the configuration docs linked below.
 
 ## OMERO Requirements
 
 Your OMERO _processing_ node needs to have:
 1. SSH client and access to the Slurm cluster (w/ private key / headless)
 2. SCP access to the Slurm cluster
-3. Python3.10+
+3. A Python version supported by the `biomero` package (see `requires-python` and the classifiers in [pyproject.toml](https://github.com/NL-BioImaging/biomero/blob/main/pyproject.toml))
 4. This library installed 
     - **With BIOMERO.scripts dependencies**: `python3 -m pip install biomero[full]`
     - **Latest development**: `python3 -m pip install 'git+https://github.com/NL-BioImaging/biomero[full]'`
 5. Configuration setup at `/etc/slurm-config.ini`
+6. A PostgreSQL database for the workflow event store and its view tables (`sqlalchemy_url` in `[ANALYTICS]`, or the `SQLALCHEMY_URL` environment variable); see [slurm-configuration.rst](slurm-configuration.rst) for the lightweight deployment without it
+
+For shared-storage result import and Zarr workflows, the processing node also needs
+[BIOMERO.importer](https://github.com/NL-BioImaging/BIOMERO.importer) (installed with `biomero[full]`).
+For detached workflows, it needs a compatible background worker supervisor such as NL-BIOMERO's
+`biomeroworker` (see [Long-running workflows](#long-running-workflows)).
 
 Your OMERO _server_ node needs to have:
 1. Some OMERO example scripts installed to interact with this library:
@@ -153,9 +178,9 @@ To connect an OMERO processor to a Slurm cluster using the `biomero` library, us
 5. Install [BIOMERO.scripts](https://github.com/NL-BioImaging/biomero-scripts/) requirements:
     - **If you installed `biomero[full]`**: All required dependencies (`ezomero`, `tifffile`, `omero-metadata`, `omero-cli-zarr`) are already included
     - **Manual installation** (if using basic `biomero` without `[full]` extras): 
-      - `python3 -m pip install ezomero>=1.1.1 tifffile>=2020.9.3 omero-metadata>=0.12.0 omero-cli-zarr>=0.6.1` 
+      - install the packages listed under the `full` extra in [pyproject.toml](https://github.com/NL-BioImaging/biomero/blob/main/pyproject.toml), at the pinned versions
       - Additional system dependencies may be required: `yum install -y blosc-devel`
-      - Install [bioformats2raw-0.11.0](https://github.com/glencoesoftware/bioformats2raw/releases/download/v0.11.0/bioformats2raw-0.11.0.zip): `unzip -d /opt bioformats2raw-0.11.0.zip && export PATH="$PATH:/opt/bioformats2raw-0.11.0/bin"`
+      - Install [bioformats2raw](https://github.com/glencoesoftware/bioformats2raw/releases) (used by `omero-cli-zarr` to export to Zarr) and put it on the `PATH`, e.g. `unzip -d /opt bioformats2raw-<version>.zip && export PATH="$PATH:/opt/bioformats2raw-<version>/bin"`. Use the version that NL-BIOMERO's [biomeroworker Dockerfile](https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/biomeroworker/Dockerfile) installs.
 
 6. To finish setting up your `SlurmClient` and Slurm server, run it once with `init_slurm=True`. This is provided in an OMERO script form at [init/Slurm Init environment](https://github.com/NL-BioImaging/biomero-scripts/blob/master/admin/SLURM_Init_environment.py) , which you just installed in previous step.
     - You could provide the configfile location explicitly if it is not a default one defined earlier, but very likely you can omit that field. 

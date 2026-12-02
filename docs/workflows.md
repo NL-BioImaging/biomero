@@ -2,6 +2,30 @@
 
 How workflows and Slurm jobs are configured in `slurm-config.ini`, how to add existing or new workflows, and how data moves to and from Slurm.
 
+**Recommended for new workflows:** package the workflow as a container described by a
+[Bilayers](https://bilayers.org) `config.yaml`, with OME-Zarr as input and output format.
+BIOMERO supports Bilayers workflows, including Zarr and HCS plate workflows, directly. The
+older BIAFLOWS `descriptor.json` with TIFF folders is still supported so that existing workflows keep
+working, but we discourage it for new work; see [Legacy: BIAFLOWS descriptor.json](#legacy-biaflows-descriptorjson).
+
+This page covers the BIOMERO library mechanics. The NL-BIOMERO documentation covers the
+workflow developer side in more depth:
+
+- [Adding your workflow to BIOMERO](https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/workflow-development.html)
+- [Bilayers workflows in BIOMERO](https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/bilayers-workflows.html): descriptor mapping, I/O directories, parameter choices, unsupported Bilayers features
+- [Developing OME-Zarr workflows](https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/zarr-workflow-development.html): the Zarr data contract for images, labels and plates
+
+## Example workflows
+
+These Bilayers-based workflows are the examples to start from:
+
+| Workflow | What it is | Source |
+|-|-|-|
+| **cisegmentation** | GPU instance segmentation (Cellpose 3, Cellpose-SAM, Stardist, Spotiflow, InstanSeg) for OME-Zarr images and HCS plates | [Cellular-Imaging-Amsterdam-UMC/cisegmentation](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation) |
+| **cideconvolve** | GPU deconvolution for widefield and confocal images, with OME-Zarr input and output | [Cellular-Imaging-Amsterdam-UMC/cideconvolve](https://github.com/Cellular-Imaging-Amsterdam-UMC/cideconvolve) |
+| **bilayers-auto-container** | A template that wraps an existing tool in a Bilayers container. It converts between OME-Zarr and TIFF for tools that only read TIFF, and writes a Workflow RO-Crate (`ro-crate-metadata.json`, the config, the run parameters and the outputs) with the results. It can also draft a `config.yaml` from a BIAFLOWS descriptor. | [NL-BioImaging/bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) |
+| **bilayers_Cellpose** | Cellpose 4 (Cellpose-SAM), built from the auto-container template; writes an RO-Crate per run | [Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose) |
+
 ## slurm-config.ini
 The `slurm-config.ini` file is a configuration file used by the `biomero` Python package to specify various settings related to SSH and Slurm. Here is a brief description of its contents:
 
@@ -9,20 +33,20 @@ The `slurm-config.ini` file is a configuration file used by the `biomero` Python
 
 [**SLURM**]: This section includes settings specific to Slurm. It defines the paths on the SLURM entrypoint for storing data files (`slurm_data_path`), container image files (`slurm_images_path`), converter images (`slurm_converters_path`), and Slurm job scripts (`slurm_script_path`). It also includes optional behavior flags and overrides such as `slurm_data_bind_path`, `slurm_conversion_partition`, `sacct_start_time`, `sacct_days_ago`, `env_file_submission`, `inject_gpu_flag`, `gpu_partition`, `gpu_gres`, `slurm_zip_cmd`, `slurm_lock_cmd`, and the advanced `slurm_script_repo` setting.
 
-[**MODELS**]: This section is used to define different model settings. Each model has a unique key and requires corresponding values for `<key>_repo` (repository containing the descriptor.json file, which will describe parameters and where to find the image), and `<key>_job` (jobscript name and location in the `slurm_script_repo`). The example shows settings for several segmentation models, including Cellpose, Stardist, CellProfiler, DeepCell, and ImageJ.
+[**WORKFLOWS**]: This section defines the workflows (`[MODELS]` is accepted as the older name). Each workflow has a unique key and requires corresponding values for `<key>_repo` (the repository, at a version tag, with the workflow descriptor: a Bilayers `config.yaml` or a legacy `descriptor.json`; it describes the parameters and where to find the image), and `<key>_job` (jobscript name and location in the `slurm_script_repo`). The sample [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) shows several workflows.
 
-Note also that you can override the default Slurm job values using this model configuration, like memory, GPU, time limit, etc.
+Note also that you can override the default Slurm job values using this workflow configuration, like memory, GPU, time limit, etc.
 All values for sbatch can be applied (see e.g. [here](https://slurm.schedmd.com/sbatch.html)) and will be forwarded to the job command.
 
 For example
 ```
-# Run CellPose Slurm with 10 GB GPU
-cellpose_job_gres=gpu:1g.10gb:1
-# Run CellPose Slurm with 15 GB CPU memory
-cellpose_job_mem=15GB
+# Run cisegmentation Slurm with 10 GB GPU
+cisegmentation_job_gres=gpu:1g.10gb:1
+# Run cisegmentation Slurm with 15 GB CPU memory
+cisegmentation_job_mem=15GB
 ```
 
-The `slurm-config.ini` file allows users to configure paths, repositories, and other settings specific to their Slurm cluster and the `biomero` package, providing flexibility and customization options.
+The `slurm-config.ini` file allows users to configure paths, repositories, and other settings specific to their Slurm cluster and the `biomero` package, providing flexibility and customization options. See the [configuration reference](configuration-reference.rst) for every option.
 
 ### Time Limit on Slurm
 An important Slurm job config is the time limit: `SBATCH --time=00:45:00` is the default in BIOMERO (max 45 minutes per job).
@@ -33,8 +57,8 @@ WARNING: After this time, the job will timeout and this scenario is not handled 
 You can change this timeout value:
 
 - For ALL workflows, in the [job_template.sh](https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh) (e.g. `#SBATCH --time=08:00:00` for 8 hours)
-- For ONE workflow, in the [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) (e.g. `cellpose_job_time=08:00:00` for 8 hours)
-- Per specific run, provide it in the OMERO script UI like [SLURM_CellPose_Segmentation.py](https://github.com/NL-BioImaging/biomero-scripts/blob/master/workflows/SLURM_CellPose_Segmentation.py) 
+- For ONE workflow, in the [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) (e.g. `cisegmentation_job_time=08:00:00` for 8 hours)
+- Per specific run, provide it in the OMERO script UI in the **Slurm Run Workflow** script UI ([SLURM_Run_Workflow.py](https://github.com/NL-BioImaging/biomero-scripts/blob/master/__workflows/SLURM_Run_Workflow.py))
 
 Note that it might take longer for Slurm to schedule your job if you put the time very high, or possibly even make it wait indefinitely (see --time explanation in https://slurm.schedmd.com/sbatch.html). We will work on smart timing, but for now it is hardcoded and configurable.
 
@@ -43,9 +67,54 @@ Note that it might take longer for Slurm to schedule your job if you put the tim
 
 To add an existing (containerized) workflow, add it to the `slurm-config.ini` file like in our example:
 ```ini
+[WORKFLOWS]
 # -------------------------------------
-# CELLPOSE SEGMENTATION
+# CISEGMENTATION (Bilayers, OME-Zarr)
 # -------------------------------------
+# The path to store the container on the slurm_images_path
+cisegmentation=cisegmentation
+# The (e.g. github) repository, at a version tag, with the config.yaml file
+cisegmentation_repo=https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0
+# The jobscript in the 'slurm_script_repo' (not used when jobs are generated)
+cisegmentation_job=jobs/cisegmentation.sh
+```
+Here, 
+1. the name referenced for this workflow is `cisegmentation`
+2. the location of the container on slurm will be `<slurm_images_path>/cisegmentation`
+3. the code repository is `https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation` 
+4. the specific version we want is `v0.7.0`
+5. the container image and its parameters are found through the metadata file in the repository at that version: [config.yaml](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/blob/v0.7.0/config.yaml) (its `docker_image` entry names the image on Docker Hub)
+6. the location of the jobscript on slurm will be `<slurm_script_repo>/jobs/cisegmentation.sh`. 
+    - This either references a git repo, where it matches this path, 
+    - or it will be the location where the library will generate a jobscript (if no repo is given)
+
+Then run **Slurm Init** to pull the container and generate the job script. A workflow that consumes Zarr is marked as a Zarr workflow by an administrator in the OMERO.biomero admin UI (see the [NL-BIOMERO admin guide](https://nl-bioimaging.github.io/NL-BIOMERO/latest/sysadmin/omero-biomero-admin.html)); this is not part of the descriptor. In `slurm-config.ini` you can also point `<key>_repo` straight at one descriptor file, see [Slurm configuration](slurm-configuration.rst).
+
+### Workflow metadata via config.yaml (Bilayers)
+A lot of the automation in this library is based on metadata of the workflow, provided in the source code of the workflow. The recommended format is the [Bilayers](https://bilayers.org/understanding-config/) `config.yaml`, for example [cisegmentation's](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/blob/v0.7.0/config.yaml).
+
+For example, the OMERO script UI is generated automatically from this descriptor, and so is the Slurm job script. The descriptor also declares what data the workflow takes and returns (`image`, `file`, ... with accepted formats such as `tiff` and `omezarr`), which is what lets BIOMERO run Zarr and HCS plate workflows. See [Bilayers workflows in BIOMERO](https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/bilayers-workflows.html) for how each field is interpreted and which Bilayers features BIOMERO ignores.
+
+BIOMERO converts both Bilayers and BIAFLOWS descriptors to its own intermediate schema, [biomero-schema](https://github.com/NL-BioImaging/biomero-schema), so other formats could follow. We do not strictly validate the descriptor; we read the expected fields.
+
+### Multiple versions
+Note that while it is possible to have multiple versions of the same workflow on Slurm (and select the desired one in OMERO), it is not possible to configure this yet. We assume for now you only want one version to start with. You can always update this config to download a new version to Slurm.
+
+### I/O
+Bilayers workflows decide themselves which command-line flags receive the input and output folders; BIOMERO reads these from the `config.yaml` and passes the Slurm paths, so you do not configure them:
+
+- Required `inputs` entries receive `$DATA_PATH/data/in`
+- `outputs` entries (and parameters with `output_dir_set: True`) receive `$DATA_PATH/data/out`, the folder whose contents are copied back to OMERO
+
+With OME-Zarr as the input and output format, the workflow receives a conventional OME-Zarr (or a Zarr HCS plate) and returns derived masks in the `labels/` hierarchy of the result Zarr. The workflow needs no BIOMERO-specific logic. See [Developing OME-Zarr workflows](https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/zarr-workflow-development.html) for the data contract. For TIFF-only tools, the [bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) template converts Zarr to TIFF and back inside the container.
+
+## Legacy: BIAFLOWS descriptor.json
+
+BIOMERO still supports workflows described by a BIAFLOWS / Cytomine `descriptor.json`, so existing BIAFLOWS workflows keep running. We discourage it for new workflows: it describes only one fixed pattern (a folder of TIFF images in, a folder of TIFF results out), so it cannot express Zarr input, HCS plates or Zarr output, and standard BIAFLOWS workflows are not compatible with the Zarr modes. Use a Bilayers `config.yaml` instead; the [bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) template can draft one from a BIAFLOWS descriptor (`bilayers-auto from-biaflows`).
+
+To add an existing BIAFLOWS workflow, use the same `slurm-config.ini` entries, for example:
+```ini
+[WORKFLOWS]
 # The path to store the container on the slurm_images_path
 cellpose=cellpose
 # The (e.g. github) repository with the descriptor.json file
@@ -53,37 +122,16 @@ cellpose_repo=https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/tree/v1
 # The jobscript in the 'slurm_script_repo'
 cellpose_job=jobs/cellpose.sh
 ```
-Here, 
-1. the name referenced for this workflow is `cellpose`
-2. the location of the container on slurm will be `<slurm_images_path>/cellpose`
-3. the code repository is `https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose` 
-4. the specific version we want is `v1.2.7`
-5. the container can be found on bitbucket
-    - under the path given in the metadata file: [descriptor.json](https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/blob/v1.2.7/descriptor.json)
-5. the location of the jobscript on slurm will be `<slurm_script_repo>/jobs/cellpose.sh`. 
-    - This either references a git repo, where it matches this path, 
-    - or it will be the location where the library will generate a jobscript (if no repo is given)
+The container is found under the path given in the metadata file: [descriptor.json](https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/blob/v1.2.7/descriptor.json).
 
 ### Workflow metadata via descriptor.json
-A lot of the automation in this library is based on metadata of the workflow, provided in the source code of the workflow, specifically the [descriptor.json](https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/blob/v1.2.7/descriptor.json).
-
-For example, the OMERO script UI can be generated automatically, based on this descriptor. And also, the Slurm job script can be generated automatically, based on this descriptor.
-
 This metadata scheme is (based on) Cytomine / BIAFLOWS, and you can find details of it and how to create one yourself on their website, e.g. this [Cytomine dev-guide](https://doc.uliege.cytomine.org/dev-guide/algorithms/write-app#create-the-json-descriptor) or this [BIAFLOWS dev-guide](https://neubias-wg5.github.io/developer_guide_add_new_workflow_to_biaflows_instance.html).
 
 **NOTE!** We do not require the `cytomine_<...>` authentication parameters. They are not mandatory. In fact, we ignore them. But it might be beneficial to make your workflow compatible with Cytomine as well.
 
-#### Schema
-At this point, we are using the `cytomine-0.1` [schema](https://doc.uliege.cytomine.org/dev-guide/algorithms/descriptor-reference), in the future we will also want to support other schemas, like [Boutiques](https://boutiques.github.io/), [commonwl](https://www.commonwl.org/) or [MLFlow](https://www.mlflow.org/docs/latest/projects.html). 
+We use the `cytomine-0.1` [schema](https://doc.uliege.cytomine.org/dev-guide/algorithms/descriptor-reference). We do not strictly validate it, we just read the expected fields from the `descriptor.json`.
 
-We will try to stay compatible with all such schemas (perhaps with less functionality because of missing metadata).
-
-At this point, we do not strictly validate the schema, we just read expected fields from the `descriptor.json`.
-
-### Multiple versions
-Note that while it is possible to have multiple versions of the same workflow on Slurm (and select the desired one in OMERO), it is not possible to configure this yet. We assume for now you only want one version to start with. You can always update this config to download a new version to Slurm.
-
-### I/O
+### I/O of BIAFLOWS workflows
 Unless you change the `Slurm` job, the input is expected to be:
 - The `infolder` parameter
     - pointing to a folder with multiple input files/images
@@ -92,7 +140,7 @@ Unless you change the `Slurm` job, the input is expected to be:
 - The `outfolder` parameter
     - where you write all your output files (to get copied back to OMERO)
 
-#### Wrapper.py
+### Wrapper.py
 Note that you can also use the [wrapper.py](https://github.com/Neubias-WG5/W_Template/blob/master/wrapper.py) setup from BIAFLOWS to handle the I/O for you: 
 
 ```python
@@ -194,37 +242,36 @@ if return_code != 0:
 ```
 Once again, just a commandline `--headless` call to `ImageJ`, wrapped in this Python script and this container.
 
-
 ## How to add your new custom workflow
 Building workflows like this will make them more [FAIR](https://www.go-fair.org/fair-principles/) (also for [software](https://fair-software.eu/about)) and uses best practices like code versioning and containerization!
 
 Also take a look at our in-depth tutorial on adding a Cellprofiler pipeline as a workflow to BIOMERO.
 
-Here is a shorter version:
-Say you have a script in Python and you want to make it available on OMERO and Slurm.
+Here is a shorter version. Say you have a tool or script and you want to make it available on OMERO and Slurm.
 
-These are the steps required:
+**Option A (recommended): bilayers-auto-container.** The [bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) template wraps your tool in a container with a Bilayers `config.yaml`, converts OME-Zarr to and from the formats your tool reads, and writes a Workflow RO-Crate (provenance, the run's parameters and outputs) next to the results. Its `create-bilayers-container` agent skill can set up the container for an existing workflow repository. [bilayers_Cellpose](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose) is a finished example. Then:
 
-1. Rewrite your script to be headless / to be executable on the commandline. This requires handling of commandline parameters as input.
-    - Make sure the I/O matches the Slurm job, see [previous chapter](#io).
-2. Describe these commandline parameters in a `descriptor.json` (see previous [chapter](#workflow-metadata-via-descriptorjson)). E.g. [like this](https://doc.uliege.cytomine.org/dev-guide/algorithms/write-app#create-the-json-descriptor).
-3. Describe the requirements / environment of your script in a `requirements.txt`, [like this](https://learnpython.com/blog/python-requirements-file/). Make sure to pin your versions for future reproducability!
-2. Package your script in a Docker container. E.g. [like this](https://www.docker.com/blog/how-to-dockerize-your-python-applications/).
-    - Note: Please watch out for the pitfalls of reproducability with Dockerfiles: [Always version your packages!](https://pythonspeed.com/articles/dockerizing-python-is-hard/).
-3. Publish your source code, Dockerfile and descriptor.json to a new Github repository (free for public repositories). You can generate a new repository [from template](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template), using [this template](https://github.com/Neubias-WG5/W_Template) provided by Neubias (BIAFLOWS). Then replace the input of the files with yours.
-4. (Recommended) Publish a new version of your code (e.g. v1.0.0). E.g. [like this](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
-5. Publish your container on Dockerhub (free for public repositories), using the same versioning as your source code. [Like this](https://docs.docker.com/get-started/publish-your-own-image/) from Windows Docker or [like this](https://www.geeksforgeeks.org/docker-publishing-images-to-docker-hub/) from a commandline.
-    - (Recommended) Please use a tag that equals your repository version, instead of `latest`. This improves reproducability!
-    - (Optional) this library grabs `latest` if the code repository is given no version, but the `master` branch.
-6. Follow the steps from the previous [chapter](#how-to-add-an-existing-workflow):
-    - Add details to `slurm-config.ini`
-    - Run `SlurmClient.from_config(init_slurm=True)` (e.g. the init environment script.)
+1. Test the container locally (`bilayers-auto container-test` runs it like the Slurm client does).
+2. Publish the repository with a release tag (e.g. v1.0.0), and the container on a registry such as Docker Hub with the same tag. Please use a tag that equals your repository version, instead of `latest`. This improves reproducibility.
+3. Follow [How to add an existing workflow](#how-to-add-an-existing-workflow): add the entry to `slurm-config.ini` (or in the OMERO.biomero admin UI) and run **Slurm Init**.
+
+**Option B: write the container yourself.** For a workflow that natively reads and writes OME-Zarr, follow the [Zarr workflow data contract](https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/zarr-workflow-development.html), and the [Bilayers workflows page](https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/bilayers-workflows.html) for the `config.yaml`. [cisegmentation](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation) and [cideconvolve](https://github.com/Cellular-Imaging-Amsterdam-UMC/cideconvolve) are full examples. The steps are:
+
+1. Make your script headless: executable on the commandline, with parameters as command-line flags, reading from and writing to the folders that the descriptor declares (`data/in`, `data/out`).
+2. Describe the inputs, outputs and parameters in a Bilayers `config.yaml`, including the `docker_image` (see [How to add an existing workflow](#how-to-add-an-existing-workflow)).
+3. Describe the requirements / environment of your script, with pinned versions for future reproducibility (e.g. a `requirements.txt`, [like this](https://learnpython.com/blog/python-requirements-file/)).
+4. Package your script in a Docker container. E.g. [like this](https://www.docker.com/blog/how-to-dockerize-your-python-applications/). Please watch out for the pitfalls of reproducibility with Dockerfiles: [Always version your packages!](https://pythonspeed.com/articles/dockerizing-python-is-hard/).
+5. Publish your source code, Dockerfile and `config.yaml` to a Github repository (free for public repositories), and publish a version of it (e.g. v1.0.0), [like this](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
+6. Publish your container on Dockerhub (free for public repositories), using the same version as the source code, [like this](https://docs.docker.com/get-started/publish-your-own-image/).
+7. Follow [How to add an existing workflow](#how-to-add-an-existing-workflow): add details to `slurm-config.ini` and run **Slurm Init** (or `SlurmClient.from_config(init_slurm=True)`).
+
+Existing BIAFLOWS workflows need none of this: add them as described under [Legacy: BIAFLOWS descriptor.json](#legacy-biaflows-descriptorjson).
 
 ## Slurm jobs
 
 ### Generating jobs
-By default, `biomero` will generate basic slurm jobs for each workflow, based on the metadata provided in `descriptor.json` and a [job template](https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh).
-It will replace `$PARAMS` with the (non-`cytomine_`) parameters given in `descriptor.json`. See also the [Parameters](#parameters) section below.
+By default, `biomero` will generate basic slurm jobs for each workflow, based on the workflow descriptor (`config.yaml`, or a legacy `descriptor.json`) and a [job template](https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh).
+It will replace `$PARAMS` with the (non-`cytomine_`) parameters given in the descriptor. See also the [Parameters](#parameters) section below.
 
 ### How to add your own Slurm job
 The recommended path is to change the [job template](https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh)
@@ -248,9 +295,9 @@ If you still want to maintain your own scripts repository, reference it in
 #
 # Note: 
 # If you provide no repository, we will generate scripts instead!
-# Based on the job_template and the descriptor.json
+# Based on the job_template and the workflow descriptor
 #
-slurm_script_repo=https://github.com/TorecLuik/slurm-scripts
+slurm_script_repo=https://github.com/<org>/<your-slurm-scripts>
 
 [WORKFLOWS]
 # -------------------------------------
@@ -258,14 +305,14 @@ slurm_script_repo=https://github.com/TorecLuik/slurm-scripts
 # -------------------------------------
 # ...
 # -------------------------------------
-# CELLPOSE SEGMENTATION
+# CISEGMENTATION
 # -------------------------------------
 # The path to store the container on the slurm_images_path
-cellpose=cellpose
-# The (e.g. github) repository with the descriptor.json file
-cellpose_repo=https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/tree/v1.2.7
+cisegmentation=cisegmentation
+# The (e.g. github) repository with the workflow descriptor (config.yaml)
+cisegmentation_repo=https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0
 # The jobscript in the 'slurm_script_repo'
-cellpose_job=jobs/cellpose.sh
+cisegmentation_job=jobs/cisegmentation.sh
 ```
 
 You can update those external jobs by calling `slurmClient.update_slurm_scripts()`,
@@ -276,11 +323,11 @@ job scripts. For most users, descriptor-driven BIOMERO script generation is the
 safer and less maintenance-heavy option.
 
 #### Parameters
-The library will provide the parameters from your `descriptor.json` as environment variables to the call. E.g. `set DIAMETER=0; sbatch ...`.
+The library will provide the parameters from your descriptor as environment variables to the call. E.g. `set DIAMETER=0; sbatch ...`.
 
 Other environment variables provided are:
 - `DATA_PATH` 
-    - Made of `<slurm_data_path>/<input_folder>`. The base dir for data folders for this execution. We expect it to contain `/data/in`, `/data/in` and `/data/in` folders in our template and data transfer setup.
+    - Made of `<slurm_data_path>/<input_folder>`. The base dir for data folders for this execution. We expect it to contain `data/in` (inputs) and `data/out` (results) folders in our template and data transfer setup.
 - `IMAGE_PATH`
     - Made of `<slurm_images_path>/<model_path>`, as described in `slurm-config.ini`
 - `IMAGE_VERSION`
@@ -300,53 +347,41 @@ However, `Slurm` is also built for parallel processing on multiple (or the same)
 
 ## Using the GPU on Slurm
 
-Note, the [default](https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh) Slurm job script will not request any GPU resources.
+Note, the [default](https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh) Slurm job script will not request any GPU resources by itself.
 
 This is because GPU resources are expensive and some programs do not work with GPU.
 
-We can instead _enable_ the use of GPU by either providing our own Slurm job scripts, or setting an override value in `slurm-config.ini`:
+We can instead _enable_ the use of GPU for a workflow, with `<key>_use_gpu=true` together with the GPU partition and resources (`gpu_partition`, `gpu_gres` or `gpu_gpus`) and the `inject_gpu_flag` option; see [Slurm configuration](slurm-configuration.rst) for how these combine. You can also provide your own Slurm job scripts, or set an override value per workflow in `slurm-config.ini`:
 
 ```ini
 # -------------------------------------
-# CELLPOSE SEGMENTATION
+# CISEGMENTATION
 # -------------------------------------
 # The path to store the container on the slurm_images_path
-cellpose=cellpose
-# The (e.g. github) repository with the descriptor.json file
-cellpose_repo=https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/tree/v1.2.7
+cisegmentation=cisegmentation
+# The (e.g. github) repository with the config.yaml file
+cisegmentation_repo=https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0
 # The jobscript in the 'slurm_script_repo'
-cellpose_job=jobs/cellpose.sh
+cisegmentation_job=jobs/cisegmentation.sh
 # Override the default job values for this workflow
 # Or add a job value to this workflow
 # If you don't want to override, comment out / delete the line.
-# Run CellPose Slurm with 10 GB GPU
-cellpose_job_gres=gpu:1g.10gb:1
+# Run cisegmentation Slurm with 10 GB GPU
+cisegmentation_job_gres=gpu:1g.10gb:1
 ```
 
 In fact, any `..._job_...=...` configuration value will be forwarded to the Slurm commandline.
 
-Slurm commandline parameters override those in the script, so the above one requests 1 10GB gpu for Cellpose.
+Slurm commandline parameters override those in the script, so the above one requests 1 10GB gpu for cisegmentation.
 
 E.g. you could also set the time limit higher:
 
 ```ini
-# -------------------------------------
-# CELLPOSE SEGMENTATION
-# -------------------------------------
-# The path to store the container on the slurm_images_path
-cellpose=cellpose
-# The (e.g. github) repository with the descriptor.json file
-cellpose_repo=https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/tree/v1.2.7
-# The jobscript in the 'slurm_script_repo'
-cellpose_job=jobs/cellpose.sh
-# Override the default job values for this workflow
-# Or add a job value to this workflow
-# If you don't want to override, comment out / delete the line.
 # Run with longer time limit
-cellpose_job_time=00:30:00
+cisegmentation_job_time=00:30:00
 ```
 
-Now the CellPose job should run for maximum of 30 minutes, instead of the default.
+Now the cisegmentation job should run for maximum of 30 minutes, instead of the default.
 
 ## Transfering data
 

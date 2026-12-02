@@ -23,7 +23,7 @@ These Bilayers-based workflows are the examples to start from:
 |-|-|-|
 | **cisegmentation** | GPU instance segmentation (Cellpose 3, Cellpose-SAM, Stardist, Spotiflow, InstanSeg) for OME-Zarr images and HCS plates | [Cellular-Imaging-Amsterdam-UMC/cisegmentation](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation) |
 | **cideconvolve** | GPU deconvolution for widefield and confocal images, with OME-Zarr input and output | [Cellular-Imaging-Amsterdam-UMC/cideconvolve](https://github.com/Cellular-Imaging-Amsterdam-UMC/cideconvolve) |
-| **bilayers-auto-container** | A template that wraps an existing tool in a Bilayers container. It converts between OME-Zarr and TIFF for tools that only read TIFF, and writes a Workflow RO-Crate (`ro-crate-metadata.json`, the config, the run parameters and the outputs) with the results. It can also draft a `config.yaml` from a BIAFLOWS descriptor. | [NL-BioImaging/bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) |
+| **bilayers-auto-container** (no release yet) | A template that wraps an existing tool in a Bilayers container. It converts between OME-Zarr and TIFF for tools that only read TIFF, and writes a Workflow RO-Crate (`ro-crate-metadata.json`, the config, the run parameters and the outputs) with the results. It can also draft a `config.yaml` from a BIAFLOWS descriptor. | [NL-BioImaging/bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) |
 | **bilayers_Cellpose** | Cellpose 4 (Cellpose-SAM), built from the auto-container template; writes an RO-Crate per run | [Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose) |
 
 ## slurm-config.ini
@@ -33,7 +33,7 @@ The `slurm-config.ini` file is a configuration file used by the `biomero` Python
 
 [**SLURM**]: This section includes settings specific to Slurm. It defines the paths on the SLURM entrypoint for storing data files (`slurm_data_path`), container image files (`slurm_images_path`), converter images (`slurm_converters_path`), and Slurm job scripts (`slurm_script_path`). It also includes optional behavior flags and overrides such as `slurm_data_bind_path`, `slurm_conversion_partition`, `sacct_start_time`, `sacct_days_ago`, `env_file_submission`, `inject_gpu_flag`, `gpu_partition`, `gpu_gres`, `slurm_zip_cmd`, `slurm_lock_cmd`, and the advanced `slurm_script_repo` setting.
 
-[**WORKFLOWS**]: This section defines the workflows (`[MODELS]` is accepted as the older name). Each workflow has a unique key and requires corresponding values for `<key>_repo` (the repository, at a version tag, with the workflow descriptor: a Bilayers `config.yaml` or a legacy `descriptor.json`; it describes the parameters and where to find the image), and `<key>_job` (jobscript name and location in the `slurm_script_repo`). The sample [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) shows several workflows.
+[**WORKFLOWS**]: This section defines the workflows (`[MODELS]` is accepted as the older name). Each workflow has a unique key and requires corresponding values for `<key>_repo` (the repository, at a version tag, with the workflow descriptor: a Bilayers `config.yaml` or a legacy `descriptor.json`; it describes the parameters and where to find the image), and `<key>_job` (jobscript name and location in the `slurm_script_repo`). The sample [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) contains BIAFLOWS-era entries only; for a Bilayers entry see the cisegmentation snippet below and NL-BIOMERO's [web/slurm-config.ini](https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/web/slurm-config.ini).
 
 Note also that you can override the default Slurm job values using this workflow configuration, like memory, GPU, time limit, etc.
 All values for sbatch can be applied (see e.g. [here](https://slurm.schedmd.com/sbatch.html)) and will be forwarded to the job command.
@@ -88,7 +88,7 @@ Here,
     - This either references a git repo, where it matches this path, 
     - or it will be the location where the library will generate a jobscript (if no repo is given)
 
-Then run **Slurm Init** to pull the container and generate the job script. A workflow that consumes Zarr is marked as a Zarr workflow by an administrator in the OMERO.biomero admin UI (see the [NL-BIOMERO admin guide](https://nl-bioimaging.github.io/NL-BIOMERO/latest/sysadmin/omero-biomero-admin.html)); this is not part of the descriptor. In `slurm-config.ini` you can also point `<key>_repo` straight at one descriptor file, see [Slurm configuration](slurm-configuration.rst).
+Then run **Slurm Init** to pull the container and generate the job script. For a Bilayers `config.yaml`, the Zarr and plate requirements come from the descriptor; an administrator can additionally enable modes in the OMERO.biomero admin UI and choose Zarr v2 or v3. For a legacy BIAFLOWS `descriptor.json`, which declares neither, the administrator marks a Zarr workflow manually there (see the [NL-BIOMERO admin guide](https://nl-bioimaging.github.io/NL-BIOMERO/latest/sysadmin/omero-biomero-admin.html)). In `slurm-config.ini` you can also point `<key>_repo` straight at one descriptor file, see [Slurm configuration](slurm-configuration.rst).
 
 ### Workflow metadata via config.yaml (Bilayers)
 A lot of the automation in this library is based on metadata of the workflow, provided in the source code of the workflow. The recommended format is the [Bilayers](https://bilayers.org/understanding-config/) `config.yaml`, for example [cisegmentation's](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/blob/v0.7.0/config.yaml).
@@ -125,11 +125,11 @@ cellpose_job=jobs/cellpose.sh
 The container is found under the path given in the metadata file: [descriptor.json](https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/blob/v1.2.7/descriptor.json).
 
 ### Workflow metadata via descriptor.json
-This metadata scheme is (based on) Cytomine / BIAFLOWS, and you can find details of it and how to create one yourself on their website, e.g. this [Cytomine dev-guide](https://doc.uliege.cytomine.org/dev-guide/algorithms/write-app#create-the-json-descriptor) or this [BIAFLOWS dev-guide](https://neubias-wg5.github.io/developer_guide_add_new_workflow_to_biaflows_instance.html).
+This metadata scheme is (based on) Cytomine / BIAFLOWS, and you can find details of it and how to create one yourself on their website, e.g. the [BIAFLOWS dev-guide](https://neubias-wg5.github.io/developer_guide_add_new_workflow_to_biaflows_instance.html).
 
 **NOTE!** We do not require the `cytomine_<...>` authentication parameters. They are not mandatory. In fact, we ignore them. But it might be beneficial to make your workflow compatible with Cytomine as well.
 
-We use the `cytomine-0.1` [schema](https://doc.uliege.cytomine.org/dev-guide/algorithms/descriptor-reference). We do not strictly validate it, we just read the expected fields from the `descriptor.json`.
+We use the `cytomine-0.1` schema. We do not strictly validate it, we just read the expected fields from the `descriptor.json`.
 
 ### I/O of BIAFLOWS workflows
 Unless you change the `Slurm` job, the input is expected to be:
@@ -245,11 +245,11 @@ Once again, just a commandline `--headless` call to `ImageJ`, wrapped in this Py
 ## How to add your new custom workflow
 Building workflows like this will make them more [FAIR](https://www.go-fair.org/fair-principles/) (also for [software](https://fair-software.eu/about)) and uses best practices like code versioning and containerization!
 
-Also take a look at our in-depth tutorial on adding a Cellprofiler pipeline as a workflow to BIOMERO.
+Also take a look at our in-depth [tutorial on adding a Cellprofiler pipeline](tutorial_link.md#cellprofiler-tutorial) as a workflow to BIOMERO.
 
 Here is a shorter version. Say you have a tool or script and you want to make it available on OMERO and Slurm.
 
-**Option A (recommended): bilayers-auto-container.** The [bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) template wraps your tool in a container with a Bilayers `config.yaml`, converts OME-Zarr to and from the formats your tool reads, and writes a Workflow RO-Crate (provenance, the run's parameters and outputs) next to the results. Its `create-bilayers-container` agent skill can set up the container for an existing workflow repository. [bilayers_Cellpose](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose) is a finished example. Then:
+**Option A (recommended): bilayers-auto-container.** The [bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) template wraps your tool in a container with a Bilayers `config.yaml`, converts OME-Zarr to and from the formats your tool reads, and writes a Workflow RO-Crate (provenance, the run's parameters and outputs) next to the results. Its repository includes an agent skill (`create-bilayers-container`, written for Claude Code) that sets up the container for an existing workflow repository. The template has no release yet: use it from its repository. [bilayers_Cellpose](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose) is a finished example. Then:
 
 1. Test the container locally (`bilayers-auto container-test` runs it like the Slurm client does).
 2. Publish the repository with a release tag (e.g. v1.0.0), and the container on a registry such as Docker Hub with the same tag. Please use a tag that equals your repository version, instead of `latest`. This improves reproducibility.
@@ -262,7 +262,7 @@ Here is a shorter version. Say you have a tool or script and you want to make it
 3. Describe the requirements / environment of your script, with pinned versions for future reproducibility (e.g. a `requirements.txt`, [like this](https://learnpython.com/blog/python-requirements-file/)).
 4. Package your script in a Docker container. E.g. [like this](https://www.docker.com/blog/how-to-dockerize-your-python-applications/). Please watch out for the pitfalls of reproducibility with Dockerfiles: [Always version your packages!](https://pythonspeed.com/articles/dockerizing-python-is-hard/).
 5. Publish your source code, Dockerfile and `config.yaml` to a Github repository (free for public repositories), and publish a version of it (e.g. v1.0.0), [like this](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
-6. Publish your container on Dockerhub (free for public repositories), using the same version as the source code, [like this](https://docs.docker.com/get-started/publish-your-own-image/).
+6. Publish your container on Dockerhub (free for public repositories), using the same version as the source code, [like this](https://docs.docker.com/get-started/introduction/build-and-push-first-image/).
 7. Follow [How to add an existing workflow](#how-to-add-an-existing-workflow): add details to `slurm-config.ini` and run **Slurm Init** (or `SlurmClient.from_config(init_slurm=True)`).
 
 Existing BIAFLOWS workflows need none of this: add them as described under [Legacy: BIAFLOWS descriptor.json](#legacy-biaflows-descriptorjson).

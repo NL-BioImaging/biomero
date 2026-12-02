@@ -77,8 +77,8 @@ which you can also run by hand.
   absent or false. It does not need BIOMERO.importer.
 - **`SLURM_Get_Update.py`** (Slurm Get Update): shows the status of your
   Slurm jobs (the progress `%` from the job log when the workflow writes one)
-  and retrieves the log of a finished job, optionally attached to an OMERO
-  object.
+  and retrieves the log of a finished job, which it always attaches to the
+  selected Project(s) (the Project input is required).
 
 ### Administration (`admin/`)
 - **`SLURM_Init_environment.py`** (Slurm Init, admin only): creates the
@@ -86,10 +86,13 @@ which you can also run by hand.
   images, installs the remote shallower image, and can refresh the metadata of
   existing results.
 - **`SLURM_check_setup.py`** (Slurm Check Setup, admin only): validates the
-  configuration, cluster commands, image acquisition status and converters.
+  configuration, image acquisition status and converters. It does not check
+  for missing cluster commands such as `flock` (see the
+  [requirements](installation.md#slurm-requirements)).
 - **`SLURM_Cancel_Workflow.py`** (Cancel BIOMERO Workflow): requests
   cancellation of a running workflow, including detached ones, and cancels
-  its Slurm jobs.
+  its Slurm jobs. Only the workflow's owner or an administrator can use it.
+  Batched workflows that run inline (not detached) do not honour the request.
 - **`SLURM_Cownary.py`** (admin only): runs a fixed `lolcow` job to verify SSH,
   Slurm scheduling, shared storage and the container runtime end to end. It
   accepts no command or path input and inherits BIOMERO's default partition,
@@ -97,7 +100,7 @@ which you can also run by hand.
   paths without letting them override the fixed job scope.
 - **`BIOMERO_Migrate_Shallow_Storage.py`** (admin only): migrates older shallow
   storage metadata to the current contract. Run a dry run first.
-- **`Tail_logs.py`** (admin only): shows recent BIOMERO log entries.
+- **`Tail_logs.py`** (Tail Biomero Log, admin only): shows recent BIOMERO log entries.
 - **`Example_Minimal_Slurm_Script.py`** (Slurm SSH Command, admin only): an
   example for ad-hoc SSH commands on the cluster. NL-BIOMERO does not install
   it by default. It has literal command injection for the SSH user as a

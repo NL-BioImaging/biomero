@@ -70,38 +70,42 @@ For deployment settings and resource configuration, see the [remote shallower in
 
 ## Slurm Requirements
 
-BIOMERO is developed and tested against Slurm 21.08.6, the version in the
-NL-BIOMERO local Slurm test clusters. We do not test other Slurm versions
-systematically; newer versions are in use at sites, and BIOMERO avoids newer-only
-options (for example it cancels jobs with `scancel --user` instead of `--me`).
-**Slurm Check Setup** tells you what is missing on your cluster.
+This library has only been tested on Slurm versions 21.08.6 and 22.05.09. Other
+versions are not tested systematically; the code avoids newer-only options (for
+example it cancels jobs with `scancel --user` instead of `--me`).
 
 Your Slurm cluster/login node needs to have:
 1. SSH access w/ public key (headless), as the account that runs the jobs
 2. SCP/SFTP access (generally comes with SSH), used for data transfer
-3. Slurm with job arrays (image acquisition runs as an array job) and
+3. Slurm with job arrays (container image pulls run as an array job) and
    **Slurm accounting enabled** (`sacct`), which BIOMERO uses to find a job whose
    submission reply was lost and to track final job states
 4. `flock` (util-linux) for the lock that makes job submission, input extraction
    and result archive creation safe to repeat after a lost connection. If your
    system has no `flock`, set `slurm_lock_cmd` to an equivalent tool
 5. Compatible ZIP tooling for result archiving: `7z`/`7za`, or the Info-ZIP
-   `zip` and `unzip` pair (also with `mktemp` and `find`)
+   `zip` and `unzip` pair (which also needs `mktemp` and GNU `find` with `-cnewer`)
 6. Apptainer or Singularity on the compute nodes, to pull and run the workflow
    containers, and network access from the compute nodes to the container
    registry (for example Docker Hub). Apptainer 1.4 or newer builds images
    faster; older Apptainer and SingularityCE work too
 7. A `bash` on the compute nodes. The image pull worker is tested on bash 4.2
    (CentOS 7)
-8. (Optional) Git installed, only if you intentionally use an external `slurm_script_repo` (not recommended)
-9. (Optional) For remote shallowing of Zarr results: the same cluster, plus the
+8. Standard shell tools that BIOMERO runs over SSH: GNU `grep` with `-P`
+   (listing installed workflow versions and data), `perl` (reading job
+   parameters from the job log), `strings` (binutils, tailing logs), `awk` and
+   `sed`
+9. (Optional) Git installed, only if you intentionally use an external `slurm_script_repo` (not recommended)
+10. (Optional) For remote shallowing of Zarr results: the same cluster, plus the
    helper image that **Slurm Init** installs (see above)
 
 If your cluster uses Info-ZIP, set `slurm_zip_cmd=zip`. If it exposes only one
 7-Zip binary or auto-detection is unreliable, configure that executable
 explicitly. If it has no `flock`, set `slurm_lock_cmd` / `BIOMERO_SLURM_LOCK_CMD`.
-**Slurm Init** and **Slurm Check Setup** warn when the lock command or `sacct`
-is missing. See the configuration docs linked below.
+When the client is set up with `SlurmClient.from_config(init_slurm=True)`
+(core `setup_slurm()`), BIOMERO logs a WARNING for a missing lock command or
+`sacct`, and carries on. The **Slurm Init** and **Slurm Check Setup** OMERO scripts
+do not report missing commands. See the configuration docs linked below.
 
 ## OMERO Requirements
 
@@ -123,7 +127,7 @@ For detached workflows, it needs a compatible background worker supervisor such 
 Your OMERO _server_ node needs to have:
 1. Some OMERO example scripts installed to interact with this library:
     - My examples on github: `https://github.com/NL-BioImaging/biomero-scripts`
-    - Install those at `/opt/omero/server/OMERO.server/lib/scripts/slurm/`, e.g. `git clone https://github.com/NL-BioImaging/biomero-scripts.git <path>/slurm`
+    - Install those at `/opt/omero/server/OMERO.server/lib/scripts/biomero/`, e.g. `git clone https://github.com/NL-BioImaging/biomero-scripts.git <path>/biomero`
 
 !!*NOTE*: Do not install [Example Minimal Slurm Script](https://github.com/NL-BioImaging/biomero-scripts/blob/master/admin/Example_Minimal_Slurm_Script.py) if you do not trust your users with your Slurm cluster. It has literal Command Injection for the SSH user as a **FEATURE**. 
 
@@ -172,7 +176,7 @@ To connect an OMERO processor to a Slurm cluster using the `biomero` library, us
 
 4. Install OMERO scripts from [OMERO Slurm Scripts](https://github.com/NL-BioImaging/biomero-scripts), e.g. 
     - `cd /opt/omero/server/OMERO.server/lib/scripts`
-    - `git clone https://github.com/NL-BioImaging/biomero-scripts.git slurm`
+    - `git clone https://github.com/NL-BioImaging/biomero-scripts.git biomero`
 
 
 5. Install [BIOMERO.scripts](https://github.com/NL-BioImaging/biomero-scripts/) requirements:

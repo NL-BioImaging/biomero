@@ -36,7 +36,6 @@ identifiers:
     description: Published paper in Cell Patterns
 repository-code: 'https://github.com/NL-BioImaging/biomero'
 url: 'https://nl-bioimaging.github.io/biomero/'
-repository: 'https://github.com/NL-BioImaging/biomero-scripts'
 repository-artifact: 'https://pypi.org/project/biomero/'
 abstract: >-
   In the rapidly evolving field of bioimaging, the

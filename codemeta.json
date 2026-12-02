@@ -1,0 +1,72 @@
+{
+  "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
+  "@type": "SoftwareSourceCode",
+  "author": [
+    {
+      "@id": "https://orcid.org/0009-0007-9361-0586",
+      "@type": "Person",
+      "affiliation": {
+        "@type": "Organization",
+        "legalName": "Amsterdam UMC"
+      },
+      "familyName": "Luik",
+      "givenName": "Torec Tom"
+    },
+    {
+      "@type": "Person",
+      "affiliation": {
+        "@type": "Organization",
+        "legalName": "Amsterdam UMC"
+      },
+      "familyName": "Rosas-Bertolini",
+      "givenName": "Rodrigo"
+    },
+    {
+      "@type": "Person",
+      "affiliation": {
+        "@type": "Organization",
+        "legalName": "Amsterdam UMC"
+      },
+      "familyName": "Reits",
+      "givenName": "Eric A.J."
+    },
+    {
+      "@type": "Person",
+      "affiliation": {
+        "@type": "Organization",
+        "legalName": "Amsterdam UMC"
+      },
+      "familyName": "Hoebe",
+      "givenName": "Ron A."
+    },
+    {
+      "@type": "Person",
+      "affiliation": {
+        "@type": "Organization",
+        "legalName": "Amsterdam UMC"
+      },
+      "familyName": "Krawczyk",
+      "givenName": "Przemek M."
+    }
+  ],
+  "codeRepository": "https://github.com/NL-BioImaging/biomero",
+  "description": "In the rapidly evolving field of bioimaging, the integration and orchestration of Findable, Accessible, Interoperable, and Reusable (FAIR) image analysis workflows remains a challenge. We introduce BIOMERO, a bridge connecting OMERO, a renowned bioimaging data management platform, FAIR workflows and high-performance computing (HPC) environments. BIOMERO, featuring our opensource Python library \"OMERO Slurm Client\", facilitates seamless execution of FAIR workflows, particularly for large datasets from High Content or High Throughput Screening. BIOMERO empowers researchers by eliminating the need for specialized knowledge, enabling scalable image processing directly from OMERO. BIOMERO notably supports the sharing and utilization of FAIR workflows between OMERO, Cytomine/BIAFLOWS, and other bioimaging communities. BIOMERO will promote the widespread adoption of FAIR workflows, emphasizing reusability, across the realm of bioimaging research. Its user-friendly interface will empower users, including those without technical expertise, to seamlessly apply these workflows to their datasets, democratizing the utilization of AI by the broader research community.",
+  "identifier": "https://doi.org/10.5281/zenodo.8108214",
+  "keywords": [
+    "python",
+    "omero",
+    "slurm",
+    "high-performance-computing",
+    "fair",
+    "image-analysis",
+    "bioimaging",
+    "cytomine",
+    "biomero",
+    "biaflows",
+    "high-throughput-screening",
+    "high-content-screening"
+  ],
+  "license": "https://spdx.org/licenses/Apache-2.0",
+  "name": "BIOMERO: BioImage analysis in OMERO",
+  "url": "https://arxiv.org/abs/2402.00734"
+}

@@ -43,7 +43,7 @@ extensions = [
 myst_heading_anchors = 4
 
 templates_path = ['_templates']
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+exclude_patterns = ['tutorials/*.md', '_build', 'Thumbs.db', '.DS_Store']
 
 # Add mappings
 intersphinx_mapping = {

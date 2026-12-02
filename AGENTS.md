@@ -28,8 +28,7 @@ workflow state. It does not own OMERO connections or the web UI.
 
 ## Agent notes
 
-- Commands to install, test, lint and build the docs are in `CONTRIBUTING.md`.
-- Lint locally like CI (advisory): `flake8 biomero tests --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics`
+Install, test, lint and docs commands are in `CONTRIBUTING.md`.
 
 ## Related repositories
 

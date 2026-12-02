@@ -7,6 +7,7 @@ on:
   push:
   pull_request:
     branches: [ "main" ]
+  workflow_call:
 
 jobs:
   postgres-durability:
@@ -58,6 +59,16 @@ jobs:
         flake8 biomero tests --count --select=E9,F63,F7,F82 --show-source --statistics
         # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
         flake8 biomero tests --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+    - name: Annotate lint findings on changed files (pull requests, advisory)
+      # Never fails the build. GitHub shows at most 10 warning annotations per step
+      # (50 per job), so the full list stays in the statistics step above.
+      if: github.event_name == 'pull_request' && runner.os == 'Linux' && matrix.python-version == '3.13'
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        git fetch --depth=1 origin "$BASE_SHA"
+        git diff --name-only --diff-filter=d "$BASE_SHA" HEAD -- '*.py' > changed_py_files.txt
+        xargs -r -a changed_py_files.txt flake8 --exit-zero --max-complexity=10 --max-line-length=127           --format='::warning file=%(path)s,line=%(row)d,col=%(col)d::%(code)s %(text)s'
     - name: Test with pytest
       run: |
         python -m pytest tests/unit/ --cov=biomero --cov-report=xml

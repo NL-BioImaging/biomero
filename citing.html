@@ -178,6 +178,11 @@ for bioimaging data import, analysis, and provenance. <em>Journal of Microscopy<
 <h2>Software citation metadata<a class="headerlink" href="#software-citation-metadata" title="Permalink to this heading"></a></h2>
 <p>Machine-readable metadata for the library’s preferred citation is available in
 <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/CITATION.cff">CITATION.cff</a>.
+The same metadata is available in the CodeMeta format as
+<a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/codemeta.json">codemeta.json</a>,
+which is generated from <code class="docutils literal notranslate"><span class="pre">CITATION.cff</span></code> with
+<code class="docutils literal notranslate"><span class="pre">cffconvert</span> <span class="pre">--format</span> <span class="pre">codemeta</span> <span class="pre">--outfile</span> <span class="pre">codemeta.json</span></code>; CI checks that the two
+stay in sync.
 For reproducibility, also report the BIOMERO version used. The software archive
 DOI for all BIOMERO versions is
 <a class="reference external" href="https://doi.org/10.5281/zenodo.8108214">10.5281/zenodo.8108214</a>.</p>

@@ -7,11 +7,11 @@ In our example, we have aggregates (spots) outside of the nucleus and we want to
 
 ## 1. Import data to OMERO
 
-Import [data](./images/Cells.tif) as you would normally.
+Import [data](https://github.com/NL-BioImaging/biomero/blob/main/docs/tutorials/images/Cells.tif) as you would normally.
 
 We use this image 'Cells.tif', shown as part of this png with a mask here:
 
-![Nuclei label image](https://github.com/NL-BioImaging/biomero/blob/main/docs/tutorials/images/nuclei_labels.png?raw=true)
+![Nuclei label image](./images/nuclei_labels.png)
 
 ## 2. Extract masks with Cellpose
 
@@ -33,7 +33,7 @@ One could segment the cytoplasm, especially in this image (its just channel 1), 
 
 We apply the CellExpansion algorithm on the nuclei mask and estimate the full reach of the cells with new masks.
 
-![4 images showing cell expansion](https://github.com/NL-BioImaging/biomero/blob/main/docs/tutorials/images/cellexpansion.png?raw=true)
+![4 images showing cell expansion](./images/cellexpansion.png)
 
 For this, we have to first add it to OMERO: 
 We could just add the Python code to a OMERO job script. But then the Processor needs to have the right Python libraries installed. 

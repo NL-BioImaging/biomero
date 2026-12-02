@@ -207,7 +207,7 @@ Congratulations!
 
 But, we can simplify the SSH, and our library needs a simple way to login.
 
-For this, add [this](../../resources/example.config) config file as your `~/.ssh/config`, no extension. See [here](https://www.ssh.com/academy/ssh/config) for more information.
+For this, add [this](https://github.com/NL-BioImaging/biomero/blob/main/resources/example.config) config file as your `~/.ssh/config`, no extension. See [here](https://www.ssh.com/academy/ssh/config) for more information.
 
 Of course, first update the values with those you used to SSH before, e.g.:
 ```ini
@@ -366,7 +366,7 @@ exit
 
 ======= slurm-config.ini =======
  
-Let us setup the library's config file [slurm-config.ini](../../resources/slurm-config.ini) correctly.
+Let us setup the library's config file [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) correctly.
 
 Now, the `biomero` library by default expects the `Slurm` ssh connection to be called `localslurm`, but you can adjust it to whatever you named your ssh _Host_ in config, like `slurm`. 
 
@@ -411,7 +411,7 @@ slurm_script_path=/data/my-scratch/slurm-scripts
 
 We have put all the storage paths on `/data/my-scratch/` and named the SSH Host connection `slurm`.
 
-The other values we can keep as [default](../../resources/slurm-config.ini), except we don't have a GPU, so let's turn that off for CellPose:
+The other values we can keep as [default](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini), except we don't have a GPU, so let's turn that off for CellPose:
 
 ```ini
 # -------------------------------------
@@ -615,13 +615,13 @@ So, I hope you added some data already; if not, import some images now.
 
 Let's run `slurm/SLURM Run Workflow`:
 
-![Slurm Run Workflow](./images/webclient_run_workflow.PNG?raw=true)
+![Slurm Run Workflow](./images/webclient_run_workflow.PNG)
 
 You can see that this script recognized that we downloaded 3 workflows, and what their parameters are. For more information on this magic, follow the other tutorials.
 
 Let's select `cellpose` and click `use gpu` off (sadly). Tune the other parameters as you like for your images. Also, for output let's select `Import into NEW Dataset` by filling in a dataset name: cellpose_images. Click `Run Script`.
 
-![Slurm Run Cellpose](./images/webclient_run_cellpose.PNG?raw=true)
+![Slurm Run Cellpose](./images/webclient_run_cellpose.PNG)
 
 Result: Job 1 is FAILED.
 Turns out, our Slurm doesn't have the compute nodes to execute this operation.

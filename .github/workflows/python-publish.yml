@@ -16,8 +16,11 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  test:
+    uses: ./.github/workflows/python-package.yml
 
+  deploy:
+    needs: test
     runs-on: ubuntu-latest
 
     steps:

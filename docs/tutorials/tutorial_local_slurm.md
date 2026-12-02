@@ -207,7 +207,7 @@ Congratulations!
 
 But, we can simplify the SSH, and our library needs a simple way to login.
 
-For this, add [this](../example.config) config file as your `~/.ssh/config`, no extension. See [here](https://www.ssh.com/academy/ssh/config) for more information.
+For this, add [this](../../resources/example.config) config file as your `~/.ssh/config`, no extension. See [here](https://www.ssh.com/academy/ssh/config) for more information.
 
 Of course, first update the values with those you used to SSH before, e.g.:
 ```ini
@@ -366,7 +366,7 @@ exit
 
 ======= slurm-config.ini =======
  
-Let us setup the library's config file [slurm-config.ini](../slurm-config.ini) correctly.
+Let us setup the library's config file [slurm-config.ini](../../resources/slurm-config.ini) correctly.
 
 Now, the `biomero` library by default expects the `Slurm` ssh connection to be called `localslurm`, but you can adjust it to whatever you named your ssh _Host_ in config, like `slurm`. 
 
@@ -411,7 +411,7 @@ slurm_script_path=/data/my-scratch/slurm-scripts
 
 We have put all the storage paths on `/data/my-scratch/` and named the SSH Host connection `slurm`.
 
-The other values we can keep as [default](../slurm-config.ini), except we don't have a GPU, so let's turn that off for CellPose:
+The other values we can keep as [default](../../resources/slurm-config.ini), except we don't have a GPU, so let's turn that off for CellPose:
 
 ```ini
 # -------------------------------------

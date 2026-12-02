@@ -206,8 +206,8 @@ Say you have a script in Python and you want to make it available on OMERO and S
 These are the steps required:
 
 1. Rewrite your script to be headless / to be executable on the commandline. This requires handling of commandline parameters as input.
-    - Make sure the I/O matches the Slurm job, see [previous chapter](#i-o).
-2. Describe these commandline parameters in a `descriptor.json` (see previous [chapter](#workflow-metadata-via-descriptor-json)). E.g. [like this](https://doc.uliege.cytomine.org/dev-guide/algorithms/write-app#create-the-json-descriptor).
+    - Make sure the I/O matches the Slurm job, see [previous chapter](#io).
+2. Describe these commandline parameters in a `descriptor.json` (see previous [chapter](#workflow-metadata-via-descriptorjson)). E.g. [like this](https://doc.uliege.cytomine.org/dev-guide/algorithms/write-app#create-the-json-descriptor).
 3. Describe the requirements / environment of your script in a `requirements.txt`, [like this](https://learnpython.com/blog/python-requirements-file/). Make sure to pin your versions for future reproducability!
 2. Package your script in a Docker container. E.g. [like this](https://www.docker.com/blog/how-to-dockerize-your-python-applications/).
     - Note: Please watch out for the pitfalls of reproducability with Dockerfiles: [Always version your packages!](https://pythonspeed.com/articles/dockerizing-python-is-hard/).

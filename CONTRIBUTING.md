@@ -50,9 +50,17 @@ python -m pytest tests/unit/ --cov=biomero --cov-report=xml   # what CI runs
 python -m pytest tests/unit/test_slurm_client.py -q           # one file
 ```
 
+Lint like CI does (the blocking syntax check, then the advisory full run):
+
+```bash
+flake8 biomero tests --count --select=E9,F63,F7,F82 --show-source --statistics
+flake8 biomero tests --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+```
+
 New tests follow the existing fixtures in `tests/unit/` (see
-`tests/unit/test_slurm_client.py`). Integration tests under `tests/integration/`
-need extra services and are optional locally.
+`tests/unit/test_slurm_client.py`). `tests/integration/test_pull_images.sh` is a bash
+test of the image pull worker that CI runs on Linux; run it with
+`bash tests/integration/test_pull_images.sh`.
 
 ## Documentation
 
@@ -67,11 +75,16 @@ Update the documentation in the same pull request as the change it describes.
 
 ## What CI checks
 
-Every pull request runs, on Linux and Windows:
+Every pull request runs:
 
-- the unit tests (Python 3.11 and 3.13), and the Sphinx documentation build;
-- flake8: a blocking check for syntax errors, plus an advisory full-tree run;
-- the change in test coverage, reported by Coveralls.
+- the test workflow on Linux and Windows with Python 3.11 and 3.13: the unit
+  tests and flake8 (a blocking syntax check plus an advisory full run);
+- on Linux with Python 3.11, the image pull worker shell tests, also in a
+  CentOS 7 container;
+- the Postgres durability tests against a Postgres service;
+- the change in test coverage, reported by Coveralls;
+- the Sphinx documentation build, in a separate workflow on Linux with
+  Python 3.12.
 
 Open pull requests also add flake8 annotations on the files you changed
 ([#143](https://github.com/NL-BioImaging/biomero/pull/143)) and a check of the
@@ -80,17 +93,19 @@ citation metadata ([#144](https://github.com/NL-BioImaging/biomero/pull/144)).
 ## Specifics of this library
 
 - **Configuration order**: code default, then `slurm-config.ini`, then an
-  environment variable. Settings are resolved in one place,
-  `_get_config_value()`; do not read the environment elsewhere. A new setting
+  environment variable. `slurm-config.ini` settings are resolved
+  in one place, `_get_config_value()`; do not read their environment variables
+  elsewhere. A new setting
   also goes into the sample `resources/slurm-config.ini` and the docs.
 - **Event-store compatibility**: events stored by earlier releases must keep
   replaying. Add new events rather than changing existing ones, never rename or
   remove event classes or their attributes, and give new parameters defaults.
-  `tests/replay/` replays recorded histories of past releases.
-- **Releases**: maintainers publish them with a GitHub release; biomero-scripts
-  and OMERO.biomero release alongside and depend on the published package, so a
-  change to a contract they use (events, constants, public signatures) needs
-  coordination.
+  `tests/unit/test_replay_histories.py` replays the recorded histories of past
+  releases from `tests/replay/`; it is part of the unit tests.
+- **Releases**: maintainers publish them with a GitHub release.
+  OMERO.biomero depends on the published package from PyPI; biomero-scripts is
+  installed alongside it and follows the same release series. A change to a
+  contract they use (events, constants, public signatures) needs coordination.
 
 ## Licence
 

@@ -300,7 +300,7 @@ Ok, now we need a OMERO server and a correctly configured OMERO Slurm Client.
 1.  Clone my example NL-BIOMERO locally: `git clone https://github.com/NL-BioImaging/NL-BIOMERO.git`
 2. Fire up the OMERO containers: `docker-compose up -d --build`
 3. Go to OMERO.web (`localhost:4080`), login `root` pw `omero`
-4. Upload some images (to `localhost`) with OMERO.Insight or our BIOMERO.importer (e.g. [Cells.tiff](https://github.com/NL-BioImaging/biomero/blob/main/resources/tutorials/images/Cells.tif)).
+4. Upload some images (to `localhost`) with OMERO.Insight or our BIOMERO.importer (e.g. [Cells.tiff](https://github.com/NL-BioImaging/biomero/blob/main/docs/tutorials/images/Cells.tif)).
 5. In web, run the `biomero/admin/SLURM Init environment` script ([here](https://github.com/NL-BioImaging/biomero-scripts/blob/master/admin/SLURM_Init_environment.py))
 
 <details>

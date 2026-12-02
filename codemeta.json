@@ -50,7 +50,7 @@
     }
   ],
   "codeRepository": "https://github.com/NL-BioImaging/biomero",
-  "description": "In the rapidly evolving field of bioimaging, the integration and orchestration of Findable, Accessible, Interoperable, and Reusable (FAIR) image analysis workflows remains a challenge. We introduce BIOMERO, a bridge connecting OMERO, a renowned bioimaging data management platform, FAIR workflows and high-performance computing (HPC) environments. BIOMERO, featuring our opensource Python library \"OMERO Slurm Client\", facilitates seamless execution of FAIR workflows, particularly for large datasets from High Content or High Throughput Screening. BIOMERO empowers researchers by eliminating the need for specialized knowledge, enabling scalable image processing directly from OMERO. BIOMERO notably supports the sharing and utilization of FAIR workflows between OMERO, Cytomine/BIAFLOWS, and other bioimaging communities. BIOMERO will promote the widespread adoption of FAIR workflows, emphasizing reusability, across the realm of bioimaging research. Its user-friendly interface will empower users, including those without technical expertise, to seamlessly apply these workflows to their datasets, democratizing the utilization of AI by the broader research community.",
+  "description": "BIOMERO is a Python library, built around the SlurmClient class, that connects OMERO to Slurm high-performance computing (HPC) clusters. It submits, monitors and retrieves containerised FAIR bioimage analysis workflows over SSH and SCP, configures the paths and container images these workflows need on the cluster, and tracks workflow state as durable events. It is the analysis engine behind the BIOMERO OMERO.web plugin and the NL-BIOMERO deployment.",
   "identifier": "https://doi.org/10.5281/zenodo.8108214",
   "keywords": [
     "python",
@@ -68,5 +68,5 @@
   ],
   "license": "https://spdx.org/licenses/Apache-2.0",
   "name": "BIOMERO: BioImage analysis in OMERO",
-  "url": "https://arxiv.org/abs/2402.00734"
+  "url": "https://nl-bioimaging.github.io/biomero/"
 }

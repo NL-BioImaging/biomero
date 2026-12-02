@@ -2,6 +2,7 @@ name: Citation metadata
 
 on:
   push:
+    branches: [main]
     paths:
       - CITATION.cff
       - codemeta.json
@@ -28,7 +29,11 @@ jobs:
       - name: Validate CITATION.cff
         run: cffconvert --validate
       - name: Check codemeta.json is generated from CITATION.cff
-        # Regenerate with: cffconvert --format codemeta --outfile codemeta.json
         run: |
-          cffconvert --format codemeta --outfile /tmp/codemeta.json
-          diff -u codemeta.json /tmp/codemeta.json
+          cffconvert --format codemeta --outfile "$RUNNER_TEMP/codemeta.json"
+          diff -u codemeta.json "$RUNNER_TEMP/codemeta.json" || {
+            echo "codemeta.json is out of sync with CITATION.cff."
+            echo "Regenerate it (on Linux/WSL, to keep LF line endings) with:"
+            echo "  cffconvert --format codemeta --outfile codemeta.json"
+            exit 1
+          }

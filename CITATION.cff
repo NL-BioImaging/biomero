@@ -25,9 +25,6 @@ authors:
     family-names: Krawczyk
     affiliation: Amsterdam UMC
 identifiers:
-  - type: url
-    value: 'https://arxiv.org/abs/2402.00734'
-    description: Preprint on arxiv
   - type: doi
     value: 10.5281/zenodo.8108214
     description: ZENODO DOI for all versions
@@ -38,28 +35,14 @@ repository-code: 'https://github.com/NL-BioImaging/biomero'
 url: 'https://nl-bioimaging.github.io/biomero/'
 repository-artifact: 'https://pypi.org/project/biomero/'
 abstract: >-
-  In the rapidly evolving field of bioimaging, the
-  integration and orchestration of Findable, Accessible,
-  Interoperable, and Reusable (FAIR) image analysis
-  workflows remains a challenge. We introduce BIOMERO, a
-  bridge connecting OMERO, a renowned bioimaging data
-  management platform, FAIR workflows and high-performance
-  computing (HPC) environments. BIOMERO, featuring our
-  opensource Python library "OMERO Slurm Client",
-  facilitates seamless execution of FAIR workflows,
-  particularly for large datasets from High Content or High
-  Throughput Screening. BIOMERO empowers researchers by
-  eliminating the need for specialized knowledge, enabling
-  scalable image processing directly from OMERO. BIOMERO
-  notably supports the sharing and utilization of FAIR
-  workflows between OMERO, Cytomine/BIAFLOWS, and other
-  bioimaging communities. BIOMERO will promote the
-  widespread adoption of FAIR workflows, emphasizing
-  reusability, across the realm of bioimaging research. Its
-  user-friendly interface will empower users, including
-  those without technical expertise, to seamlessly apply
-  these workflows to their datasets, democratizing the
-  utilization of AI by the broader research community.
+  BIOMERO is a Python library, built around the SlurmClient
+  class, that connects OMERO to Slurm high-performance
+  computing (HPC) clusters. It submits, monitors and retrieves
+  containerised FAIR bioimage analysis workflows over SSH and
+  SCP, configures the paths and container images these
+  workflows need on the cluster, and tracks workflow state as
+  durable events. It is the analysis engine behind the BIOMERO
+  OMERO.web plugin and the NL-BIOMERO deployment.
 keywords:
   - python
   - omero
@@ -89,6 +72,29 @@ preferred-citation:
     - family-names: "Krawczyk"
       given-names: "Przemek M."
   title: "BIOMERO: A scalable and extensible image analysis framework"
+  abstract: >-
+    In the rapidly evolving field of bioimaging, the
+    integration and orchestration of Findable, Accessible,
+    Interoperable, and Reusable (FAIR) image analysis
+    workflows remains a challenge. We introduce BIOMERO, a
+    bridge connecting OMERO, a renowned bioimaging data
+    management platform, FAIR workflows and high-performance
+    computing (HPC) environments. BIOMERO, featuring our
+    opensource Python library "OMERO Slurm Client",
+    facilitates seamless execution of FAIR workflows,
+    particularly for large datasets from High Content or High
+    Throughput Screening. BIOMERO empowers researchers by
+    eliminating the need for specialized knowledge, enabling
+    scalable image processing directly from OMERO. BIOMERO
+    notably supports the sharing and utilization of FAIR
+    workflows between OMERO, Cytomine/BIAFLOWS, and other
+    bioimaging communities. BIOMERO will promote the
+    widespread adoption of FAIR workflows, emphasizing
+    reusability, across the realm of bioimaging research. Its
+    user-friendly interface will empower users, including
+    those without technical expertise, to seamlessly apply
+    these workflows to their datasets, democratizing the
+    utilization of AI by the broader research community.
   journal: "Patterns"
   volume: "5"
   issue: "8"
@@ -98,3 +104,46 @@ preferred-citation:
   url: "https://doi.org/10.1016/j.patter.2024.101024"
   publisher:
     name: "Cell Press"
+references:
+  - type: article
+    authors:
+      - family-names: Luik
+        given-names: Torec T.
+        orcid: 'https://orcid.org/0009-0007-9361-0586'
+      - family-names: de Folter
+        given-names: Joost
+      - family-names: Rosas-Bertolini
+        given-names: Rodrigo
+      - family-names: Reits
+        given-names: Eric A.J.
+      - family-names: Hoebe
+        given-names: Ron A.
+      - family-names: Krawczyk
+        given-names: Przemek M.
+    title: 'BIOMERO 2.0: End-to-end FAIR infrastructure for bioimaging data import, analysis, and provenance'
+    journal: Journal of Microscopy
+    year: 2026
+    month: 5
+    doi: 10.1111/jmi.70114
+    url: 'https://doi.org/10.1111/jmi.70114'
+    publisher:
+      name: Wiley
+  - type: article
+    authors:
+      - family-names: Luik
+        given-names: Torec T.
+        orcid: 'https://orcid.org/0009-0007-9361-0586'
+      - family-names: Rosas-Bertolini
+        given-names: Rodrigo
+      - family-names: Reits
+        given-names: Eric A.J.
+      - family-names: Hoebe
+        given-names: Ron A.
+      - family-names: Krawczyk
+        given-names: Przemek M.
+    title: 'BIOMERO: A scalable and extensible image analysis framework'
+    journal: arXiv
+    year: 2024
+    month: 2
+    url: 'https://arxiv.org/abs/2402.00734'
+    notes: Preprint of the Patterns paper

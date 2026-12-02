@@ -35,7 +35,7 @@ For the design and FAIR features of BIOMERO 2.0, see the paper [“BIOMERO 2.0: 
 
 To try this library locally with Docker, deploy the released NL-BIOMERO stack together with a local Slurm cluster:
 
-1. Deploy NL-BIOMERO from its [latest release](https://github.com/NL-BioImaging/NL-BIOMERO/releases/latest), not from `master`. Follow the Quickstart in the [NL-BIOMERO README](https://github.com/NL-BioImaging/NL-BIOMERO#quickstart-windows) to start OMERO.web with OMERO.biomero.
+1. Deploy NL-BIOMERO from its [latest release](https://github.com/NL-BioImaging/NL-BIOMERO/releases/latest), not from `master`. Follow the Quickstart in the [NL-BIOMERO README](https://github.com/NL-BioImaging/NL-BIOMERO#quickstart) to start OMERO.web with OMERO.biomero.
 2. Set up a local Slurm cluster with SSH access, as the NL-BIOMERO Quickstart describes: [NL-BIOMERO-Local-Slurm](https://github.com/NL-BioImaging/NL-BIOMERO-Local-Slurm) (or the GPU-enabled variant [NL-BIOMERO-Local-Slurm-GPU](https://github.com/Cellular-Imaging-Amsterdam-UMC/NL-BIOMERO-Local-Slurm-GPU)), including the SSH alias from OMERO to Slurm.
 3. Import some images through the OMERO.biomero web importer: open OMERO.web at <http://localhost:4080/omero_biomero/biomero/>, go to **Import > Import Images**, browse to your data and start the import, then follow it under **Import > Monitor**. The BIOMERO.importer service imports the data into OMERO. (Alternatively, upload with OMERO.insight to `localhost:4063`.)
 4. Initialize the Slurm environment: run the OMERO script `biomero` > `admin` > `SLURM Init environment...` and wait; downloading the workflow images takes at least 10 minutes.

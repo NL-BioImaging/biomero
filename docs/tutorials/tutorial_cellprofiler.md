@@ -10,7 +10,7 @@ In this tutorial I will show you how to add a cellprofiler pipeline as a workflo
 
 ## 0. Prerequisite: OMERO, Slurm and `biomero`.
 
-We assume you have these 3 components setup and connected. If not, follow the main [README](README.md) first.
+We assume you have these 3 components setup and connected. If not, follow the main [installation guide](https://nl-bioimaging.github.io/biomero/installation.html) first.
 
 ## 1. Grab the data and pipeline
 
@@ -445,7 +445,7 @@ Now your Slurm cluster has
 4. check progress
 5. Import resulting data
 
-I have created several OMERO scripts using this library, and the [`run_workflow`]() can do this for us.
+I have created several OMERO scripts using this library, and the [`run_workflow`](https://github.com/NL-BioImaging/biomero-scripts/blob/master/__workflows/SLURM_Run_Workflow.py) can do this for us.
 It will attach the results as a zipfile attachment to the screen.
 Perhaps we can integrate with OMERO.Tables in the future.
 

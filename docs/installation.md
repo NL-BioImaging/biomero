@@ -70,9 +70,10 @@ For deployment settings and resource configuration, see the [remote shallower in
 
 ## Slurm Requirements
 
-This library has only been tested on Slurm versions 21.08.6 and 22.05.09. Other
-versions are not tested systematically; the code avoids newer-only options (for
-example it cancels jobs with `scancel --user` instead of `--me`).
+This library is tested on Slurm 21.08.6 (NL-BIOMERO-Local-Slurm) and is used in
+production on Slurm 22.05.09, 23.11.6 and 25.05.2 (SURF Spider). Other versions
+are not tested systematically; the code avoids newer-only options (for example
+it cancels jobs with `scancel --user` instead of `--me`).
 
 Your Slurm cluster/login node needs to have:
 1. SSH access w/ public key (headless), as the account that runs the jobs

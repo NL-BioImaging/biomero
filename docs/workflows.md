@@ -28,6 +28,19 @@ If you want to wrap your own tool, start with the `create-bilayers-container` ag
 | **[bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container)** (no release yet) | Template plus agent skill. Give an agent a source workflow URL with the [create-bilayers-container skill](https://github.com/NL-BioImaging/bilayers-auto-container/tree/main/.claude/skills/create-bilayers-container) and it creates a new repository from the template, with a Bilayers `config.yaml`, `wrapper.py`, Dockerfile and tests. The source can be a GitHub tool repo, a BIAFLOWS/NEUBIAS workflow, a Fractal task, a Galaxy tool, an existing Bilayers workflow, a Python package or a GUI-tool pipeline; `bilayers_auto` handles the OME-Zarr/TIFF conversion and the Workflow RO-Crate. |
 | **[bilayers_Cellpose](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose)**<br>[latest release](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose/releases/latest) | Cellpose 4 (Cellpose-SAM), built from the auto-container template; writes an RO-Crate per run |
 
+For example, this `slurm-config.ini` entry adds cisegmentation (the sample in `resources/slurm-config.ini` has it too):
+
+```ini
+[WORKFLOWS]
+cisegmentation=cisegmentation
+cisegmentation_use_gpu=true
+cisegmentation_repo=https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0
+cisegmentation_job=jobs/cisegmentation.sh
+cisegmentation_job_time=08:00:00
+```
+
+Pin `_repo` to a release tag, as here, so the workflow does not change under you. [How to add an existing workflow](#how-to-add-an-existing-workflow) explains each key and the Zarr and plate modes in the admin UI.
+
 ## slurm-config.ini
 The `slurm-config.ini` file is a configuration file used by the `biomero` Python package to specify various settings related to SSH and Slurm. Here is a brief description of its contents:
 

@@ -19,8 +19,6 @@ workflow developer side in more depth:
 
 These Bilayers-based workflows are the examples to start from:
 
-If you want to wrap your own tool, start with the `create-bilayers-container` agent skill in the bilayers-auto-container repository (see the table below).
-
 | Workflow | What it is |
 |-|-|
 | **[cisegmentation](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation)**<br>[latest release](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/releases/latest) | GPU instance segmentation (Cellpose 3, Cellpose-SAM, Stardist, Spotiflow, InstanSeg) for OME-Zarr images and HCS plates |
@@ -28,11 +26,14 @@ If you want to wrap your own tool, start with the `create-bilayers-container` ag
 | **[bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container)** (no release yet) | Template plus agent skill. Give an agent a source workflow URL with the [create-bilayers-container skill](https://github.com/NL-BioImaging/bilayers-auto-container/tree/main/.claude/skills/create-bilayers-container) and it creates a new repository from the template, with a Bilayers `config.yaml`, `wrapper.py`, Dockerfile and tests. The source can be a GitHub tool repo, a BIAFLOWS/NEUBIAS workflow, a Fractal task, a Galaxy tool, an existing Bilayers workflow, a Python package or a GUI-tool pipeline; `bilayers_auto` handles the OME-Zarr/TIFF conversion and the Workflow RO-Crate. |
 | **[bilayers_Cellpose](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose)**<br>[latest release](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose/releases/latest) | Cellpose 4 (Cellpose-SAM), built from the auto-container template; writes an RO-Crate per run |
 
+If you want to wrap your own tool, start with the `create-bilayers-container` agent skill in the bilayers-auto-container repository (see the table above).
+
 For example, this `slurm-config.ini` entry adds cisegmentation (the sample in `resources/slurm-config.ini` has it too):
 
 ```ini
 [WORKFLOWS]
 cisegmentation=cisegmentation
+# _use_gpu takes the global gpu_partition/gpu_gres/gpu_gpus from [SLURM]: fill them in for your cluster, or set cisegmentation_job_partition/_job_gres directly
 cisegmentation_use_gpu=true
 cisegmentation_repo=https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0
 cisegmentation_job=jobs/cisegmentation.sh
@@ -48,7 +49,7 @@ The `slurm-config.ini` file is a configuration file used by the `biomero` Python
 
 [**SLURM**]: This section includes settings specific to Slurm. It defines the paths on the SLURM entrypoint for storing data files (`slurm_data_path`), container image files (`slurm_images_path`), converter images (`slurm_converters_path`), and Slurm job scripts (`slurm_script_path`). It also includes optional behavior flags and overrides such as `slurm_data_bind_path`, `slurm_conversion_partition`, `sacct_start_time`, `sacct_days_ago`, `env_file_submission`, `inject_gpu_flag`, `gpu_partition`, `gpu_gres`, `slurm_zip_cmd`, `slurm_lock_cmd`, and the advanced `slurm_script_repo` setting.
 
-[**WORKFLOWS**]: This section defines the workflows (`[MODELS]` is accepted as the older name). Each workflow has a unique key and requires corresponding values for `<key>_repo` (the repository, at a version tag, with the workflow descriptor: a Bilayers `config.yaml` or a legacy `descriptor.json`; it describes the parameters and where to find the image), and `<key>_job` (jobscript path: the location in the `slurm_script_repo`, or, when BIOMERO generates the scripts, the path under `slurm_script_path` where it writes the script). The sample [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) has a Bilayers entry (cisegmentation) first, followed by legacy BIAFLOWS-era entries; see also the cisegmentation snippet below and NL-BIOMERO's [web/slurm-config.ini](https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/web/slurm-config.ini).
+[**WORKFLOWS**]: This section defines the workflows (`[MODELS]` is accepted as the older name). Each workflow has a unique key and requires corresponding values for `<key>_repo` (the repository, at a version tag, with the workflow descriptor: a Bilayers `config.yaml` or a legacy `descriptor.json`; it describes the parameters and where to find the image), and `<key>_job` (jobscript path: the location in the `slurm_script_repo`, or, when BIOMERO generates the scripts, the path under `slurm_script_path` where it writes the script). The sample [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) has a Bilayers entry (cisegmentation) first, followed by legacy BIAFLOWS-era entries; see also the cisegmentation snippet in [Example workflows](#example-workflows) above and NL-BIOMERO's [web/slurm-config.ini](https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/web/slurm-config.ini).
 
 Note also that you can override the default Slurm job values using this workflow configuration, like memory, GPU, time limit, etc.
 All values for sbatch can be applied (see e.g. [here](https://slurm.schedmd.com/sbatch.html)) and will be forwarded to the job command.

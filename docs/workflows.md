@@ -48,7 +48,7 @@ The `slurm-config.ini` file is a configuration file used by the `biomero` Python
 
 [**SLURM**]: This section includes settings specific to Slurm. It defines the paths on the SLURM entrypoint for storing data files (`slurm_data_path`), container image files (`slurm_images_path`), converter images (`slurm_converters_path`), and Slurm job scripts (`slurm_script_path`). It also includes optional behavior flags and overrides such as `slurm_data_bind_path`, `slurm_conversion_partition`, `sacct_start_time`, `sacct_days_ago`, `env_file_submission`, `inject_gpu_flag`, `gpu_partition`, `gpu_gres`, `slurm_zip_cmd`, `slurm_lock_cmd`, and the advanced `slurm_script_repo` setting.
 
-[**WORKFLOWS**]: This section defines the workflows (`[MODELS]` is accepted as the older name). Each workflow has a unique key and requires corresponding values for `<key>_repo` (the repository, at a version tag, with the workflow descriptor: a Bilayers `config.yaml` or a legacy `descriptor.json`; it describes the parameters and where to find the image), and `<key>_job` (jobscript name and location in the `slurm_script_repo`). The sample [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) contains BIAFLOWS-era entries only; for a Bilayers entry see the cisegmentation snippet below and NL-BIOMERO's [web/slurm-config.ini](https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/web/slurm-config.ini).
+[**WORKFLOWS**]: This section defines the workflows (`[MODELS]` is accepted as the older name). Each workflow has a unique key and requires corresponding values for `<key>_repo` (the repository, at a version tag, with the workflow descriptor: a Bilayers `config.yaml` or a legacy `descriptor.json`; it describes the parameters and where to find the image), and `<key>_job` (jobscript path: the location in the `slurm_script_repo`, or, when BIOMERO generates the scripts, the path under `slurm_script_path` where it writes the script). The sample [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) has a Bilayers entry (cisegmentation) first, followed by legacy BIAFLOWS-era entries; see also the cisegmentation snippet below and NL-BIOMERO's [web/slurm-config.ini](https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/web/slurm-config.ini).
 
 Note also that you can override the default Slurm job values using this workflow configuration, like memory, GPU, time limit, etc.
 All values for sbatch can be applied (see e.g. [here](https://slurm.schedmd.com/sbatch.html)) and will be forwarded to the job command.
@@ -90,7 +90,7 @@ To add an existing (containerized) workflow, add it to the `slurm-config.ini` fi
 cisegmentation=cisegmentation
 # The (e.g. github) repository, at a version tag, with the config.yaml file
 cisegmentation_repo=https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0
-# The jobscript in the 'slurm_script_repo' (not used when jobs are generated)
+# The jobscript path: required. With generated scripts (no slurm_script_repo), BIOMERO writes the script here, under slurm_script_path
 cisegmentation_job=jobs/cisegmentation.sh
 ```
 Here, 
@@ -99,9 +99,10 @@ Here,
 3. the code repository is `https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation` 
 4. the specific version we want is `v0.7.0`
 5. the container image and its parameters are found through the metadata file in the repository at that version: [config.yaml](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/blob/v0.7.0/config.yaml) (its `docker_image` entry names the image on Docker Hub)
-6. the location of the jobscript on slurm will be `<slurm_script_repo>/jobs/cisegmentation.sh`. 
-    - This either references a git repo, where it matches this path, 
-    - or it will be the location where the library will generate a jobscript (if no repo is given)
+6. the jobscript on slurm will be `jobs/cisegmentation.sh` under `slurm_script_path`. `_job` is required, also when jobs are generated.
+    - With a `slurm_script_repo`, this path must match a script in that git repo, 
+    - without one, it is where the library writes the generated jobscript
+    - `cisegmentation_job_<param>` lines (such as `_job_time`) must come after the `_job` line
 
 Then run **Slurm Init** to pull the container and generate the job script. For a Bilayers `config.yaml`, the Zarr and plate requirements come from the descriptor; an administrator can additionally enable modes in the OMERO.biomero admin UI and choose Zarr v2 or v3. For a legacy BIAFLOWS `descriptor.json`, which declares neither, the administrator marks a Zarr workflow manually there (see the [NL-BIOMERO admin guide](https://nl-bioimaging.github.io/NL-BIOMERO/latest/sysadmin/omero-biomero-admin.html)). In `slurm-config.ini` you can also point `<key>_repo` straight at one descriptor file, see [Slurm configuration](slurm-configuration.rst).
 

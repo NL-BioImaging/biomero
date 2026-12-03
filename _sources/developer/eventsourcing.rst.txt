@@ -265,3 +265,12 @@ Gotchas
 - When changing aggregates, keep old events replaying: add, never rename or remove, give new parameters defaults and initialise new attributes (see `Versioning aggregates`_ and `Event history replay`_). Upcasters are a last resort.
 - Rebuilding views is safe and preferred over complex data migrations.
 - The rebuild process drops tables, so there will be brief downtime during the operation.
+
+View table migrations
+---------------------
+
+Only the BIOMERO view tables are migrated with Alembic (``biomero/migrations``,
+version table ``alembic_version_biomero``). The eventsourcing tables are
+library-managed: do not add Alembic migrations for them. A startup runner
+upgrades the view tables on boot and uses a Postgres advisory lock. To adopt an
+existing schema once, set ``BIOMERO_ALLOW_AUTO_STAMP=1``.

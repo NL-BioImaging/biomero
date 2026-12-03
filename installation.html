@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.18.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Installation and setup &mdash; BIOMERO 1 documentation</title>
+      <link rel="stylesheet" href="_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="_static/css/theme.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="./" id="documentation_options" src="_static/documentation_options.js"></script>
+        <script src="_static/doctools.js"></script>
+        <script src="_static/sphinx_highlight.js"></script>
+        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+        <script src="_static/external-links.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="BIOMERO web interface" href="web-interface.html" />
+    <link rel="prev" title="BIOMERO — BioImage Analysis in OMERO" href="readme_link.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            BIOMERO
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">BIOMERO - Get Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="readme_link.html"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO — BioImage Analysis in OMERO</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Installation and setup</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#installation">Installation</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#using-pip-cross-platform">Using pip (Cross-platform)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#optional-remote-shallowing">Optional remote shallowing</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#long-running-workflows">Long-running workflows</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#slurm-requirements">Slurm Requirements</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#omero-requirements">OMERO Requirements</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#getting-started">Getting Started</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#docker-containers">(Docker) containers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#ssh">SSH</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#slurmclient-class">SlurmClient class</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="web-interface.html">BIOMERO web interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="components.html">BIOMERO components</a></li>
+<li class="toctree-l1"><a class="reference internal" href="citing.html">Citing BIOMERO</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tutorials</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html">Cellprofiler tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#cellexpansion-tutorial">CellExpansion tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#local-slurm-tutorial">Local Slurm tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#google-cloud-slurm-tutorial">Google Cloud Slurm tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#microsoft-azure-slurm-tutorial">Microsoft Azure Slurm tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="scripts.html">OMERO workflow scripts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Configuration</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">Workflows and Slurm jobs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="slurm-configuration.html">SLURM Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration-reference.html">Configuration Reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Package</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="modules.html">biomero</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Developer</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="developer/eventsourcing.html">Eventsourcing and Views (Developer)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/execution-and-storage.html">Execution, storage and recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/metadata-views.html">Workflow metadata views</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/testing-and-logging.html">Testing and logging</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">BIOMERO</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Installation and setup</li>
+  <li class="wy-breadcrumbs-aside">
+    <a href="https://github.com/NL-BioImaging/biomero" class="fa fa-github" title="Open the repository on GitHub">
+      NL-BioImaging/biomero
+    </a>
+  </li>
+
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="installation-and-setup">
+<h1>Installation and setup<a class="headerlink" href="#installation-and-setup" title="Permalink to this heading"></a></h1>
+<p>How to install the <code class="docutils literal notranslate"><span class="pre">biomero</span></code> library, what your Slurm and OMERO servers need, and how to connect them. For a complete ready-made deployment use <a class="reference external" href="https://github.com/NL-BioImaging/NL-BIOMERO">NL-BIOMERO</a> instead (see the <a class="reference external" href="https://nl-bioimaging.github.io/biomero/readme_link.html#quickstart">README Quickstart</a>).</p>
+<p>The package includes the <code class="docutils literal notranslate"><span class="pre">SlurmClient</span></code> class, which provides <strong>SSH-based connectivity</strong> and interaction with a <a class="reference external" href="https://slurm.schedmd.com/quickstart.html">Slurm</a> (high-performance compute) cluster. The package enables users to submit jobs, monitor job status, retrieve job output, and perform other Slurm-related tasks. Additionally, the package offers functionality for configuring and managing paths to Slurm data and Singularity images (think Docker containers…), as well as specific FAIR image analysis workflows and their associated repositories.</p>
+<p>Overall, the <code class="docutils literal notranslate"><span class="pre">biomero</span></code> package simplifies the integration of HPC functionality within the OMERO platform for admins and provides an efficient and end-user-friendly interface towards both the HPC and FAIR workflows.</p>
+<section id="installation">
+<h2>Installation<a class="headerlink" href="#installation" title="Permalink to this heading"></a></h2>
+<section id="using-pip-cross-platform">
+<h3>Using pip (Cross-platform)<a class="headerlink" href="#using-pip-cross-platform" title="Permalink to this heading"></a></h3>
+<p>BIOMERO can be installed via pip with different dependency sets:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Basic library only (core BIOMERO functionality)</span>
+python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>biomero
+
+<span class="c1"># With BIOMERO.scripts requirements (includes BIOMERO.scripts dependencies)</span>
+python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>biomero<span class="o">[</span>full<span class="o">]</span>
+
+<span class="c1"># Latest development version with BIOMERO.scripts requirements</span>
+python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'git+https://github.com/NL-BioImaging/biomero[full]'</span>
+
+<span class="c1"># With test dependencies (for local testing/development)</span>
+python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>biomero<span class="o">[</span>test<span class="o">]</span>
+
+<span class="c1"># With both test and BIOMERO.scripts requirements</span>
+python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>biomero<span class="o">[</span>test,full<span class="o">]</span>
+</pre></div>
+</div>
+<p><strong>Dependency sets explained:</strong></p>
+<ul class="simple">
+<li><p><strong>Default (no extras)</strong>: Core BIOMERO library for basic functionality</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">[test]</span></code></strong>: Adds pytest, coverage tools for local testing and development</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">[full]</span></code></strong>: Adds BIOMERO.scripts requirements (<code class="docutils literal notranslate"><span class="pre">ezomero</span></code>, <code class="docutils literal notranslate"><span class="pre">tifffile</span></code>, <code class="docutils literal notranslate"><span class="pre">omero-metadata</span></code>, <code class="docutils literal notranslate"><span class="pre">omero-cli-zarr</span></code>, and the Zarr tooling) which require complex dependencies like <code class="docutils literal notranslate"><span class="pre">zeroc-ice</span></code> and <code class="docutils literal notranslate"><span class="pre">omero-py</span></code></p></li>
+</ul>
+<p><strong>Note</strong>: The <code class="docutils literal notranslate"><span class="pre">[full]</span></code> dependencies require complex packages like <code class="docutils literal notranslate"><span class="pre">zeroc-ice</span></code> and <code class="docutils literal notranslate"><span class="pre">omero-py</span></code> that need system libraries. For OMERO integration, you may need to install these separately or use conda.</p>
+</section>
+<section id="optional-remote-shallowing">
+<h3>Optional remote shallowing<a class="headerlink" href="#optional-remote-shallowing" title="Permalink to this heading"></a></h3>
+<p>Installing the Python package does not install the helper image on Slurm.
+For a deployment using shallow Zarr:</p>
+<ol class="arabic simple">
+<li><p>Enable the importer integration and <code class="docutils literal notranslate"><span class="pre">BIOMERO_SHALLOW_ZARR=true</span></code>. Remote
+shallowing is enabled with <code class="docutils literal notranslate"><span class="pre">BIOMERO_REMOTE_SHALLOW_ZARR=true</span></code>; without it,
+shallowing runs locally in the importer.</p></li>
+<li><p>Run <strong>Slurm Init</strong> to install the helper image, then <strong>Slurm Check Setup</strong>
+to verify it before submitting an analysis. The image is not configured:
+Slurm Init takes it from the installed <code class="docutils literal notranslate"><span class="pre">biomero-shallower</span></code> package and passes
+it to core. Workflow execution does not download a missing image; the
+workflow keeps its full results and logs a warning to run Slurm Init.</p></li>
+</ol>
+<p>For deployment settings and resource configuration, see the <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/master/sysadmin/remote-shallower.html#requirements-and-enablement">remote shallower installation guide</a>.</p>
+</section>
+</section>
+<section id="long-running-workflows">
+<h2>Long-running workflows<a class="headerlink" href="#long-running-workflows" title="Permalink to this heading"></a></h2>
+<blockquote>
+<div><p><strong>New in BIOMERO 2.9 — opt-in detached-workflow feature:</strong> The
+<code class="docutils literal notranslate"><span class="pre">BIOMERO_DETACHED_WORKFLOWS</span></code> feature flag is disabled when absent or false.
+Installing or upgrading BIOMERO therefore preserves inline execution in
+existing and custom deployments. Administrators can opt in after deploying a
+compatible background worker supervisor.</p>
+</div></blockquote>
+<blockquote>
+<div><p>⚠️ <strong>Warning:</strong> Default settings are intended for short/medium jobs. For long workflows (&gt;45min), review these limits and choose inline or detached execution deliberately:</p>
+<ul class="simple">
+<li><p>Slurm jobs will timeout after <strong>45 minutes</strong> — see <a class="reference internal" href="workflows.html#time-limit-on-slurm"><span class="std std-ref">Time Limit on Slurm</span></a></p></li>
+<li><p>In <strong>inline mode</strong>, the top-level OMERO script and requesting OMERO session must remain available for the whole workflow. Long runs may therefore require increasing the <a class="reference external" href="https://omero.readthedocs.io/en/stable/sysadmins/config.html#omero-scripts-timeout">OMERO script timeout</a> and <a class="reference external" href="https://omero.readthedocs.io/en/stable/sysadmins/config.html#omero-sessions-timeout">OMERO session timeout</a>, and the user must follow the UI warning to keep the session active.</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">BIOMERO_DETACHED_WORKFLOWS=true</span></code> and a compatible worker supervisor, an accepted request continues in the background. The Slurm run, monitoring, and result import no longer depend on the browser or requesting session, so their total duration does <strong>not</strong> require long-lived OMERO sessions or an unusually large OMERO.web cookie. Normal timeouts must still cover request validation and each OMERO-side subprocess. See the <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/sysadmin/detached-workflows.html">NL-BIOMERO detached-workflow guide</a>.</p></li>
+</ul>
+</div></blockquote>
+</section>
+<hr class="docutils" />
+<section id="slurm-requirements">
+<h2>Slurm Requirements<a class="headerlink" href="#slurm-requirements" title="Permalink to this heading"></a></h2>
+<p>This library is tested on Slurm 21.08.6 (NL-BIOMERO-Local-Slurm) and is used in
+production on Slurm 22.05.09, 23.11.6 and 25.05.2 (SURF Spider). Other versions
+are not tested systematically; the code avoids newer-only options (for example
+it cancels jobs with <code class="docutils literal notranslate"><span class="pre">scancel</span> <span class="pre">--user</span></code> instead of <code class="docutils literal notranslate"><span class="pre">--me</span></code>).</p>
+<p>Your Slurm cluster/login node needs to have:</p>
+<ol class="arabic simple">
+<li><p>SSH access w/ public key (headless), as the account that runs the jobs</p></li>
+<li><p>SCP/SFTP access (generally comes with SSH), used for data transfer</p></li>
+<li><p>Slurm with job arrays (container image pulls run as an array job) and
+<strong>Slurm accounting enabled</strong> (<code class="docutils literal notranslate"><span class="pre">sacct</span></code>), which BIOMERO uses to find a job whose
+submission reply was lost and to track final job states</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flock</span></code> (util-linux) for the lock that makes job submission, input extraction
+and result archive creation safe to repeat after a lost connection. If your
+system has no <code class="docutils literal notranslate"><span class="pre">flock</span></code>, set <code class="docutils literal notranslate"><span class="pre">slurm_lock_cmd</span></code> to an equivalent tool</p></li>
+<li><p>Compatible ZIP tooling for result archiving: <code class="docutils literal notranslate"><span class="pre">7z</span></code>/<code class="docutils literal notranslate"><span class="pre">7za</span></code>, or the Info-ZIP
+<code class="docutils literal notranslate"><span class="pre">zip</span></code> and <code class="docutils literal notranslate"><span class="pre">unzip</span></code> pair (which also needs <code class="docutils literal notranslate"><span class="pre">mktemp</span></code> and GNU <code class="docutils literal notranslate"><span class="pre">find</span></code> with <code class="docutils literal notranslate"><span class="pre">-cnewer</span></code>)</p></li>
+<li><p>Apptainer or Singularity on the compute nodes, to pull and run the workflow
+containers, and network access from the compute nodes to the container
+registry (for example Docker Hub). Apptainer 1.4 or newer builds images
+faster; older Apptainer and SingularityCE work too</p></li>
+<li><p>A <code class="docutils literal notranslate"><span class="pre">bash</span></code> on the compute nodes. The image pull worker is tested on bash 4.2
+(CentOS 7)</p></li>
+<li><p>Standard shell tools that BIOMERO runs over SSH: GNU <code class="docutils literal notranslate"><span class="pre">grep</span></code> with <code class="docutils literal notranslate"><span class="pre">-P</span></code>
+(listing installed workflow versions and data), <code class="docutils literal notranslate"><span class="pre">perl</span></code> (reading job
+parameters from the job log), <code class="docutils literal notranslate"><span class="pre">strings</span></code> (binutils, tailing logs), <code class="docutils literal notranslate"><span class="pre">awk</span></code> and
+<code class="docutils literal notranslate"><span class="pre">sed</span></code></p></li>
+<li><p>(Optional) Git installed, only if you intentionally use an external <code class="docutils literal notranslate"><span class="pre">slurm_script_repo</span></code> (not recommended)</p></li>
+<li><p>(Optional) For remote shallowing of Zarr results: the same cluster, plus the
+helper image that <strong>Slurm Init</strong> installs (see above)</p></li>
+</ol>
+<p>If your cluster uses Info-ZIP, set <code class="docutils literal notranslate"><span class="pre">slurm_zip_cmd=zip</span></code>. If it exposes only one
+7-Zip binary or auto-detection is unreliable, configure that executable
+explicitly. If it has no <code class="docutils literal notranslate"><span class="pre">flock</span></code>, set <code class="docutils literal notranslate"><span class="pre">slurm_lock_cmd</span></code> / <code class="docutils literal notranslate"><span class="pre">BIOMERO_SLURM_LOCK_CMD</span></code>.
+When the client is set up with <code class="docutils literal notranslate"><span class="pre">SlurmClient.from_config(init_slurm=True)</span></code>
+(core <code class="docutils literal notranslate"><span class="pre">setup_slurm()</span></code>), BIOMERO logs a WARNING for a missing lock command or
+<code class="docutils literal notranslate"><span class="pre">sacct</span></code>, and carries on. The <strong>Slurm Init</strong> and <strong>Slurm Check Setup</strong> OMERO scripts
+do not report missing commands. See the configuration docs linked below.</p>
+</section>
+<section id="omero-requirements">
+<h2>OMERO Requirements<a class="headerlink" href="#omero-requirements" title="Permalink to this heading"></a></h2>
+<p>Your OMERO <em>processing</em> node needs to have:</p>
+<ol class="arabic simple">
+<li><p>SSH client and access to the Slurm cluster (w/ private key / headless)</p></li>
+<li><p>SCP access to the Slurm cluster</p></li>
+<li><p>A Python version supported by the <code class="docutils literal notranslate"><span class="pre">biomero</span></code> package (see <code class="docutils literal notranslate"><span class="pre">requires-python</span></code> and the classifiers in <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/pyproject.toml">pyproject.toml</a>)</p></li>
+<li><p>This library installed</p>
+<ul class="simple">
+<li><p><strong>With BIOMERO.scripts dependencies</strong>: <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">biomero[full]</span></code></p></li>
+<li><p><strong>Latest development</strong>: <code class="docutils literal notranslate"><span class="pre">python3</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">'git+https://github.com/NL-BioImaging/biomero[full]'</span></code></p></li>
+</ul>
+</li>
+<li><p>Configuration setup at <code class="docutils literal notranslate"><span class="pre">/etc/slurm-config.ini</span></code></p></li>
+<li><p>A PostgreSQL database for the workflow event store and its view tables (<code class="docutils literal notranslate"><span class="pre">sqlalchemy_url</span></code> in <code class="docutils literal notranslate"><span class="pre">[ANALYTICS]</span></code>, or the <code class="docutils literal notranslate"><span class="pre">SQLALCHEMY_URL</span></code> environment variable); see <a class="reference internal" href="slurm-configuration.html"><span class="std std-doc">slurm-configuration.rst</span></a> for the lightweight deployment without it</p></li>
+</ol>
+<p>For shared-storage result import and Zarr workflows, the processing node also needs
+<a class="reference external" href="https://github.com/NL-BioImaging/BIOMERO.importer">BIOMERO.importer</a> (installed with <code class="docutils literal notranslate"><span class="pre">biomero[full]</span></code>).
+For detached workflows, it needs a compatible background worker supervisor such as NL-BIOMERO’s
+<code class="docutils literal notranslate"><span class="pre">biomeroworker</span></code> (see <a class="reference internal" href="#long-running-workflows">Long-running workflows</a>).</p>
+<p>Your OMERO <em>server</em> node needs to have:</p>
+<ol class="arabic simple">
+<li><p>Some OMERO example scripts installed to interact with this library:</p>
+<ul class="simple">
+<li><p>My examples on github: <code class="docutils literal notranslate"><span class="pre">https://github.com/NL-BioImaging/biomero-scripts</span></code></p></li>
+<li><p>Install those at <code class="docutils literal notranslate"><span class="pre">/opt/omero/server/OMERO.server/lib/scripts/biomero/</span></code>, e.g. <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">clone</span> <span class="pre">https://github.com/NL-BioImaging/biomero-scripts.git</span> <span class="pre">&lt;path&gt;/biomero</span></code></p></li>
+</ul>
+</li>
+</ol>
+<p>!!<em>NOTE</em>: Do not install <a class="reference external" href="https://github.com/NL-BioImaging/biomero-scripts/blob/master/admin/Example_Minimal_Slurm_Script.py">Example Minimal Slurm Script</a> if you do not trust your users with your Slurm cluster. It has literal Command Injection for the SSH user as a <strong>FEATURE</strong>.</p>
+</section>
+<section id="getting-started">
+<h2>Getting Started<a class="headerlink" href="#getting-started" title="Permalink to this heading"></a></h2>
+<p>To connect an OMERO processor to a Slurm cluster using the <code class="docutils literal notranslate"><span class="pre">biomero</span></code> library, users can follow these steps:</p>
+<ol class="arabic">
+<li><p>Setup passwordless public key authentication between your OMERO <code class="docutils literal notranslate"><span class="pre">processor</span></code> server and your HPC server. E.g. follow  a <a class="reference external" href="https://www.ssh.com/academy/ssh/public-key-authentication">SSH tutorial</a> or <a class="reference external" href="https://linuxize.com/post/how-to-setup-passwordless-ssh-login/">this one</a>.</p>
+<ul class="simple">
+<li><p>You could use 1 Slurm account for all <code class="docutils literal notranslate"><span class="pre">processor</span></code> servers, and share the same private key to all of them.</p></li>
+<li><p>Or you could use unique accounts, but give them all the same alias in step 2.</p></li>
+</ul>
+</li>
+<li><p>Create a SSH config file named <code class="docutils literal notranslate"><span class="pre">config</span></code> in the <code class="docutils literal notranslate"><span class="pre">.ssh</span></code> directory of (all) the OMERO <code class="docutils literal notranslate"><span class="pre">processor</span></code> servers, within the <code class="docutils literal notranslate"><span class="pre">omero</span></code> user’s home directory (<code class="docutils literal notranslate"><span class="pre">~/.ssh/config</span></code>). This file should specify the hostname, username, port, and private key path for the Slurm cluster, under some alias. This alias we will provide to the library. We provide an example in the <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/example.config">resources</a> directory.</p>
+<ul class="simple">
+<li><p>This will allow a uniform SSH naming, and makes the connection headless; making it easy for the library.</p></li>
+<li><p>Test the SSH connection manually! <code class="docutils literal notranslate"><span class="pre">ssh</span> <span class="pre">slurm</span></code> (as the omero user) should connect you to the Slurm server (given that you named it <code class="docutils literal notranslate"><span class="pre">slurm</span></code> in the <code class="docutils literal notranslate"><span class="pre">config</span></code>).</p></li>
+<li><p>Congratulations! Now the servers are connected. Next, we make sure to setup the connection between OMERO and Slurm.</p></li>
+</ul>
+</li>
+<li><p>At this point, ensure that the <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code> file is correctly configured with the necessary SSH and Slurm settings, including the host, data path, images path, and model details. Customize the configuration according to the specific Slurm cluster setup. We provide an example in the <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini">resources</a> section. To read it automatically, place this <code class="docutils literal notranslate"><span class="pre">ini</span></code> file in one of the following locations (on the OMERO <code class="docutils literal notranslate"><span class="pre">processor</span></code> server):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">/etc/slurm-config.ini</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">~/slurm-config.ini</span></code></p></li>
+</ul>
+<p>For an admin-managed deployment, set <code class="docutils literal notranslate"><span class="pre">BIOMERO_SLURM_CONFIG_FILE</span></code> to the
+mounted configuration path. BIOMERO will then treat that file as
+authoritative instead of merging the default locations.</p>
+<p>For the BIOMERO Python client configuration details, including environment-variable overrides, precedence rules, and the runtime impact of newer options such as <code class="docutils literal notranslate"><span class="pre">env_file_submission</span></code>, <code class="docutils literal notranslate"><span class="pre">inject_gpu_flag</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_partition</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_gres</span></code>, <code class="docutils literal notranslate"><span class="pre">sacct_days_ago</span></code>, and <code class="docutils literal notranslate"><span class="pre">slurm_zip_cmd</span></code>, see:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="slurm-configuration.html"><span class="std std-doc">docs/slurm-configuration.rst</span></a></p></li>
+<li><p><a class="reference internal" href="configuration-reference.html"><span class="std std-doc">docs/configuration-reference.rst</span></a></p></li>
+</ul>
+<p>In most installations, leave <code class="docutils literal notranslate"><span class="pre">slurm_script_repo</span></code> empty and use BIOMERO’s
+generated job scripts. External script repositories are an advanced option
+and can drift out of sync with newer BIOMERO releases.</p>
+<p>If your cluster does not reliably propagate SSH session environment
+variables into <code class="docutils literal notranslate"><span class="pre">sbatch</span></code> jobs, review <code class="docutils literal notranslate"><span class="pre">inline_ssh_env</span></code> and the optional
+<code class="docutils literal notranslate"><span class="pre">env_file_submission</span></code> mode in the configuration docs before deployment.</p>
+<p>The configuration is read whenever <code class="docutils literal notranslate"><span class="pre">SlurmClient.from_config()</span></code> is called,
+so a configuration file may be mounted at runtime. Ensure the mount exists
+before starting services that construct a client.</p>
+</li>
+<li><p>Install OMERO scripts from <a class="reference external" href="https://github.com/NL-BioImaging/biomero-scripts">OMERO Slurm Scripts</a>, e.g.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">cd</span> <span class="pre">/opt/omero/server/OMERO.server/lib/scripts</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">clone</span> <span class="pre">https://github.com/NL-BioImaging/biomero-scripts.git</span> <span class="pre">biomero</span></code></p></li>
+</ul>
+</li>
+<li><p>Install <a class="reference external" href="https://github.com/NL-BioImaging/biomero-scripts/">BIOMERO.scripts</a> requirements:</p>
+<ul class="simple">
+<li><p><strong>If you installed <code class="docutils literal notranslate"><span class="pre">biomero[full]</span></code></strong>: All required dependencies (<code class="docutils literal notranslate"><span class="pre">ezomero</span></code>, <code class="docutils literal notranslate"><span class="pre">tifffile</span></code>, <code class="docutils literal notranslate"><span class="pre">omero-metadata</span></code>, <code class="docutils literal notranslate"><span class="pre">omero-cli-zarr</span></code>) are already included</p></li>
+<li><p><strong>Manual installation</strong> (if using basic <code class="docutils literal notranslate"><span class="pre">biomero</span></code> without <code class="docutils literal notranslate"><span class="pre">[full]</span></code> extras):</p>
+<ul>
+<li><p>install the packages listed under the <code class="docutils literal notranslate"><span class="pre">full</span></code> extra in <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/pyproject.toml">pyproject.toml</a>, at the pinned versions</p></li>
+<li><p>Additional system dependencies may be required: <code class="docutils literal notranslate"><span class="pre">yum</span> <span class="pre">install</span> <span class="pre">-y</span> <span class="pre">blosc-devel</span></code></p></li>
+<li><p>Install <a class="reference external" href="https://github.com/glencoesoftware/bioformats2raw/releases">bioformats2raw</a> (used by <code class="docutils literal notranslate"><span class="pre">omero-cli-zarr</span></code> to export to Zarr) and put it on the <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, e.g. <code class="docutils literal notranslate"><span class="pre">unzip</span> <span class="pre">-d</span> <span class="pre">/opt</span> <span class="pre">bioformats2raw-&lt;version&gt;.zip</span> <span class="pre">&amp;&amp;</span> <span class="pre">export</span> <span class="pre">PATH=&quot;$PATH:/opt/bioformats2raw-&lt;version&gt;/bin&quot;</span></code>. Use the version that NL-BIOMERO’s <a class="reference external" href="https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/biomeroworker/Dockerfile">biomeroworker Dockerfile</a> installs.</p></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><p>To finish setting up your <code class="docutils literal notranslate"><span class="pre">SlurmClient</span></code> and Slurm server, run it once with <code class="docutils literal notranslate"><span class="pre">init_slurm=True</span></code>. This is provided in an OMERO script form at <a class="reference external" href="https://github.com/NL-BioImaging/biomero-scripts/blob/master/admin/SLURM_Init_environment.py">init/Slurm Init environment</a> , which you just installed in previous step.</p>
+<ul class="simple">
+<li><p>You could provide the configfile location explicitly if it is not a default one defined earlier, but very likely you can omit that field.</p></li>
+<li><p>Please note the requirements for your Slurm cluster. We do not install Singularity/Apptainer or the required archive tooling (<code class="docutils literal notranslate"><span class="pre">7z</span></code>/<code class="docutils literal notranslate"><span class="pre">7za</span></code>, or Info-ZIP <code class="docutils literal notranslate"><span class="pre">zip</span></code> plus <code class="docutils literal notranslate"><span class="pre">unzip</span></code>) on your cluster for you.</p></li>
+<li><p>This operation will create the directories you configured in <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code>, pull any described Singularity images to the server (note: might take a while), and by default generate job scripts for your configured workflows. It will only clone scripts from Git if you explicitly configure <code class="docutils literal notranslate"><span class="pre">slurm_script_repo</span></code>:</p></li>
+</ul>
+</li>
+</ol>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">SlurmClient</span><span class="o">.</span><span class="n">from_config</span><span class="p">(</span><span class="n">configfile</span><span class="o">=</span><span class="n">configfile</span><span class="p">,</span>
+                            <span class="n">init_slurm</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">slurmClient</span><span class="p">:</span>
+    <span class="n">slurmClient</span><span class="o">.</span><span class="n">validate</span><span class="p">(</span><span class="n">validate_slurm_setup</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>With the configuration files in place, you can utilize the <code class="docutils literal notranslate"><span class="pre">SlurmClient</span></code> class from the <code class="docutils literal notranslate"><span class="pre">biomero</span></code> library to connect to the Slurm cluster over SSH, enabling the submission and management of Slurm jobs from an OMERO processor.</p>
+<p>For more information about the new Admin interfaces, see <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/sysadmin/omero-biomero-admin.html">NL-BIOMERO documentation</a></p>
+</section>
+<section id="docker-containers">
+<h2>(Docker) containers<a class="headerlink" href="#docker-containers" title="Permalink to this heading"></a></h2>
+<p>We host BIOMERO container dockerfiles at <a class="reference external" href="https://github.com/NL-BioImaging/NL-BIOMERO">NL-BIOMERO</a>, which publishes container images to our public dockerhub <a class="reference external" href="https://hub.docker.com/u/cellularimagingcf">cellularimagingcf</a>. Specifically the <a class="reference external" href="https://hub.docker.com/r/cellularimagingcf/biomero">cellularimagingcf/biomero</a> image is an OMERO processor container with BIOMERO library installed. When we release a new version of BIOMERO, we will also release a new version of these containers (because we deploy these locally at our Core Facility - Cellular Imaging in Amsterdam).</p>
+<p>You can mount your specific configurations over those in the container, for example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span># Run the biomero container
+echo "Starting BIOMERO..."
+podman run -d --rm --name ${CONTAINER_BIOMERO} \
+  -e CONFIG_omero_master_host="${CONFIG_OMERO_MASTER_HOST}" \
+  -e OMERO_WORKER_NAME="${CONTAINER_BIOMERO}" \
+  -e CONFIG_omero_logging_level="${CONFIG_OMERO_LOGGING_LEVEL}" \
+  -e CONFIG_omero_upgrades_url="${CONFIG_OMERO_UPGRADES_URL}" \
+  -e CONFIG_omero_scripts_timeout="${CONFIG_OMERO_SCRIPTS_TIMEOUT}" \
+  -e PERSISTENCE_MODULE="${PERSISTENCE_MODULE}" \
+  -e SQLALCHEMY_URL="${BIOMERO_SQLALCHEMY_URL}" \
+  --network ${OMERO_NETWORK_NAME} \
+  --volume "${OMERO_DATA_PATH}":/OMERO:z \
+  --volume "${IMPORT_DATA_PATH}":/data \
+  --volume /opt/omero/slurm-config.ini:/etc/slurm-config.ini:Z \
+  --volume "${BIOMERO_SHARED_CONFIG_FILE}":/opt/omero/server/slurm-config.ini:z \
+  --volume "$(pwd)/logs/${CONTAINER_BIOMERO}:/opt/omero/server/OMERO.server/var/log:Z" \
+  --secret ssh-config,target=/tmp/.ssh/config --secret ssh-key,target=/tmp/.ssh/id_rsa --secret ssh-pubkey,target=/tmp/.ssh/id_rsa.pub  --secret ssh-known_hosts,target=/tmp/.ssh/known_hosts \
+  --userns=keep-id:uid=${OMERO_SERVER_UID},gid=${OMERO_SERVER_GID} \
+  cellularimagingcf/biomero:"$NL_BIOMERO_VERSION"
+</pre></div>
+</div>
+<p>This will spin up the docker container (in Podman) with omero config (<code class="docutils literal notranslate"><span class="pre">-e</span> <span class="pre">CONFIG_omero_..</span></code>), mounting the required data drives (<code class="docutils literal notranslate"><span class="pre">--volume</span> <span class="pre">/mnt/...</span></code>) and adding a new slurm config (<code class="docutils literal notranslate"><span class="pre">--volume</span> <span class="pre">/my/slurm-config.ini:/etc/slurm-config.ini</span></code>) and the required SSH settings (<code class="docutils literal notranslate"><span class="pre">--secret</span> <span class="pre">...,target=/tmp/.ssh/...</span></code>) to access the remote HPC.</p>
+<p>Note: the <a class="reference external" href="https://github.com/NL-BioImaging/biomero-scripts">BIOMERO.scripts</a> are installed on the <a class="reference external" href="https://hub.docker.com/r/cellularimagingcf/omeroserver">main server</a>, not on the BIOMERO processor.</p>
+<p>Note2: We will also update these containers with our own desired changes, so they will likely not be 1:1 copy with basic omero containers. Especially when we start making a nicer UI for BIOMERO. We will keep up-to-date with the OMERO releases when possible.</p>
+</section>
+<section id="ssh">
+<h2>SSH<a class="headerlink" href="#ssh" title="Permalink to this heading"></a></h2>
+<p>Note: this library is built for <strong>SSH-based connections</strong>. If you could, it would be a lot easier to just have the OMERO <code class="docutils literal notranslate"><span class="pre">processor</span></code> server and the <code class="docutils literal notranslate"><span class="pre">slurm</span></code> client server be (on) the same machine: then you can just directly call <code class="docutils literal notranslate"><span class="pre">sbatch</span></code> and other <code class="docutils literal notranslate"><span class="pre">slurm</span></code> commands from OMERO scripts and Slurm would have better access to your data.</p>
+<p>This is mainly for those cases where you already have an external HPC cluster and want to connect your OMERO instance.</p>
+<p>Theoretically, you could extend the <code class="docutils literal notranslate"><span class="pre">SlurmClient</span></code> class and change the <code class="docutils literal notranslate"><span class="pre">run</span></code> commands to not use SSH, but just a <code class="docutils literal notranslate"><span class="pre">subprocess</span></code>. We might implement this if we need it in the future.
+But then you could also look at other Python libraries like <a class="reference external" href="https://github.com/facebookincubator/submitit">submitit</a>.</p>
+</section>
+<section id="slurmclient-class">
+<h2>SlurmClient class<a class="headerlink" href="#slurmclient-class" title="Permalink to this heading"></a></h2>
+<p>The SlurmClient class is the main entrypoint in using this library.
+It is a Python class that extends the Connection class from the Fabric library. It allows connecting to and interacting with a Slurm cluster over SSH.</p>
+<p>It includes attributes for specifying paths to directories for Slurm data and Singularity images, as well as specific paths, repositories, and Dockerhub information for different Singularity image models.</p>
+<p>The class provides methods for running commands on the remote Slurm host, submitting jobs, checking job status, retrieving job output, and tailing log files.</p>
+<p>It also offers a <code class="docutils literal notranslate"><span class="pre">from_config</span></code> class method to create a <code class="docutils literal notranslate"><span class="pre">SlurmClient</span></code> object by reading configuration parameters from a file. Overall, the class provides a convenient way to work with Slurm clusters and manage job execution and monitoring.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="readme_link.html" class="btn btn-neutral float-left" title="BIOMERO — BioImage Analysis in OMERO" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="web-interface.html" class="btn btn-neutral float-right" title="BIOMERO web interface" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, T.T.Luik.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

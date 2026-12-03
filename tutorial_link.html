@@ -15,6 +15,7 @@
         <script src="_static/doctools.js"></script>
         <script src="_static/sphinx_highlight.js"></script>
         <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+        <script src="_static/external-links.js"></script>
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
@@ -44,26 +45,8 @@
               <p class="caption" role="heading"><span class="caption-text">BIOMERO - Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="readme_link.html"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO — BioImage Analysis in OMERO</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-2-0"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO 2.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-python-library-biomero-analyzer">BIOMERO Python library (BIOMERO.analyzer)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#quickstart">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#prerequisites-getting-started-with-biomero">Prerequisites &amp; Getting Started with BIOMERO</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-scripts">BIOMERO.scripts</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-web-interface">BIOMERO Web Interface</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#docker-containers">(Docker) containers</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#see-the-tutorials">See the tutorials</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#developer-eventsourcing-and-views">Developer: Eventsourcing and Views</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#ssh">SSH</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#slurmclient-class">SlurmClient class</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#slurm-config-ini">slurm-config.ini</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#how-to-add-an-existing-workflow">How to add an existing workflow</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#how-to-add-your-new-custom-workflow">How to add your new custom workflow</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#slurm-jobs">Slurm jobs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#batching">Batching</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#using-the-gpu-on-slurm">Using the GPU on Slurm</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#transfering-data">Transfering data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#testing-the-python-code">Testing the Python code</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#logging">Logging</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation and setup</a></li>
+<li class="toctree-l1"><a class="reference internal" href="web-interface.html">BIOMERO web interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="components.html">BIOMERO components</a></li>
 <li class="toctree-l1"><a class="reference internal" href="citing.html">Citing BIOMERO</a></li>
 </ul>
@@ -183,13 +166,14 @@
 <li class="toctree-l2"><a class="reference internal" href="#test-singularity-on-slurm">3. Test Singularity on Slurm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#setting-up-bi-omero-in-azure-too-optional">5. Setting up (BI)OMERO in Azure too (Optional)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#showtime">6. Showtime!</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#extra-thoughts">Extra thoughts</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="#extra-thoughts">Extra thoughts</a></li>
 <li class="toctree-l1"><a class="reference internal" href="scripts.html">OMERO workflow scripts</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Configuration</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">Workflows and Slurm jobs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="slurm-configuration.html">SLURM Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="configuration-reference.html">Configuration Reference</a></li>
 </ul>
@@ -202,6 +186,7 @@
 <li class="toctree-l1"><a class="reference internal" href="developer/eventsourcing.html">Eventsourcing and Views (Developer)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="developer/execution-and-storage.html">Execution, storage and recovery</a></li>
 <li class="toctree-l1"><a class="reference internal" href="developer/metadata-views.html">Workflow metadata views</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/testing-and-logging.html">Testing and logging</a></li>
 </ul>
 
         </div>
@@ -231,8 +216,7 @@
           <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
            <div itemprop="articleBody">
              
-  <hr class="docutils" />
-<section id="cellprofiler-tutorial">
+  <section id="cellprofiler-tutorial">
 <h1>Cellprofiler tutorial<a class="headerlink" href="#cellprofiler-tutorial" title="Permalink to this heading"></a></h1>
 <p>Cellprofiler is already known for excellent interoperability with OMERO. You can directly load images into the cellprofiler pipelines.</p>
 <p>Cellprofiler also has options to run in batch mode and headless, for analyzing big data on compute clusters, like we want as well.</p>
@@ -389,7 +373,7 @@ We want the newest one, so I rewrote the Dockerfile:</p>
 </section>
 <section id="b-setup-the-metadata-in-descriptor-json">
 <h3>b. Setup the metadata in <code class="docutils literal notranslate"><span class="pre">descriptor.json</span></code><a class="headerlink" href="#b-setup-the-metadata-in-descriptor-json" title="Permalink to this heading"></a></h3>
-<p>We actually don’t have any input parameters (except the default input/output) at this moment. Look at <a class="reference internal" href="#extra-how-to-add-workflow-parameters-to-cellprofiler"><span class="xref myst">this</span></a> extra chapter for more info on how to approach that.</p>
+<p>We actually don’t have any input parameters (except the default input/output) at this moment. Look at <a class="reference internal" href="#extra-how-to-add-workflow-parameters-to-cellprofiler">this</a> extra chapter for more info on how to approach that.</p>
 <p>So we can just use the basic <code class="docutils literal notranslate"><span class="pre">descriptor.json</span></code> that was given and remove the last 2 non-cytomine parameters.
 Mainly, update the name, description and where we will publish the container (your new dockerhub account).</p>
 <details>
@@ -474,7 +458,7 @@ We also have to make sure that we call the pipeline correctly here.</p>
         <span class="n">in_imgs</span><span class="p">,</span> <span class="n">gt_imgs</span><span class="p">,</span> <span class="n">in_path</span><span class="p">,</span> <span class="n">gt_path</span><span class="p">,</span> <span class="n">out_path</span><span class="p">,</span> <span class="n">tmp_path</span> <span class="o">=</span> <span class="n">prepare_data</span><span class="p">(</span><span class="n">problem_cls</span><span class="p">,</span> <span class="n">bj</span><span class="p">,</span> <span class="n">is_2d</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">bj</span><span class="o">.</span><span class="n">flags</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>The second part (where we call our pipeline) we can simplify a bit, as we don’t need to parse parameters for cellprofiler. See <a class="reference internal" href="#extra-how-to-add-workflow-parameters-to-cellprofiler"><span class="xref myst">later</span></a> for how to start handling that.</p>
+<p>The second part (where we call our pipeline) we can simplify a bit, as we don’t need to parse parameters for cellprofiler. See <a class="reference internal" href="#extra-how-to-add-workflow-parameters-to-cellprofiler">later</a> for how to start handling that.</p>
 <p>We specifically name the cppipe that we added to <code class="docutils literal notranslate"><span class="pre">/app</span></code>, and we use <code class="docutils literal notranslate"><span class="pre">subprocess.run(...)</span></code> to execute our cellprofiler headless on the commandline: <code class="docutils literal notranslate"><span class="pre">cellprofiler</span> <span class="pre">-c</span> <span class="pre">-r</span> <span class="pre">-p</span> <span class="pre">...</span> <span class="pre">-i</span> <span class="pre">...</span> <span class="pre">-o</span> <span class="pre">...</span> <span class="pre">-t</span></code>.</p>
 <p>In theory we could also use the cellprofiler python package here, for more control. But in general, we can run any commandline program with <code class="docutils literal notranslate"><span class="pre">subprocess.run</span></code>, so this wrapper will look similar for most workflows.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span>        <span class="n">pipeline</span> <span class="o">=</span> <span class="s2">"/app/PLA-dot-counting-with-speckle-enhancement.cppipe"</span>
@@ -519,7 +503,7 @@ Let’s try it out:</p>
 <li><p>Build a container: <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">build</span> <span class="pre">-t</span> <span class="pre">spotcounting-cp</span> <span class="pre">.</span></code> (Note the <code class="docutils literal notranslate"><span class="pre">.</span></code> is important, it means <code class="docutils literal notranslate"><span class="pre">this</span> <span class="pre">folder</span></code>)</p></li>
 <li><p>Run the container on the <code class="docutils literal notranslate"><span class="pre">PLA</span></code> folder like this: <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span> <span class="pre">--rm</span> <span class="pre">-v</span> <span class="pre">&lt;my-drive&gt;\PLA\:/data-it</span> <span class="pre">spotcounting-cp</span> <span class="pre">--local</span> <span class="pre">--infolder</span> <span class="pre">/data-it/PLA_data</span> <span class="pre">--outfolder</span> <span class="pre">/data-it/out</span> <span class="pre">--gtfolder</span> <span class="pre">/data-it/gt</span>&#160; <span class="pre">-nmc</span> </code></p></li>
 </ol>
-<p>This should work the same as <a class="reference internal" href="#2-try-the-pipeline-locally"><span class="xref myst">before</span></a>, with a bit of extra logging thrown in.
+<p>This should work the same as <a class="reference internal" href="#try-the-pipeline-locally">before</a>, with a bit of extra logging thrown in.
 Except now, we didn’t need to have cellprofiler installed! Anyone with <code class="docutils literal notranslate"><span class="pre">Docker</span></code> (or <code class="docutils literal notranslate"><span class="pre">Podman</span></code> or <code class="docutils literal notranslate"><span class="pre">Singularity</span></code>) can run this workflow now.</p>
 </section>
 <section id="e-publish-to-github-and-dockerhub">
@@ -552,7 +536,7 @@ Except now, we didn’t need to have cellprofiler installed! Anyone with <code c
 https://hub.docker.com/u/your-dockerhub-user</p></li>
 </ul>
 </li>
-<li><p>Great! now everybody (with internet access) can pull your workflow image and run it <a class="reference internal" href="#d-run-locally"><span class="xref myst">locally</span></a>: <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span> <span class="pre">--rm</span> <span class="pre">-v</span> <span class="pre">&lt;my-drive&gt;\PLA\:/data-it</span> <span class="pre">&lt;your-dockerhub-user&gt;/w_spotcounting-cellprofiler:v1.0.0</span> <span class="pre">--local</span> <span class="pre">--infolder</span> <span class="pre">/data-it/PLA_data</span> <span class="pre">--outfolder</span> <span class="pre">/data-it/out</span> <span class="pre">--gtfolder</span> <span class="pre">/data-it/gt</span> <span class="pre">-nmc</span></code></p></li>
+<li><p>Great! now everybody (with internet access) can pull your workflow image and run it <a class="reference internal" href="#d-run-locally">locally</a>: <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span> <span class="pre">--rm</span> <span class="pre">-v</span> <span class="pre">&lt;my-drive&gt;\PLA\:/data-it</span> <span class="pre">&lt;your-dockerhub-user&gt;/w_spotcounting-cellprofiler:v1.0.0</span> <span class="pre">--local</span> <span class="pre">--infolder</span> <span class="pre">/data-it/PLA_data</span> <span class="pre">--outfolder</span> <span class="pre">/data-it/out</span> <span class="pre">--gtfolder</span> <span class="pre">/data-it/gt</span> <span class="pre">-nmc</span></code></p></li>
 </ul>
 <p>And this is what we will make OMERO do on the Slurm cluster next.</p>
 <section id="optional-manually-publish-the-image-on-dockerhub">
@@ -568,7 +552,7 @@ https://hub.docker.com/u/your-dockerhub-user</p></li>
 </ul>
 <p>E.g. mine can be found &#64; https://hub.docker.com/r/torecluik/w_spotcounting-cellprofiler/tags</p>
 <ul class="simple">
-<li><p>Great! now everybody (with internet access) can pull your workflow image and run it <a class="reference internal" href="#d-run-locally"><span class="xref myst">locally</span></a>: <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span> <span class="pre">--rm</span> <span class="pre">-v</span> <span class="pre">&lt;my-drive&gt;\PLA\:/data-it</span> <span class="pre">&lt;your-dockerhub-user&gt;/w_spotcounting-cellprofiler:v1.0.0</span> <span class="pre">--local</span> <span class="pre">--infolder</span> <span class="pre">/data-it/PLA_data</span> <span class="pre">--outfolder</span> <span class="pre">/data-it/out</span> <span class="pre">--gtfolder</span> <span class="pre">/data-it/gt</span> <span class="pre">-nmc</span></code></p></li>
+<li><p>Great! now everybody (with internet access) can pull your workflow image and run it <a class="reference internal" href="#d-run-locally">locally</a>: <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">run</span> <span class="pre">--rm</span> <span class="pre">-v</span> <span class="pre">&lt;my-drive&gt;\PLA\:/data-it</span> <span class="pre">&lt;your-dockerhub-user&gt;/w_spotcounting-cellprofiler:v1.0.0</span> <span class="pre">--local</span> <span class="pre">--infolder</span> <span class="pre">/data-it/PLA_data</span> <span class="pre">--outfolder</span> <span class="pre">/data-it/out</span> <span class="pre">--gtfolder</span> <span class="pre">/data-it/gt</span> <span class="pre">-nmc</span></code></p></li>
 </ul>
 <p>And this is what we will make OMERO do on the Slurm cluster next.</p>
 </section>
@@ -2246,12 +2230,12 @@ drwxrwxr-x<span class="w"> </span><span class="m">3</span><span class="w"> </spa
 </li>
 </ul>
 </section>
-</section>
 <section id="extra-thoughts">
-<h1>Extra thoughts<a class="headerlink" href="#extra-thoughts" title="Permalink to this heading"></a></h1>
+<h2>Extra thoughts<a class="headerlink" href="#extra-thoughts" title="Permalink to this heading"></a></h2>
 <ul class="simple">
-<li><p>Perhaps also make the Cluster have a static IP, instead of changing whenever you terminate it: https://learn.microsoft.com/en-us/azure/cyclecloud/how-to/network-security?view=cyclecloud-8</p></li>
+<li><p>Perhaps also make the Cluster have <a class="reference external" href="https://learn.microsoft.com/en-us/azure/cyclecloud/how-to/network-security?view=cyclecloud-8">a static IP (Azure CycleCloud network security)</a>, instead of changing whenever you terminate it.</p></li>
 </ul>
+</section>
 </section>
 
 

@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.18.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIOMERO web interface &mdash; BIOMERO 1 documentation</title>
+      <link rel="stylesheet" href="_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="_static/css/theme.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="./" id="documentation_options" src="_static/documentation_options.js"></script>
+        <script src="_static/doctools.js"></script>
+        <script src="_static/sphinx_highlight.js"></script>
+        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+        <script src="_static/external-links.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="BIOMERO components" href="components.html" />
+    <link rel="prev" title="Installation and setup" href="installation.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            BIOMERO
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">BIOMERO - Get Started</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="readme_link.html"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO — BioImage Analysis in OMERO</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation and setup</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">BIOMERO web interface</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#features">Features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#installation">Installation</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#recommended-use-nl-biomero-stack">Recommended: Use NL-BIOMERO Stack</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#manual-installation-advanced">Manual Installation (Advanced)</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#prerequisites">Prerequisites</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#installation-steps">Installation Steps</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#usage">Usage</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#optional-components">Optional Components</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#biomero-importer">BIOMERO.importer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#metabase-analytics">Metabase Analytics</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#database-integration">Database Integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#comparison-with-biomero-scripts">Comparison with BIOMERO.scripts</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="components.html">BIOMERO components</a></li>
+<li class="toctree-l1"><a class="reference internal" href="citing.html">Citing BIOMERO</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tutorials</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html">Cellprofiler tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#cellexpansion-tutorial">CellExpansion tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#local-slurm-tutorial">Local Slurm tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#google-cloud-slurm-tutorial">Google Cloud Slurm tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#microsoft-azure-slurm-tutorial">Microsoft Azure Slurm tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="scripts.html">OMERO workflow scripts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Configuration</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">Workflows and Slurm jobs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="slurm-configuration.html">SLURM Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration-reference.html">Configuration Reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Package</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="modules.html">biomero</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Developer</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="developer/eventsourcing.html">Eventsourcing and Views (Developer)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/execution-and-storage.html">Execution, storage and recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/metadata-views.html">Workflow metadata views</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/testing-and-logging.html">Testing and logging</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">BIOMERO</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">BIOMERO web interface</li>
+  <li class="wy-breadcrumbs-aside">
+    <a href="https://github.com/NL-BioImaging/biomero" class="fa fa-github" title="Open the repository on GitHub">
+      NL-BioImaging/biomero
+    </a>
+  </li>
+
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="biomero-web-interface">
+<h1>BIOMERO web interface<a class="headerlink" href="#biomero-web-interface" title="Permalink to this heading"></a></h1>
+<p>The OMERO.biomero web plugin for OMERO.web.</p>
+<p>In addition to the BIOMERO.scripts, <img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="16" style="height:16px; width:auto; vertical-align:middle;"> BIOMERO 2.0 introduces a modern web-based user interface through the <a class="reference external" href="https://github.com/NL-BioImaging/OMERO.biomero">OMERO.biomero</a> web plugin. This plugin provides a more intuitive and user-friendly way to interact with BIOMERO workflows directly from the OMERO.web interface.</p>
+<section id="features">
+<h2>Features<a class="headerlink" href="#features" title="Permalink to this heading"></a></h2>
+<p>The OMERO.biomero plugin offers:</p>
+<ul class="simple">
+<li><p><strong>Interactive Workflow Management</strong>: Browse and launch available workflows with a modern web interface</p></li>
+<li><p><strong>Real-time Progress Tracking</strong>: Monitor job progress with live updates and detailed status information</p></li>
+<li><p><strong>Workflow History</strong>: View past workflow executions with full tracking and metadata</p></li>
+<li><p><strong>Enhanced Parameter Configuration</strong>: Configure workflow parameters through an intuitive form interface</p></li>
+<li><p><strong>Data Import/Export</strong>: Streamlined data transfer to and from the HPC cluster</p></li>
+<li><p><strong>Dashboard Overview</strong>: Get an overview of all your workflows and their status at a glance</p></li>
+<li><p><strong>Integrated File Browser</strong>: Browse and import data with built-in file management capabilities</p></li>
+<li><p><strong>Metabase Analytics</strong>: View workflow analytics and performance metrics through integrated dashboards</p></li>
+</ul>
+</section>
+<section id="installation">
+<h2>Installation<a class="headerlink" href="#installation" title="Permalink to this heading"></a></h2>
+<section id="recommended-use-nl-biomero-stack">
+<h3>Recommended: Use NL-BIOMERO Stack<a class="headerlink" href="#recommended-use-nl-biomero-stack" title="Permalink to this heading"></a></h3>
+<p><strong>For most users, we strongly recommend using the pre-built NL-BIOMERO deployment stack</strong> which includes OMERO.biomero and all required dependencies pre-configured:</p>
+<ul class="simple">
+<li><p><strong>NL-BIOMERO deployment repo</strong>: https://github.com/NL-BioImaging/NL-BIOMERO</p></li>
+<li><p><strong>Pre-built containers</strong>: Available at <a class="reference external" href="https://hub.docker.com/u/cellularimagingcf">cellularimagingcf</a></p></li>
+<li><p><strong>Full documentation</strong>: https://nl-bioimaging.github.io/NL-BIOMERO/</p></li>
+</ul>
+<p>The NL-BIOMERO stack provides Docker Compose configurations that automatically set up:</p>
+<ul class="simple">
+<li><p>OMERO.web with OMERO.biomero plugin</p></li>
+<li><p>PostgreSQL databases (OMERO + BIOMERO tracking)</p></li>
+<li><p>Metabase analytics dashboard</p></li>
+<li><p>BIOMERO.importer service for the importer part</p></li>
+<li><p>All necessary configuration and networking</p></li>
+</ul>
+</section>
+<section id="manual-installation-advanced">
+<h3>Manual Installation (Advanced)<a class="headerlink" href="#manual-installation-advanced" title="Permalink to this heading"></a></h3>
+<p>If you need a custom setup, OMERO.biomero can be installed manually, but requires several components:</p>
+<section id="prerequisites">
+<h4>Prerequisites<a class="headerlink" href="#prerequisites" title="Permalink to this heading"></a></h4>
+<p>OMERO.biomero requires:</p>
+<ul class="simple">
+<li><p><strong>PostgreSQL database</strong>: For eventsourcing and workflow tracking (<code class="docutils literal notranslate"><span class="pre">database-biomero</span></code> service)</p></li>
+<li><p><strong>Metabase instance</strong>: For analytics dashboards and reporting</p></li>
+<li><p><strong>BIOMERO.importer</strong>: For automated data import capabilities (optional - can be disabled)</p></li>
+</ul>
+</section>
+<section id="installation-steps">
+<h4>Installation Steps<a class="headerlink" href="#installation-steps" title="Permalink to this heading"></a></h4>
+<ol class="arabic simple">
+<li><p><strong>Install the plugin in OMERO.web</strong>:</p></li>
+</ol>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>omero-biomero
+</pre></div>
+</div>
+<ol class="arabic simple" start="2">
+<li><p><strong>Configure OMERO.web</strong>:</p></li>
+</ol>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>omero<span class="w"> </span>config<span class="w"> </span>append<span class="w"> </span>omero.web.apps<span class="w"> </span><span class="s1">'"omero_biomero"'</span>
+</pre></div>
+</div>
+<ol class="arabic simple" start="3">
+<li><p><strong>Set up databases</strong>: Configure both OMERO database and a new BIOMERO tracking database (because it is recommended to keep sub applications like BIOMERO separated from the main OMERO tables)</p></li>
+<li><p><strong>Configure environment variables on the BIOMERO server</strong>:</p></li>
+</ol>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Required</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">INGEST_TRACKING_DB_URL</span><span class="o">=</span>postgresql+psycopg2://user:pass@host:5432/biomero_db
+<span class="nb">export</span><span class="w"> </span><span class="nv">METABASE_SITE_URL</span><span class="o">=</span>http://your-metabase:3000
+<span class="nb">export</span><span class="w"> </span><span class="nv">METABASE_SECRET_KEY</span><span class="o">=</span>your-secret-key
+
+<span class="c1"># Optional - disable components</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">IMPORTER_ENABLED</span><span class="o">=</span><span class="nb">false</span><span class="w">  </span><span class="c1"># Disables BIOMERO.importer requirement</span>
+<span class="nb">export</span><span class="w"> </span><span class="nv">ANALYZER_ENABLED</span><span class="o">=</span><span class="nb">true</span><span class="w">   </span><span class="c1"># Enable workflow analysis features</span>
+</pre></div>
+</div>
+<p>For an optional custom processed folder, set <code class="docutils literal notranslate"><span class="pre">PROCESSED_DATA_FOLDER</span></code> on the
+importer container (default: <code class="docutils literal notranslate"><span class="pre">.processed</span></code>). If <code class="docutils literal notranslate"><span class="pre">BIOMERO_SHALLOW_ZARR=true</span></code>, also
+set the same value on <code class="docutils literal notranslate"><span class="pre">biomeroworker</span></code> for new canonical Zarr copies. No worker
+setting is needed when shallow-Zarr is disabled. See the
+<a class="reference internal" href="configuration-reference.html"><span class="std std-doc">configuration reference</span></a> for forwarding and
+existing-data behavior.</p>
+<ol class="arabic simple" start="5">
+<li><p><strong>Set up Metabase dashboards</strong>: Configure dashboard IDs for imports and workflows tracking</p></li>
+</ol>
+<p>For detailed installation instructions, see the <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/sysadmin/">NL-BIOMERO sysadmin documentation</a> and <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/developer/containers/metabase.html">here</a></p>
+</section>
+</section>
+</section>
+<section id="usage">
+<h2>Usage<a class="headerlink" href="#usage" title="Permalink to this heading"></a></h2>
+<ol class="arabic simple">
+<li><p><strong>Access the Interface</strong>: Navigate to the “BIOMERO” tab in OMERO.web after selecting your images or datasets</p></li>
+<li><p><strong>Choose a Workflow</strong>: Browse available workflows and select the one that fits your analysis needs</p></li>
+<li><p><strong>Configure Parameters</strong>: Set workflow parameters through the intuitive web forms</p></li>
+<li><p><strong>Launch Job</strong>: Submit your job to the HPC cluster with a single click</p></li>
+<li><p><strong>Monitor Progress</strong>: Track your job status in real-time through the dashboard</p></li>
+<li><p><strong>Retrieve Results</strong>: Import results back into OMERO when the workflow completes</p></li>
+</ol>
+</section>
+<section id="optional-components">
+<h2>Optional Components<a class="headerlink" href="#optional-components" title="Permalink to this heading"></a></h2>
+<section id="biomero-importer">
+<h3>BIOMERO.importer<a class="headerlink" href="#biomero-importer" title="Permalink to this heading"></a></h3>
+<p>The BIOMERO.importer service enables automated file system monitoring and import. This component can be disabled by setting <code class="docutils literal notranslate"><span class="pre">IMPORTER_ENABLED=false</span></code> if not needed, which removes the requirement for the BIOMERO.importer service.</p>
+</section>
+<section id="metabase-analytics">
+<h3>Metabase Analytics<a class="headerlink" href="#metabase-analytics" title="Permalink to this heading"></a></h3>
+<p>Integrated Metabase dashboards provide insights into workflow performance, import statistics, and system usage. Configure dashboard IDs via:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">METABASE_IMPORTS_DB_PAGE_DASHBOARD_ID</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">METABASE_WORKFLOWS_DB_PAGE_DASHBOARD_ID</span></code></p></li>
+</ul>
+<p>We have a Metabase instance available at the <a class="reference external" href="https://github.com/NL-BioImaging/NL-BIOMERO/tree/master/metabase/metabase.db">NL-BIOMERO</a> repository with nice dashboards 2 and 6.</p>
+<p>Be sure to change the passwords and embedding tokens!</p>
+<p>See more documentation on this Metabase <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/developer/containers/metabase.html">here</a>.</p>
+</section>
+</section>
+<section id="database-integration">
+<h2>Database Integration<a class="headerlink" href="#database-integration" title="Permalink to this heading"></a></h2>
+<p>The web plugin integrates with BIOMERO’s eventsourcing database to provide:</p>
+<ul class="simple">
+<li><p>Persistent workflow tracking across sessions</p></li>
+<li><p>Detailed execution logs and metadata</p></li>
+<li><p>Job progress visualization</p></li>
+<li><p>Historical workflow analysis</p></li>
+<li><p>FAIR metadata linking results to source data and parameters</p></li>
+</ul>
+</section>
+<section id="comparison-with-biomero-scripts">
+<h2>Comparison with BIOMERO.scripts<a class="headerlink" href="#comparison-with-biomero-scripts" title="Permalink to this heading"></a></h2>
+<p>While the traditional <a class="reference internal" href="scripts.html"><span class="std std-doc">BIOMERO.scripts</span></a> remain available and fully supported, the web interface offers several advantages:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Feature</p></th>
+<th class="head"><p>BIOMERO.scripts</p></th>
+<th class="head"><p>OMERO.biomero Plugin</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>User Interface</strong></p></td>
+<td><p>OMERO script dialog</p></td>
+<td><p>Modern web interface</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Progress Tracking</strong></p></td>
+<td><p>Manual scripts calls needed</p></td>
+<td><p>Real-time updates</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Workflow History</strong></p></td>
+<td><p>Only in the logs</p></td>
+<td><p>Full database tracking</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Parameter Configuration</strong></p></td>
+<td><p>Basic script forms</p></td>
+<td><p>Rich web forms</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Job Management</strong></p></td>
+<td><p>Single job focus</p></td>
+<td><p>Dashboard overview</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Batching</strong></p></td>
+<td><p>Supported via script</p></td>
+<td><p>Not supported (yet)</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Analytics</strong></p></td>
+<td><p>None</p></td>
+<td><p>Metabase dashboards</p></td>
+</tr>
+</tbody>
+</table>
+<p>For new users, we recommend starting with the NL-BIOMERO stack for the complete experience. Advanced users who need custom scripting capabilities can continue using the traditional BIOMERO.scripts alongside the web interface.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="installation.html" class="btn btn-neutral float-left" title="Installation and setup" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="components.html" class="btn btn-neutral float-right" title="BIOMERO components" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, T.T.Luik.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -15,6 +15,7 @@
         <script src="_static/doctools.js"></script>
         <script src="_static/sphinx_highlight.js"></script>
         <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+        <script src="_static/external-links.js"></script>
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
@@ -43,26 +44,8 @@
               <p class="caption" role="heading"><span class="caption-text">BIOMERO - Get Started</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="readme_link.html"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO — BioImage Analysis in OMERO</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-2-0"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO 2.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-python-library-biomero-analyzer">BIOMERO Python library (BIOMERO.analyzer)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#quickstart">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#prerequisites-getting-started-with-biomero">Prerequisites &amp; Getting Started with BIOMERO</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-scripts">BIOMERO.scripts</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-web-interface">BIOMERO Web Interface</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#docker-containers">(Docker) containers</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#see-the-tutorials">See the tutorials</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#developer-eventsourcing-and-views">Developer: Eventsourcing and Views</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#ssh">SSH</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#slurmclient-class">SlurmClient class</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#slurm-config-ini">slurm-config.ini</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#how-to-add-an-existing-workflow">How to add an existing workflow</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#how-to-add-your-new-custom-workflow">How to add your new custom workflow</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#slurm-jobs">Slurm jobs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#batching">Batching</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#using-the-gpu-on-slurm">Using the GPU on Slurm</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#transfering-data">Transfering data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#testing-the-python-code">Testing the Python code</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#logging">Logging</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation and setup</a></li>
+<li class="toctree-l1"><a class="reference internal" href="web-interface.html">BIOMERO web interface</a></li>
 <li class="toctree-l1"><a class="reference internal" href="components.html">BIOMERO components</a></li>
 <li class="toctree-l1"><a class="reference internal" href="citing.html">Citing BIOMERO</a></li>
 </ul>
@@ -73,11 +56,11 @@
 <li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#local-slurm-tutorial">Local Slurm tutorial</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#google-cloud-slurm-tutorial">Google Cloud Slurm tutorial</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#microsoft-azure-slurm-tutorial">Microsoft Azure Slurm tutorial</a></li>
-<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#extra-thoughts">Extra thoughts</a></li>
 <li class="toctree-l1"><a class="reference internal" href="scripts.html">OMERO workflow scripts</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Configuration</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">Workflows and Slurm jobs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="slurm-configuration.html">SLURM Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="configuration-reference.html">Configuration Reference</a></li>
 </ul>
@@ -90,6 +73,7 @@
 <li class="toctree-l1"><a class="reference internal" href="developer/eventsourcing.html">Eventsourcing and Views (Developer)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="developer/execution-and-storage.html">Execution, storage and recovery</a></li>
 <li class="toctree-l1"><a class="reference internal" href="developer/metadata-views.html">Workflow metadata views</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/testing-and-logging.html">Testing and logging</a></li>
 </ul>
 
         </div>
@@ -127,85 +111,52 @@
 <div class="toctree-wrapper compound">
 <p class="caption" role="heading"><span class="caption-text">BIOMERO - Get Started</span></p>
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO — BioImage Analysis in OMERO</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-2-0"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO 2.0</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#highlights">📊 Highlights</a></li>
+<li class="toctree-l1"><a class="reference internal" href="readme_link.html"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO — BioImage Analysis in OMERO</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="readme_link.html#quickstart">Quickstart</a></li>
+<li class="toctree-l2"><a class="reference internal" href="readme_link.html#install-the-library">Install the library</a></li>
+<li class="toctree-l2"><a class="reference internal" href="readme_link.html#documentation">Documentation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="readme_link.html#how-to-cite">How to cite</a></li>
+<li class="toctree-l2"><a class="reference internal" href="readme_link.html#maintenance-and-support">Maintenance and support</a></li>
+<li class="toctree-l2"><a class="reference internal" href="readme_link.html#contributing">Contributing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="readme_link.html#license">License</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-python-library-biomero-analyzer">BIOMERO Python library (BIOMERO.analyzer)</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#overview">Overview</a></li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#deploy-with-nl-biomero">Deploy with NL-BIOMERO</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation and setup</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="installation.html#installation">Installation</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="installation.html#using-pip-cross-platform">Using pip (Cross-platform)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="installation.html#optional-remote-shallowing">Optional remote shallowing</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#quickstart">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#prerequisites-getting-started-with-biomero">Prerequisites &amp; Getting Started with BIOMERO</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#installation">Installation</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="readme_link.html#using-pip-cross-platform">Using pip (Cross-platform)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="readme_link.html#optional-remote-shallowing">Optional remote shallowing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="installation.html#long-running-workflows">Long-running workflows</a></li>
+<li class="toctree-l2"><a class="reference internal" href="installation.html#slurm-requirements">Slurm Requirements</a></li>
+<li class="toctree-l2"><a class="reference internal" href="installation.html#omero-requirements">OMERO Requirements</a></li>
+<li class="toctree-l2"><a class="reference internal" href="installation.html#getting-started">Getting Started</a></li>
+<li class="toctree-l2"><a class="reference internal" href="installation.html#docker-containers">(Docker) containers</a></li>
+<li class="toctree-l2"><a class="reference internal" href="installation.html#ssh">SSH</a></li>
+<li class="toctree-l2"><a class="reference internal" href="installation.html#slurmclient-class">SlurmClient class</a></li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#slurm-requirements">Slurm Requirements</a></li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#omero-requirements">OMERO Requirements</a></li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#getting-started">Getting Started</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-scripts">BIOMERO.scripts</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#biomero-web-interface">BIOMERO Web Interface</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#features">Features</a></li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#id1">Installation</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="readme_link.html#recommended-use-nl-biomero-stack">Recommended: Use NL-BIOMERO Stack</a></li>
-<li class="toctree-l3"><a class="reference internal" href="readme_link.html#manual-installation-advanced">Manual Installation (Advanced)</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="readme_link.html#prerequisites">Prerequisites</a></li>
-<li class="toctree-l4"><a class="reference internal" href="readme_link.html#installation-steps">Installation Steps</a></li>
-</ul>
-</li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#usage">Usage</a></li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#optional-components">Optional Components</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="readme_link.html#biomero-importer">BIOMERO.importer</a></li>
-<li class="toctree-l3"><a class="reference internal" href="readme_link.html#metabase-analytics">Metabase Analytics</a></li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#database-integration">Database Integration</a></li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#comparison-with-biomero-scripts">Comparison with BIOMERO.scripts</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#docker-containers">(Docker) containers</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#see-the-tutorials">See the tutorials</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#developer-eventsourcing-and-views">Developer: Eventsourcing and Views</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#ssh">SSH</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#slurmclient-class">SlurmClient class</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#slurm-config-ini">slurm-config.ini</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#time-limit-on-slurm">Time Limit on Slurm</a></li>
-</ul>
-</li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#how-to-add-an-existing-workflow">How to add an existing workflow</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#workflow-metadata-via-descriptor-json">Workflow metadata via descriptor.json</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="readme_link.html#schema">Schema</a></li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#multiple-versions">Multiple versions</a></li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#i-o">I/O</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="readme_link.html#wrapper-py">Wrapper.py</a></li>
+<li class="toctree-l1"><a class="reference internal" href="web-interface.html">BIOMERO web interface</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="web-interface.html#features">Features</a></li>
+<li class="toctree-l2"><a class="reference internal" href="web-interface.html#installation">Installation</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="web-interface.html#recommended-use-nl-biomero-stack">Recommended: Use NL-BIOMERO Stack</a></li>
+<li class="toctree-l3"><a class="reference internal" href="web-interface.html#manual-installation-advanced">Manual Installation (Advanced)</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="web-interface.html#prerequisites">Prerequisites</a></li>
+<li class="toctree-l4"><a class="reference internal" href="web-interface.html#installation-steps">Installation Steps</a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#how-to-add-your-new-custom-workflow">How to add your new custom workflow</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#slurm-jobs">Slurm jobs</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#generating-jobs">Generating jobs</a></li>
-<li class="toctree-l2"><a class="reference internal" href="readme_link.html#how-to-add-your-own-slurm-job">How to add your own Slurm job</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="readme_link.html#parameters">Parameters</a></li>
+<li class="toctree-l2"><a class="reference internal" href="web-interface.html#usage">Usage</a></li>
+<li class="toctree-l2"><a class="reference internal" href="web-interface.html#optional-components">Optional Components</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="web-interface.html#biomero-importer">BIOMERO.importer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="web-interface.html#metabase-analytics">Metabase Analytics</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="web-interface.html#database-integration">Database Integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="web-interface.html#comparison-with-biomero-scripts">Comparison with BIOMERO.scripts</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#batching">Batching</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#using-the-gpu-on-slurm">Using the GPU on Slurm</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#transfering-data">Transfering data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#testing-the-python-code">Testing the Python code</a></li>
-<li class="toctree-l1"><a class="reference internal" href="readme_link.html#logging">Logging</a></li>
 <li class="toctree-l1"><a class="reference internal" href="components.html">BIOMERO components</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="components.html#id1">BIOMERO.shallower</a></li>
 </ul>
@@ -274,9 +225,9 @@
 <li class="toctree-l2"><a class="reference internal" href="tutorial_link.html#test-singularity-on-slurm">3. Test Singularity on Slurm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorial_link.html#setting-up-bi-omero-in-azure-too-optional">5. Setting up (BI)OMERO in Azure too (Optional)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="tutorial_link.html#showtime">6. Showtime!</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorial_link.html#extra-thoughts">Extra thoughts</a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#extra-thoughts">Extra thoughts</a></li>
 <li class="toctree-l1"><a class="reference internal" href="scripts.html">OMERO workflow scripts</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="scripts.html#installation-and-upgrades">Installation and upgrades</a></li>
 <li class="toctree-l2"><a class="reference internal" href="scripts.html#script-reference">Script reference</a></li>
@@ -291,6 +242,18 @@
 <div class="toctree-wrapper compound">
 <p class="caption" role="heading"><span class="caption-text">Configuration</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">Workflows and Slurm jobs</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="workflows.html#example-workflows">Example workflows</a></li>
+<li class="toctree-l2"><a class="reference internal" href="workflows.html#slurm-config-ini">slurm-config.ini</a></li>
+<li class="toctree-l2"><a class="reference internal" href="workflows.html#how-to-add-an-existing-workflow">How to add an existing workflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="workflows.html#legacy-biaflows-descriptor-json">Legacy: BIAFLOWS descriptor.json</a></li>
+<li class="toctree-l2"><a class="reference internal" href="workflows.html#how-to-add-your-new-custom-workflow">How to add your new custom workflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="workflows.html#slurm-jobs">Slurm jobs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="workflows.html#batching">Batching</a></li>
+<li class="toctree-l2"><a class="reference internal" href="workflows.html#using-the-gpu-on-slurm">Using the GPU on Slurm</a></li>
+<li class="toctree-l2"><a class="reference internal" href="workflows.html#transfering-data">Transfering data</a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="slurm-configuration.html">SLURM Configuration Guide</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="slurm-configuration.html#how-biomero-finds-configuration">How BIOMERO Finds Configuration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="slurm-configuration.html#configuration-sections">Configuration Sections</a></li>
@@ -798,6 +761,7 @@
 <li class="toctree-l2"><a class="reference internal" href="developer/eventsourcing.html#event-history-replay">Event history replay</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer/eventsourcing.html#inspecting-aggregate-history">Inspecting aggregate history</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer/eventsourcing.html#gotchas">Gotchas</a></li>
+<li class="toctree-l2"><a class="reference internal" href="developer/eventsourcing.html#view-table-migrations">View table migrations</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="developer/execution-and-storage.html">Execution, storage and recovery</a><ul>
@@ -815,6 +779,11 @@
 <li class="toctree-l2"><a class="reference internal" href="developer/metadata-views.html#versioning-and-compatibility">Versioning and compatibility</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer/metadata-views.html#scripts-persistence-adapter">Scripts persistence adapter</a></li>
 <li class="toctree-l2"><a class="reference internal" href="developer/metadata-views.html#detached-administrative-refresh">Detached administrative refresh</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="developer/testing-and-logging.html">Testing and logging</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="developer/testing-and-logging.html#testing-the-python-code">Testing the Python code</a></li>
+<li class="toctree-l2"><a class="reference internal" href="developer/testing-and-logging.html#logging">Logging</a></li>
 </ul>
 </li>
 </ul>

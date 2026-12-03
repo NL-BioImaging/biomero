@@ -1,6 +1,3 @@
-
----
-
 ```{include} tutorials/tutorial_cellprofiler.md
 :relative-images:
 ```

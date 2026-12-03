@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.18.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Workflows and Slurm jobs &mdash; BIOMERO 1 documentation</title>
+      <link rel="stylesheet" href="_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="_static/css/theme.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="./" id="documentation_options" src="_static/documentation_options.js"></script>
+        <script src="_static/doctools.js"></script>
+        <script src="_static/sphinx_highlight.js"></script>
+        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+        <script src="_static/external-links.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="SLURM Configuration Guide" href="slurm-configuration.html" />
+    <link rel="prev" title="OMERO workflow scripts" href="scripts.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            BIOMERO
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">BIOMERO - Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="readme_link.html"><img src="https://raw.githubusercontent.com/NL-BioImaging/OMERO.biomero/refs/tags/v1.2.1/webapp/src/img/biomero-logo.svg" alt="BIOMERO" height="28" style="height:28px; width:auto; vertical-align:middle;"> BIOMERO — BioImage Analysis in OMERO</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation and setup</a></li>
+<li class="toctree-l1"><a class="reference internal" href="web-interface.html">BIOMERO web interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="components.html">BIOMERO components</a></li>
+<li class="toctree-l1"><a class="reference internal" href="citing.html">Citing BIOMERO</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tutorials</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html">Cellprofiler tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#cellexpansion-tutorial">CellExpansion tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#local-slurm-tutorial">Local Slurm tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#google-cloud-slurm-tutorial">Google Cloud Slurm tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorial_link.html#microsoft-azure-slurm-tutorial">Microsoft Azure Slurm tutorial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="scripts.html">OMERO workflow scripts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Configuration</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Workflows and Slurm jobs</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#example-workflows">Example workflows</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#slurm-config-ini">slurm-config.ini</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#time-limit-on-slurm">Time Limit on Slurm</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#how-to-add-an-existing-workflow">How to add an existing workflow</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#workflow-metadata-via-config-yaml-bilayers">Workflow metadata via config.yaml (Bilayers)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#multiple-versions">Multiple versions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#i-o">I/O</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#legacy-biaflows-descriptor-json">Legacy: BIAFLOWS descriptor.json</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#workflow-metadata-via-descriptor-json">Workflow metadata via descriptor.json</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#i-o-of-biaflows-workflows">I/O of BIAFLOWS workflows</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#wrapper-py">Wrapper.py</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#how-to-add-your-new-custom-workflow">How to add your new custom workflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#slurm-jobs">Slurm jobs</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#generating-jobs">Generating jobs</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#how-to-add-your-own-slurm-job">How to add your own Slurm job</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#parameters">Parameters</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#batching">Batching</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#using-the-gpu-on-slurm">Using the GPU on Slurm</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#transfering-data">Transfering data</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="slurm-configuration.html">SLURM Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="configuration-reference.html">Configuration Reference</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Package</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="modules.html">biomero</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Developer</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="developer/eventsourcing.html">Eventsourcing and Views (Developer)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/execution-and-storage.html">Execution, storage and recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/metadata-views.html">Workflow metadata views</a></li>
+<li class="toctree-l1"><a class="reference internal" href="developer/testing-and-logging.html">Testing and logging</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">BIOMERO</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Workflows and Slurm jobs</li>
+  <li class="wy-breadcrumbs-aside">
+    <a href="https://github.com/NL-BioImaging/biomero" class="fa fa-github" title="Open the repository on GitHub">
+      NL-BioImaging/biomero
+    </a>
+  </li>
+
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="workflows-and-slurm-jobs">
+<h1>Workflows and Slurm jobs<a class="headerlink" href="#workflows-and-slurm-jobs" title="Permalink to this heading"></a></h1>
+<p>How workflows and Slurm jobs are configured in <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code>, how to add existing or new workflows, and how data moves to and from Slurm.</p>
+<p><strong>Recommended for new workflows:</strong> package the workflow as a container described by a
+<a class="reference external" href="https://bilayers.org">Bilayers</a> <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code>, with OME-Zarr as input and output format.
+BIOMERO supports Bilayers workflows, including Zarr and HCS plate workflows, directly. The
+older BIAFLOWS <code class="docutils literal notranslate"><span class="pre">descriptor.json</span></code> with TIFF folders is still supported so that existing workflows keep
+working, but we discourage it for new work; see <a class="reference internal" href="#legacy-biaflows-descriptor-json">Legacy: BIAFLOWS descriptor.json</a>.</p>
+<p>This page covers the BIOMERO library mechanics. The NL-BIOMERO documentation covers the
+workflow developer side in more depth:</p>
+<ul class="simple">
+<li><p><a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/workflow-development.html">Adding your workflow to BIOMERO</a></p></li>
+<li><p><a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/bilayers-workflows.html">Bilayers workflows in BIOMERO</a>: descriptor mapping, I/O directories, parameter choices, unsupported Bilayers features</p></li>
+<li><p><a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/zarr-workflow-development.html">Developing OME-Zarr workflows</a>: the Zarr data contract for images, labels and plates</p></li>
+</ul>
+<section id="example-workflows">
+<h2>Example workflows<a class="headerlink" href="#example-workflows" title="Permalink to this heading"></a></h2>
+<p>These Bilayers-based workflows are the examples to start from:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Workflow</p></th>
+<th class="head"><p>What it is</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong><a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation">cisegmentation</a></strong><br><a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/releases/latest">latest release</a></p></td>
+<td><p>GPU instance segmentation (Cellpose 3, Cellpose-SAM, Stardist, Spotiflow, InstanSeg) for OME-Zarr images and HCS plates</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong><a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/cideconvolve">cideconvolve</a></strong><br><a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/cideconvolve/releases/latest">latest release</a></p></td>
+<td><p>GPU deconvolution for widefield and confocal images, with OME-Zarr input and output</p></td>
+</tr>
+<tr class="row-even"><td><p><strong><a class="reference external" href="https://github.com/NL-BioImaging/bilayers-auto-container">bilayers-auto-container</a></strong> (no release yet)</p></td>
+<td><p>Template plus agent skill. Give an agent a source workflow URL with the <a class="reference external" href="https://github.com/NL-BioImaging/bilayers-auto-container/tree/main/.claude/skills/create-bilayers-container">create-bilayers-container skill</a> and it creates a new repository from the template, with a Bilayers <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code>, <code class="docutils literal notranslate"><span class="pre">wrapper.py</span></code>, Dockerfile and tests. The source can be a GitHub tool repo, a BIAFLOWS/NEUBIAS workflow, a Fractal task, a Galaxy tool, an existing Bilayers workflow, a Python package or a GUI-tool pipeline; <code class="docutils literal notranslate"><span class="pre">bilayers_auto</span></code> handles the OME-Zarr/TIFF conversion and the Workflow RO-Crate.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong><a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose">bilayers_Cellpose</a></strong><br><a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose/releases/latest">latest release</a></p></td>
+<td><p>Cellpose 4 (Cellpose-SAM), built from the auto-container template; writes an RO-Crate per run</p></td>
+</tr>
+</tbody>
+</table>
+<p>If you want to wrap your own tool, start with the <code class="docutils literal notranslate"><span class="pre">create-bilayers-container</span></code> agent skill in the bilayers-auto-container repository (see the table above).</p>
+<p>For example, this <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code> entry adds cisegmentation (the sample in <code class="docutils literal notranslate"><span class="pre">resources/slurm-config.ini</span></code> has it too):</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="k">[WORKFLOWS]</span>
+<span class="na">cisegmentation</span><span class="o">=</span><span class="s">cisegmentation</span>
+<span class="c1"># _use_gpu takes the global gpu_partition/gpu_gres/gpu_gpus from [SLURM]: fill them in for your cluster, or set cisegmentation_job_partition/_job_gres directly</span>
+<span class="na">cisegmentation_use_gpu</span><span class="o">=</span><span class="s">true</span>
+<span class="na">cisegmentation_repo</span><span class="o">=</span><span class="s">https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0</span>
+<span class="na">cisegmentation_job</span><span class="o">=</span><span class="s">jobs/cisegmentation.sh</span>
+<span class="na">cisegmentation_job_time</span><span class="o">=</span><span class="s">08:00:00</span>
+</pre></div>
+</div>
+<p>Pin <code class="docutils literal notranslate"><span class="pre">_repo</span></code> to a release tag, as here, so the workflow does not change under you. <a class="reference internal" href="#how-to-add-an-existing-workflow">How to add an existing workflow</a> explains each key and the Zarr and plate modes in the admin UI.</p>
+</section>
+<section id="slurm-config-ini">
+<h2>slurm-config.ini<a class="headerlink" href="#slurm-config-ini" title="Permalink to this heading"></a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code> file is a configuration file used by the <code class="docutils literal notranslate"><span class="pre">biomero</span></code> Python package to specify various settings related to SSH and Slurm. Here is a brief description of its contents:</p>
+<p>[<strong>SSH</strong>]: This section contains SSH settings, including the alias for the SLURM SSH connection (host). Additional SSH configuration can be specified in the user’s SSH config file or in <code class="docutils literal notranslate"><span class="pre">/etc/fabric.yml</span></code>.</p>
+<p>[<strong>SLURM</strong>]: This section includes settings specific to Slurm. It defines the paths on the SLURM entrypoint for storing data files (<code class="docutils literal notranslate"><span class="pre">slurm_data_path</span></code>), container image files (<code class="docutils literal notranslate"><span class="pre">slurm_images_path</span></code>), converter images (<code class="docutils literal notranslate"><span class="pre">slurm_converters_path</span></code>), and Slurm job scripts (<code class="docutils literal notranslate"><span class="pre">slurm_script_path</span></code>). It also includes optional behavior flags and overrides such as <code class="docutils literal notranslate"><span class="pre">slurm_data_bind_path</span></code>, <code class="docutils literal notranslate"><span class="pre">slurm_conversion_partition</span></code>, <code class="docutils literal notranslate"><span class="pre">sacct_start_time</span></code>, <code class="docutils literal notranslate"><span class="pre">sacct_days_ago</span></code>, <code class="docutils literal notranslate"><span class="pre">env_file_submission</span></code>, <code class="docutils literal notranslate"><span class="pre">inject_gpu_flag</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_partition</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_gres</span></code>, <code class="docutils literal notranslate"><span class="pre">slurm_zip_cmd</span></code>, <code class="docutils literal notranslate"><span class="pre">slurm_lock_cmd</span></code>, and the advanced <code class="docutils literal notranslate"><span class="pre">slurm_script_repo</span></code> setting.</p>
+<p>[<strong>WORKFLOWS</strong>]: This section defines the workflows (<code class="docutils literal notranslate"><span class="pre">[MODELS]</span></code> is accepted as the older name). Each workflow has a unique key and requires corresponding values for <code class="docutils literal notranslate"><span class="pre">&lt;key&gt;_repo</span></code> (the repository, at a version tag, with the workflow descriptor: a Bilayers <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code> or a legacy <code class="docutils literal notranslate"><span class="pre">descriptor.json</span></code>; it describes the parameters and where to find the image), and <code class="docutils literal notranslate"><span class="pre">&lt;key&gt;_job</span></code> (jobscript path: the location in the <code class="docutils literal notranslate"><span class="pre">slurm_script_repo</span></code>, or, when BIOMERO generates the scripts, the path under <code class="docutils literal notranslate"><span class="pre">slurm_script_path</span></code> where it writes the script). The sample <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini">slurm-config.ini</a> has a Bilayers entry (cisegmentation) first, followed by legacy BIAFLOWS-era entries; see also the cisegmentation snippet in <a class="reference internal" href="#example-workflows">Example workflows</a> above and NL-BIOMERO’s <a class="reference external" href="https://github.com/NL-BioImaging/NL-BIOMERO/blob/master/web/slurm-config.ini">web/slurm-config.ini</a>.</p>
+<p>Note also that you can override the default Slurm job values using this workflow configuration, like memory, GPU, time limit, etc.
+All values for sbatch can be applied (see e.g. <a class="reference external" href="https://slurm.schedmd.com/sbatch.html">here</a>) and will be forwarded to the job command.</p>
+<p>For example</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># Run cisegmentation Slurm with 10 GB GPU</span>
+<span class="n">cisegmentation_job_gres</span><span class="o">=</span><span class="n">gpu</span><span class="p">:</span><span class="mi">1</span><span class="n">g</span><span class="mf">.10</span><span class="n">gb</span><span class="p">:</span><span class="mi">1</span>
+<span class="c1"># Run cisegmentation Slurm with 15 GB CPU memory</span>
+<span class="n">cisegmentation_job_mem</span><span class="o">=</span><span class="mi">15</span><span class="n">GB</span>
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code> file allows users to configure paths, repositories, and other settings specific to their Slurm cluster and the <code class="docutils literal notranslate"><span class="pre">biomero</span></code> package, providing flexibility and customization options. See the <a class="reference internal" href="configuration-reference.html"><span class="std std-doc">configuration reference</span></a> for every option.</p>
+<section id="time-limit-on-slurm">
+<h3>Time Limit on Slurm<a class="headerlink" href="#time-limit-on-slurm" title="Permalink to this heading"></a></h3>
+<p>An important Slurm job config is the time limit: <code class="docutils literal notranslate"><span class="pre">SBATCH</span> <span class="pre">--time=00:45:00</span></code> is the default in BIOMERO (max 45 minutes per job).
+The format is <code class="docutils literal notranslate"><span class="pre">d-hh:mm:ss</span></code></p>
+<p>WARNING: After this time, the job will timeout and this scenario is not handled by BIOMERO (yet)! You will lose your processing progress.</p>
+<p>You can change this timeout value:</p>
+<ul class="simple">
+<li><p>For ALL workflows, in the <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh">job_template.sh</a> (e.g. <code class="docutils literal notranslate"><span class="pre">#SBATCH</span> <span class="pre">--time=08:00:00</span></code> for 8 hours)</p></li>
+<li><p>For ONE workflow, in the <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini">slurm-config.ini</a> (e.g. <code class="docutils literal notranslate"><span class="pre">cisegmentation_job_time=08:00:00</span></code> for 8 hours)</p></li>
+<li><p>Per specific run, provide it in the OMERO script UI in the <strong>Slurm Run Workflow</strong> script UI (<a class="reference external" href="https://github.com/NL-BioImaging/biomero-scripts/blob/master/__workflows/SLURM_Run_Workflow.py">SLURM_Run_Workflow.py</a>)</p></li>
+</ul>
+<p>Note that it might take longer for Slurm to schedule your job if you put the time very high, or possibly even make it wait indefinitely (see –time explanation in https://slurm.schedmd.com/sbatch.html). We will work on smart timing, but for now it is hardcoded and configurable.</p>
+</section>
+</section>
+<section id="how-to-add-an-existing-workflow">
+<h2>How to add an existing workflow<a class="headerlink" href="#how-to-add-an-existing-workflow" title="Permalink to this heading"></a></h2>
+<p>To add an existing (containerized) workflow, add it to the <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code> file like in our example:</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="k">[WORKFLOWS]</span>
+<span class="c1"># -------------------------------------</span>
+<span class="c1"># CISEGMENTATION (Bilayers, OME-Zarr)</span>
+<span class="c1"># -------------------------------------</span>
+<span class="c1"># The path to store the container on the slurm_images_path</span>
+<span class="na">cisegmentation</span><span class="o">=</span><span class="s">cisegmentation</span>
+<span class="c1"># The (e.g. github) repository, at a version tag, with the config.yaml file</span>
+<span class="na">cisegmentation_repo</span><span class="o">=</span><span class="s">https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0</span>
+<span class="c1"># The jobscript path: required. With generated scripts (no slurm_script_repo), BIOMERO writes the script here, under slurm_script_path</span>
+<span class="na">cisegmentation_job</span><span class="o">=</span><span class="s">jobs/cisegmentation.sh</span>
+</pre></div>
+</div>
+<p>Here,</p>
+<ol class="arabic simple">
+<li><p>the name referenced for this workflow is <code class="docutils literal notranslate"><span class="pre">cisegmentation</span></code></p></li>
+<li><p>the location of the container on slurm will be <code class="docutils literal notranslate"><span class="pre">&lt;slurm_images_path&gt;/cisegmentation</span></code></p></li>
+<li><p>the code repository is <code class="docutils literal notranslate"><span class="pre">https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation</span></code></p></li>
+<li><p>the specific version we want is <code class="docutils literal notranslate"><span class="pre">v0.7.0</span></code></p></li>
+<li><p>the container image and its parameters are found through the metadata file in the repository at that version: <a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/blob/v0.7.0/config.yaml">config.yaml</a> (its <code class="docutils literal notranslate"><span class="pre">docker_image</span></code> entry names the image on Docker Hub)</p></li>
+<li><p>the jobscript on slurm will be <code class="docutils literal notranslate"><span class="pre">jobs/cisegmentation.sh</span></code> under <code class="docutils literal notranslate"><span class="pre">slurm_script_path</span></code>. <code class="docutils literal notranslate"><span class="pre">_job</span></code> is required, also when jobs are generated.</p>
+<ul class="simple">
+<li><p>With a <code class="docutils literal notranslate"><span class="pre">slurm_script_repo</span></code>, this path must match a script in that git repo,</p></li>
+<li><p>without one, it is where the library writes the generated jobscript</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cisegmentation_job_&lt;param&gt;</span></code> lines (such as <code class="docutils literal notranslate"><span class="pre">_job_time</span></code>) must come after the <code class="docutils literal notranslate"><span class="pre">_job</span></code> line</p></li>
+</ul>
+</li>
+</ol>
+<p>Then run <strong>Slurm Init</strong> to pull the container and generate the job script. For a Bilayers <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code>, the Zarr and plate requirements come from the descriptor; an administrator can additionally enable modes in the OMERO.biomero admin UI and choose Zarr v2 or v3. For a legacy BIAFLOWS <code class="docutils literal notranslate"><span class="pre">descriptor.json</span></code>, which declares neither, the administrator marks a Zarr workflow manually there (see the <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/sysadmin/omero-biomero-admin.html">NL-BIOMERO admin guide</a>). In <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code> you can also point <code class="docutils literal notranslate"><span class="pre">&lt;key&gt;_repo</span></code> straight at one descriptor file, see <a class="reference internal" href="slurm-configuration.html"><span class="std std-doc">Slurm configuration</span></a>.</p>
+<section id="workflow-metadata-via-config-yaml-bilayers">
+<h3>Workflow metadata via config.yaml (Bilayers)<a class="headerlink" href="#workflow-metadata-via-config-yaml-bilayers" title="Permalink to this heading"></a></h3>
+<p>A lot of the automation in this library is based on metadata of the workflow, provided in the source code of the workflow. The recommended format is the <a class="reference external" href="https://bilayers.org/understanding-config/">Bilayers</a> <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code>, for example <a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/blob/v0.7.0/config.yaml">cisegmentation’s</a>.</p>
+<p>For example, the OMERO script UI is generated automatically from this descriptor, and so is the Slurm job script. The descriptor also declares what data the workflow takes and returns (<code class="docutils literal notranslate"><span class="pre">image</span></code>, <code class="docutils literal notranslate"><span class="pre">file</span></code>, … with accepted formats such as <code class="docutils literal notranslate"><span class="pre">tiff</span></code> and <code class="docutils literal notranslate"><span class="pre">omezarr</span></code>), which is what lets BIOMERO run Zarr and HCS plate workflows. See <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/bilayers-workflows.html">Bilayers workflows in BIOMERO</a> for how each field is interpreted and which Bilayers features BIOMERO ignores.</p>
+<p>BIOMERO converts both Bilayers and BIAFLOWS descriptors to its own intermediate schema, <a class="reference external" href="https://github.com/NL-BioImaging/biomero-schema">biomero-schema</a>, so other formats could follow. We do not strictly validate the descriptor; we read the expected fields.</p>
+</section>
+<section id="multiple-versions">
+<h3>Multiple versions<a class="headerlink" href="#multiple-versions" title="Permalink to this heading"></a></h3>
+<p>Note that while it is possible to have multiple versions of the same workflow on Slurm (and select the desired one in OMERO), it is not possible to configure this yet. We assume for now you only want one version to start with. You can always update this config to download a new version to Slurm.</p>
+</section>
+<section id="i-o">
+<h3>I/O<a class="headerlink" href="#i-o" title="Permalink to this heading"></a></h3>
+<p>Bilayers workflows decide themselves which command-line flags receive the input and output folders; BIOMERO reads these from the <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code> and passes the Slurm paths, so you do not configure them:</p>
+<ul class="simple">
+<li><p>Required <code class="docutils literal notranslate"><span class="pre">inputs</span></code> entries receive <code class="docutils literal notranslate"><span class="pre">$DATA_PATH/data/in</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">outputs</span></code> entries (and parameters with <code class="docutils literal notranslate"><span class="pre">output_dir_set:</span> <span class="pre">True</span></code>) receive <code class="docutils literal notranslate"><span class="pre">$DATA_PATH/data/out</span></code>, the folder whose contents are copied back to OMERO</p></li>
+</ul>
+<p>With OME-Zarr as the input and output format, the workflow receives a conventional OME-Zarr (or a Zarr HCS plate) and returns derived masks in the <code class="docutils literal notranslate"><span class="pre">labels/</span></code> hierarchy of the result Zarr. The workflow needs no BIOMERO-specific logic. See <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/zarr-workflow-development.html">Developing OME-Zarr workflows</a> for the data contract. For TIFF-only tools, the <a class="reference external" href="https://github.com/NL-BioImaging/bilayers-auto-container">bilayers-auto-container</a> template converts Zarr to TIFF and back inside the container.</p>
+</section>
+</section>
+<section id="legacy-biaflows-descriptor-json">
+<h2>Legacy: BIAFLOWS descriptor.json<a class="headerlink" href="#legacy-biaflows-descriptor-json" title="Permalink to this heading"></a></h2>
+<p>BIOMERO still supports workflows described by a BIAFLOWS / Cytomine <code class="docutils literal notranslate"><span class="pre">descriptor.json</span></code>, so existing BIAFLOWS workflows keep running. We discourage it for new workflows: it describes only one fixed pattern (a folder of TIFF images in, a folder of TIFF results out), so it cannot express Zarr input, HCS plates or Zarr output, and standard BIAFLOWS workflows are not compatible with the Zarr modes. Use a Bilayers <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code> instead; the <a class="reference external" href="https://github.com/NL-BioImaging/bilayers-auto-container">bilayers-auto-container</a> template can draft one from a BIAFLOWS descriptor (<code class="docutils literal notranslate"><span class="pre">bilayers-auto</span> <span class="pre">from-biaflows</span></code>).</p>
+<p>To add an existing BIAFLOWS workflow, use the same <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code> entries, for example:</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="k">[WORKFLOWS]</span>
+<span class="c1"># The path to store the container on the slurm_images_path</span>
+<span class="na">cellpose</span><span class="o">=</span><span class="s">cellpose</span>
+<span class="c1"># The (e.g. github) repository with the descriptor.json file</span>
+<span class="na">cellpose_repo</span><span class="o">=</span><span class="s">https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/tree/v1.2.7</span>
+<span class="c1"># The jobscript in the 'slurm_script_repo'</span>
+<span class="na">cellpose_job</span><span class="o">=</span><span class="s">jobs/cellpose.sh</span>
+</pre></div>
+</div>
+<p>The container is found under the path given in the metadata file: <a class="reference external" href="https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/blob/v1.2.7/descriptor.json">descriptor.json</a>.</p>
+<section id="workflow-metadata-via-descriptor-json">
+<h3>Workflow metadata via descriptor.json<a class="headerlink" href="#workflow-metadata-via-descriptor-json" title="Permalink to this heading"></a></h3>
+<p>This metadata scheme is (based on) Cytomine / BIAFLOWS, and you can find details of it and how to create one yourself on their website, e.g. the <a class="reference external" href="https://neubias-wg5.github.io/developer_guide_add_new_workflow_to_biaflows_instance.html">BIAFLOWS dev-guide</a>.</p>
+<p><strong>NOTE!</strong> We do not require the <code class="docutils literal notranslate"><span class="pre">cytomine_&lt;...&gt;</span></code> authentication parameters. They are not mandatory. In fact, we ignore them. But it might be beneficial to make your workflow compatible with Cytomine as well.</p>
+<p>We use the <code class="docutils literal notranslate"><span class="pre">cytomine-0.1</span></code> schema. We do not strictly validate it, we just read the expected fields from the <code class="docutils literal notranslate"><span class="pre">descriptor.json</span></code>.</p>
+</section>
+<section id="i-o-of-biaflows-workflows">
+<h3>I/O of BIAFLOWS workflows<a class="headerlink" href="#i-o-of-biaflows-workflows" title="Permalink to this heading"></a></h3>
+<p>Unless you change the <code class="docutils literal notranslate"><span class="pre">Slurm</span></code> job, the input is expected to be:</p>
+<ul class="simple">
+<li><p>The <code class="docutils literal notranslate"><span class="pre">infolder</span></code> parameter</p>
+<ul>
+<li><p>pointing to a folder with multiple input files/images</p></li>
+</ul>
+</li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">gtfolder</span></code> parameter (Optional)</p>
+<ul>
+<li><p>pointing to a <code class="docutils literal notranslate"><span class="pre">ground-truth</span></code> input files, generally not needed for prediction / processing purposes.</p></li>
+</ul>
+</li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">outfolder</span></code> parameter</p>
+<ul>
+<li><p>where you write all your output files (to get copied back to OMERO)</p></li>
+</ul>
+</li>
+</ul>
+</section>
+<section id="wrapper-py">
+<h3>Wrapper.py<a class="headerlink" href="#wrapper-py" title="Permalink to this heading"></a></h3>
+<p>Note that you can also use the <a class="reference external" href="https://github.com/Neubias-WG5/W_Template/blob/master/wrapper.py">wrapper.py</a> setup from BIAFLOWS to handle the I/O for you:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">BiaflowsJob</span><span class="o">.</span><span class="n">from_cli</span><span class="p">(</span><span class="n">argv</span><span class="p">)</span> <span class="k">as</span> <span class="n">bj</span><span class="p">:</span>
+        <span class="c1"># Change following to the actual problem class of the workflow</span>
+        <span class="o">...</span>
+        
+        <span class="c1"># 1. Prepare data for workflow</span>
+        <span class="n">in_imgs</span><span class="p">,</span> <span class="n">gt_imgs</span><span class="p">,</span> <span class="n">in_path</span><span class="p">,</span> <span class="n">gt_path</span><span class="p">,</span> <span class="n">out_path</span><span class="p">,</span> <span class="n">tmp_path</span> <span class="o">=</span> <span class="n">prepare_data</span><span class="p">(</span><span class="n">problem_cls</span><span class="p">,</span> <span class="n">bj</span><span class="p">,</span> <span class="n">is_2d</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">bj</span><span class="o">.</span><span class="n">flags</span><span class="p">)</span>
+
+        <span class="c1"># 2. Run image analysis workflow</span>
+        <span class="n">bj</span><span class="o">.</span><span class="n">job</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">progress</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span> <span class="n">statusComment</span><span class="o">=</span><span class="s2">"Launching workflow..."</span><span class="p">)</span>
+
+        <span class="c1"># Add here the code for running the analysis script</span>
+
+        <span class="c1"># 3. Upload data to BIAFLOWS</span>
+        <span class="o">...</span>
+        
+        <span class="c1"># 4. Compute and upload metrics</span>
+        <span class="o">...</span>
+
+        <span class="c1"># 5. Pipeline finished</span>
+        <span class="o">...</span>
+</pre></div>
+</div>
+<p>This wrapper handles the input parameters for you, providing the input images as <code class="docutils literal notranslate"><span class="pre">in_imgs</span></code>, et cetera. Then you add your commandline call between point 2 and 3, and possibly some preprocessing between point 1 and 2:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1">#add here the code for running the analysis script</span>
+</pre></div>
+</div>
+<p>For example, from <a class="reference external" href="https://github.com/TorecLuik/W_NucleiSegmentation-Cellpose/blob/master/wrapper.py">Cellpose</a> container workflow:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="o">...</span>
+
+<span class="c1"># 2. Run image analysis workflow</span>
+<span class="n">bj</span><span class="o">.</span><span class="n">job</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">progress</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span> <span class="n">statusComment</span><span class="o">=</span><span class="s2">"Launching workflow..."</span><span class="p">)</span>
+
+<span class="c1"># Add here the code for running the analysis script</span>
+<span class="n">prob_thresh</span> <span class="o">=</span> <span class="n">bj</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">prob_threshold</span>
+<span class="n">diameter</span> <span class="o">=</span> <span class="n">bj</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">diameter</span>
+<span class="n">cp_model</span> <span class="o">=</span> <span class="n">bj</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">cp_model</span>
+<span class="n">use_gpu</span> <span class="o">=</span> <span class="n">bj</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">use_gpu</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Chosen model: </span><span class="si">{</span><span class="n">cp_model</span><span class="si">}</span><span class="s2"> | Channel </span><span class="si">{</span><span class="n">nuc_channel</span><span class="si">}</span><span class="s2"> | Diameter </span><span class="si">{</span><span class="n">diameter</span><span class="si">}</span><span class="s2"> | Cell prob threshold </span><span class="si">{</span><span class="n">prob_thresh</span><span class="si">}</span><span class="s2"> | GPU </span><span class="si">{</span><span class="n">use_gpu</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">cmd</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"python"</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"cellpose"</span><span class="p">,</span> <span class="s2">"--dir"</span><span class="p">,</span> <span class="n">tmp_path</span><span class="p">,</span> <span class="s2">"--pretrained_model"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">cp_model</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"--save_tif"</span><span class="p">,</span> <span class="s2">"--no_npy"</span><span class="p">,</span> <span class="s2">"--chan"</span><span class="p">,</span> <span class="s2">"</span><span class="si">{:d}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">nuc_channel</span><span class="p">),</span> <span class="s2">"--diameter"</span><span class="p">,</span> <span class="s2">"</span><span class="si">{:f}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">diameter</span><span class="p">),</span> <span class="s2">"--cellprob_threshold"</span><span class="p">,</span> <span class="s2">"</span><span class="si">{:f}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">prob_thresh</span><span class="p">)]</span>
+<span class="k">if</span> <span class="n">use_gpu</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"Using GPU!"</span><span class="p">)</span>
+    <span class="n">cmd</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"--use_gpu"</span><span class="p">)</span>
+<span class="n">status</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">cmd</span><span class="p">)</span>
+
+<span class="k">if</span> <span class="n">status</span><span class="o">.</span><span class="n">returncode</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"Running Cellpose failed, terminate"</span><span class="p">)</span>
+    <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+
+<span class="c1"># Crop to original shape</span>
+<span class="k">for</span> <span class="n">bimg</span> <span class="ow">in</span> <span class="n">in_imgs</span><span class="p">:</span>
+    <span class="n">shape</span> <span class="o">=</span> <span class="n">resized</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">bimg</span><span class="o">.</span><span class="n">filename</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">shape</span><span class="p">:</span>
+        <span class="n">img</span> <span class="o">=</span> <span class="n">imageio</span><span class="o">.</span><span class="n">imread</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tmp_path</span><span class="p">,</span><span class="n">bimg</span><span class="o">.</span><span class="n">filename_no_extension</span><span class="o">+</span><span class="s2">"_cp_masks.tif"</span><span class="p">))</span>
+        <span class="n">img</span> <span class="o">=</span> <span class="n">img</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">0</span><span class="p">:</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span>
+        <span class="n">imageio</span><span class="o">.</span><span class="n">imwrite</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">out_path</span><span class="p">,</span><span class="n">bimg</span><span class="o">.</span><span class="n">filename</span><span class="p">),</span> <span class="n">img</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">shutil</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tmp_path</span><span class="p">,</span><span class="n">bimg</span><span class="o">.</span><span class="n">filename_no_extension</span><span class="o">+</span><span class="s2">"_cp_masks.tif"</span><span class="p">),</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">out_path</span><span class="p">,</span><span class="n">bimg</span><span class="o">.</span><span class="n">filename</span><span class="p">))</span>
+
+<span class="c1"># 3. Upload data to BIAFLOWS</span>
+</pre></div>
+</div>
+<p>We get the commandline parameters from <code class="docutils literal notranslate"><span class="pre">bj.parameters</span></code> (biaflows job) and provide that the <code class="docutils literal notranslate"><span class="pre">cmd</span></code> commandline string. Then we run it with <code class="docutils literal notranslate"><span class="pre">subprocess.run(cmd)</span></code> and check the <code class="docutils literal notranslate"><span class="pre">status</span></code>.</p>
+<p>We use a <code class="docutils literal notranslate"><span class="pre">tmp_path</span></code> to store both input and output, then move the output to the <code class="docutils literal notranslate"><span class="pre">out_path</span></code> after the processing is done.</p>
+<p>Also note that some preprocessing is done in step 1:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Make sure all images have at least 224x224 dimensions</span>
+<span class="c1"># and that minshape / maxshape * minshape &gt;= 224</span>
+<span class="c1"># 0 = Grayscale (if input RGB, convert to grayscale)</span>
+<span class="c1"># 1,2,3 = rgb channel</span>
+<span class="n">nuc_channel</span> <span class="o">=</span> <span class="n">bj</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">nuc_channel</span>
+<span class="n">resized</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="k">for</span> <span class="n">bfimg</span> <span class="ow">in</span> <span class="n">in_imgs</span><span class="p">:</span>
+    <span class="o">...</span>
+    <span class="n">imageio</span><span class="o">.</span><span class="n">imwrite</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tmp_path</span><span class="p">,</span> <span class="n">bfimg</span><span class="o">.</span><span class="n">filename</span><span class="p">),</span> <span class="n">img</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Another example is this <code class="docutils literal notranslate"><span class="pre">imageJ</span></code> <a class="reference external" href="https://github.com/Neubias-WG5/W_NucleiSegmentation3D-ImageJ/blob/master/wrapper.py">wrapper</a>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="o">...</span>
+
+<span class="c1"># 3. Call the image analysis workflow using the run script</span>
+<span class="n">nj</span><span class="o">.</span><span class="n">job</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">progress</span><span class="o">=</span><span class="mi">25</span><span class="p">,</span> <span class="n">statusComment</span><span class="o">=</span><span class="s2">"Launching workflow..."</span><span class="p">)</span>
+
+<span class="n">command</span> <span class="o">=</span> <span class="s2">"/usr/bin/xvfb-run java -Xmx6000m -cp /fiji/jars/ij.jar ij.ImageJ --headless --console "</span> \
+            <span class="s2">"-macro macro.ijm </span><span class="se">\"</span><span class="s2">input=</span><span class="si">{}</span><span class="s2">, output=</span><span class="si">{}</span><span class="s2">, radius=</span><span class="si">{}</span><span class="s2">, min_threshold=</span><span class="si">{}</span><span class="se">\"</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">in_path</span><span class="p">,</span> <span class="n">out_path</span><span class="p">,</span> <span class="n">nj</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">ij_radius</span><span class="p">,</span> <span class="n">nj</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">ij_min_threshold</span><span class="p">)</span>
+<span class="n">return_code</span> <span class="o">=</span> <span class="n">call</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="n">shell</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">cwd</span><span class="o">=</span><span class="s2">"/fiji"</span><span class="p">)</span>  <span class="c1"># waits for the subprocess to return</span>
+
+<span class="k">if</span> <span class="n">return_code</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+    <span class="n">err_desc</span> <span class="o">=</span> <span class="s2">"Failed to execute the ImageJ macro (return code: </span><span class="si">{}</span><span class="s2">)"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">return_code</span><span class="p">)</span>
+    <span class="n">nj</span><span class="o">.</span><span class="n">job</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">progress</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">statusComment</span><span class="o">=</span><span class="n">err_desc</span><span class="p">)</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">err_desc</span><span class="p">)</span>
+    
+</pre></div>
+</div>
+<p>Once again, just a commandline <code class="docutils literal notranslate"><span class="pre">--headless</span></code> call to <code class="docutils literal notranslate"><span class="pre">ImageJ</span></code>, wrapped in this Python script and this container.</p>
+</section>
+</section>
+<section id="how-to-add-your-new-custom-workflow">
+<h2>How to add your new custom workflow<a class="headerlink" href="#how-to-add-your-new-custom-workflow" title="Permalink to this heading"></a></h2>
+<p>Building workflows like this will make them more <a class="reference external" href="https://www.go-fair.org/fair-principles/">FAIR</a> (also for <a class="reference external" href="https://fair-software.eu/about">software</a>) and uses best practices like code versioning and containerization!</p>
+<p>Also take a look at our in-depth <a class="reference internal" href="tutorial_link.html#cellprofiler-tutorial"><span class="std std-ref">tutorial on adding a Cellprofiler pipeline</span></a> as a workflow to BIOMERO.</p>
+<p>Here is a shorter version. Say you have a tool or script and you want to make it available on OMERO and Slurm.</p>
+<p><strong>Option A (recommended): bilayers-auto-container.</strong> The <a class="reference external" href="https://github.com/NL-BioImaging/bilayers-auto-container">bilayers-auto-container</a> template wraps your tool in a container with a Bilayers <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code>, converts OME-Zarr to and from the formats your tool reads, and writes a Workflow RO-Crate (provenance, the run’s parameters and outputs) next to the results. Its repository includes an agent skill (<code class="docutils literal notranslate"><span class="pre">create-bilayers-container</span></code>, written for Claude Code) that sets up the container for an existing workflow repository. The template has no release yet: use it from its repository. <a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose">bilayers_Cellpose</a> is a finished example. Then:</p>
+<ol class="arabic simple">
+<li><p>Test the container locally (<code class="docutils literal notranslate"><span class="pre">bilayers-auto</span> <span class="pre">container-test</span></code> runs it like the Slurm client does).</p></li>
+<li><p>Publish the repository with a release tag (e.g. v1.0.0), and the container on a registry such as Docker Hub with the same tag. Please use a tag that equals your repository version, instead of <code class="docutils literal notranslate"><span class="pre">latest</span></code>. This improves reproducibility.</p></li>
+<li><p>Follow <a class="reference internal" href="#how-to-add-an-existing-workflow">How to add an existing workflow</a>: add the entry to <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code> (or in the OMERO.biomero admin UI) and run <strong>Slurm Init</strong>.</p></li>
+</ol>
+<p><strong>Option B: write the container yourself.</strong> For a workflow that natively reads and writes OME-Zarr, follow the <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/zarr-workflow-development.html">Zarr workflow data contract</a>, and the <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/latest/developer/bilayers-workflows.html">Bilayers workflows page</a> for the <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code>. <a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation">cisegmentation</a> and <a class="reference external" href="https://github.com/Cellular-Imaging-Amsterdam-UMC/cideconvolve">cideconvolve</a> are full examples. The steps are:</p>
+<ol class="arabic simple">
+<li><p>Make your script headless: executable on the commandline, with parameters as command-line flags, reading from and writing to the folders that the descriptor declares (<code class="docutils literal notranslate"><span class="pre">data/in</span></code>, <code class="docutils literal notranslate"><span class="pre">data/out</span></code>).</p></li>
+<li><p>Describe the inputs, outputs and parameters in a Bilayers <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code>, including the <code class="docutils literal notranslate"><span class="pre">docker_image</span></code> (see <a class="reference internal" href="#how-to-add-an-existing-workflow">How to add an existing workflow</a>).</p></li>
+<li><p>Describe the requirements / environment of your script, with pinned versions for future reproducibility (e.g. a <code class="docutils literal notranslate"><span class="pre">requirements.txt</span></code>, <a class="reference external" href="https://learnpython.com/blog/python-requirements-file/">like this</a>).</p></li>
+<li><p>Package your script in a Docker container. E.g. <a class="reference external" href="https://www.docker.com/blog/how-to-dockerize-your-python-applications/">like this</a>. Please watch out for the pitfalls of reproducibility with Dockerfiles: <a class="reference external" href="https://pythonspeed.com/articles/dockerizing-python-is-hard/">Always version your packages!</a>.</p></li>
+<li><p>Publish your source code, Dockerfile and <code class="docutils literal notranslate"><span class="pre">config.yaml</span></code> to a Github repository (free for public repositories), and publish a version of it (e.g. v1.0.0), <a class="reference external" href="https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository">like this</a>.</p></li>
+<li><p>Publish your container on Dockerhub (free for public repositories), using the same version as the source code, <a class="reference external" href="https://docs.docker.com/get-started/introduction/build-and-push-first-image/">like this</a>.</p></li>
+<li><p>Follow <a class="reference internal" href="#how-to-add-an-existing-workflow">How to add an existing workflow</a>: add details to <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code> and run <strong>Slurm Init</strong> (or <code class="docutils literal notranslate"><span class="pre">SlurmClient.from_config(init_slurm=True)</span></code>).</p></li>
+</ol>
+<p>Existing BIAFLOWS workflows need none of this: add them as described under <a class="reference internal" href="#legacy-biaflows-descriptor-json">Legacy: BIAFLOWS descriptor.json</a>.</p>
+</section>
+<section id="slurm-jobs">
+<h2>Slurm jobs<a class="headerlink" href="#slurm-jobs" title="Permalink to this heading"></a></h2>
+<section id="generating-jobs">
+<h3>Generating jobs<a class="headerlink" href="#generating-jobs" title="Permalink to this heading"></a></h3>
+<p>By default, <code class="docutils literal notranslate"><span class="pre">biomero</span></code> will generate basic slurm jobs for each workflow, based on the workflow descriptor (<code class="docutils literal notranslate"><span class="pre">config.yaml</span></code>, or a legacy <code class="docutils literal notranslate"><span class="pre">descriptor.json</span></code>) and a <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh">job template</a>.
+It will replace <code class="docutils literal notranslate"><span class="pre">$PARAMS</span></code> with the (non-<code class="docutils literal notranslate"><span class="pre">cytomine_</span></code>) parameters given in the descriptor. See also the <a class="reference internal" href="#parameters">Parameters</a> section below.</p>
+</section>
+<section id="how-to-add-your-own-slurm-job">
+<h3>How to add your own Slurm job<a class="headerlink" href="#how-to-add-your-own-slurm-job" title="Permalink to this heading"></a></h3>
+<p>The recommended path is to change the <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh">job template</a>
+and regenerate jobs by running <code class="docutils literal notranslate"><span class="pre">SlurmClient.from_config(init_slurm=True)</span></code>
+(or <code class="docutils literal notranslate"><span class="pre">slurmClient.update_slurm_scripts(generate_jobs=True)</span></code>).</p>
+<p>You can also point BIOMERO at an external scripts repository through
+<code class="docutils literal notranslate"><span class="pre">slurm_script_repo</span></code>, but this is an advanced option. BIOMERO does not maintain
+an always-up-to-date public scripts repository for operators, and external
+repositories can drift out of sync with newer BIOMERO releases.</p>
+<p>If you still want to maintain your own scripts repository, reference it in
+<code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code>, both in the field <code class="docutils literal notranslate"><span class="pre">slurm_script_repo</span></code> and every
+<code class="docutils literal notranslate"><span class="pre">&lt;workflow&gt;_job</span></code>:</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="c1"># -------------------------------------</span>
+<span class="c1"># REPOSITORIES</span>
+<span class="c1"># -------------------------------------</span>
+<span class="c1"># A (github) repository to pull the slurm scripts from.</span>
+<span class="c1">#</span>
+<span class="c1"># Note: </span>
+<span class="c1"># If you provide no repository, we will generate scripts instead!</span>
+<span class="c1"># Based on the job_template and the workflow descriptor</span>
+<span class="c1">#</span>
+<span class="na">slurm_script_repo</span><span class="o">=</span><span class="s">https://github.com/&lt;org&gt;/&lt;your-slurm-scripts&gt;</span>
+
+<span class="k">[WORKFLOWS]</span>
+<span class="c1"># -------------------------------------</span>
+<span class="c1"># Workflow settings (also accepted as [MODELS] for backward compatibility)</span>
+<span class="c1"># -------------------------------------</span>
+<span class="c1"># ...</span>
+<span class="c1"># -------------------------------------</span>
+<span class="c1"># CISEGMENTATION</span>
+<span class="c1"># -------------------------------------</span>
+<span class="c1"># The path to store the container on the slurm_images_path</span>
+<span class="na">cisegmentation</span><span class="o">=</span><span class="s">cisegmentation</span>
+<span class="c1"># The (e.g. github) repository with the workflow descriptor (config.yaml)</span>
+<span class="na">cisegmentation_repo</span><span class="o">=</span><span class="s">https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0</span>
+<span class="c1"># The jobscript in the 'slurm_script_repo'</span>
+<span class="na">cisegmentation_job</span><span class="o">=</span><span class="s">jobs/cisegmentation.sh</span>
+</pre></div>
+</div>
+<p>You can update those external jobs by calling <code class="docutils literal notranslate"><span class="pre">slurmClient.update_slurm_scripts()</span></code>,
+which will pull the repository’s default branch.</p>
+<p>This is only recommended when you explicitly want to own and maintain custom
+job scripts. For most users, descriptor-driven BIOMERO script generation is the
+safer and less maintenance-heavy option.</p>
+<section id="parameters">
+<h4>Parameters<a class="headerlink" href="#parameters" title="Permalink to this heading"></a></h4>
+<p>The library will provide the parameters from your descriptor as environment variables to the call. E.g. <code class="docutils literal notranslate"><span class="pre">set</span> <span class="pre">DIAMETER=0;</span> <span class="pre">sbatch</span> <span class="pre">...</span></code>.</p>
+<p>Other environment variables provided are:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">DATA_PATH</span></code></p>
+<ul>
+<li><p>Made of <code class="docutils literal notranslate"><span class="pre">&lt;slurm_data_path&gt;/&lt;input_folder&gt;</span></code>. The base dir for data folders for this execution. We expect it to contain <code class="docutils literal notranslate"><span class="pre">data/in</span></code> (inputs) and <code class="docutils literal notranslate"><span class="pre">data/out</span></code> (results) folders in our template and data transfer setup.</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">IMAGE_PATH</span></code></p>
+<ul>
+<li><p>Made of <code class="docutils literal notranslate"><span class="pre">&lt;slurm_images_path&gt;/&lt;model_path&gt;</span></code>, as described in <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code></p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">IMAGE_VERSION</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">SINGULARITY_IMAGE</span></code></p>
+<ul>
+<li><p>Already uses the <code class="docutils literal notranslate"><span class="pre">IMAGE_VERSION</span></code> above, as <code class="docutils literal notranslate"><span class="pre">&lt;container_name&gt;_&lt;IMAGE_VERSION&gt;.sif</span></code></p></li>
+</ul>
+</li>
+</ul>
+<p>We (potentially) override the following Slurm job settings programmatically:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">--mail-user={email}</span></code> (optional)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--time={time}</span></code> (optional)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--output=omero-%4j.log</span></code> (mandatory)</p></li>
+</ul>
+<p>We could add more overrides in the future, and perhaps make them available as global configuration variables in <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code>.</p>
+</section>
+</section>
+</section>
+<section id="batching">
+<h2>Batching<a class="headerlink" href="#batching" title="Permalink to this heading"></a></h2>
+<p>We can simply use <code class="docutils literal notranslate"><span class="pre">Slurm</span></code> for running your workflow 1:1, so 1 job to 1 workflow. This could speed up your workflow already, as <code class="docutils literal notranslate"><span class="pre">Slurm</span></code> servers are likely equipped with strong CPU and GPU.</p>
+<p>However, <code class="docutils literal notranslate"><span class="pre">Slurm</span></code> is also built for parallel processing on multiple (or the same) servers. We can accomplish this by running multiple jobs for 1 workflow. This is simple for <a class="reference external" href="https://en.wikipedia.org/wiki/Embarrassingly_parallel#:~:text=In%20parallel%20computing%2C%20an%20embarrassingly,a%20number%20of%20parallel%20tasks.">embarrassingly parallel</a> tasks, like segmenting multiple images: just provide each job with a different set of input images. If you have 100 images, you could run 10 jobs on 10 images and (given enough resources available for you on Slurm) that could be 10x faster. In theory, you could run 1 job per image, but at some point you run into the overhead cost of Slurm (and OMERO) and it might actually slow down again (as you incur this cost a 100 times instead of 10 times).</p>
+</section>
+<section id="using-the-gpu-on-slurm">
+<h2>Using the GPU on Slurm<a class="headerlink" href="#using-the-gpu-on-slurm" title="Permalink to this heading"></a></h2>
+<p>Note, the <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/job_template.sh">default</a> Slurm job script will not request any GPU resources by itself.</p>
+<p>This is because GPU resources are expensive and some programs do not work with GPU.</p>
+<p>We can instead <em>enable</em> the use of GPU for a workflow, with <code class="docutils literal notranslate"><span class="pre">&lt;key&gt;_use_gpu=true</span></code> together with the GPU partition and resources (<code class="docutils literal notranslate"><span class="pre">gpu_partition</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_gres</span></code> or <code class="docutils literal notranslate"><span class="pre">gpu_gpus</span></code>) and the <code class="docutils literal notranslate"><span class="pre">inject_gpu_flag</span></code> option; see <a class="reference internal" href="slurm-configuration.html"><span class="std std-doc">Slurm configuration</span></a> for how these combine. You can also provide your own Slurm job scripts, or set an override value per workflow in <code class="docutils literal notranslate"><span class="pre">slurm-config.ini</span></code>:</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="c1"># -------------------------------------</span>
+<span class="c1"># CISEGMENTATION</span>
+<span class="c1"># -------------------------------------</span>
+<span class="c1"># The path to store the container on the slurm_images_path</span>
+<span class="na">cisegmentation</span><span class="o">=</span><span class="s">cisegmentation</span>
+<span class="c1"># The (e.g. github) repository with the config.yaml file</span>
+<span class="na">cisegmentation_repo</span><span class="o">=</span><span class="s">https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/v0.7.0</span>
+<span class="c1"># The jobscript in the 'slurm_script_repo'</span>
+<span class="na">cisegmentation_job</span><span class="o">=</span><span class="s">jobs/cisegmentation.sh</span>
+<span class="c1"># Override the default job values for this workflow</span>
+<span class="c1"># Or add a job value to this workflow</span>
+<span class="c1"># If you don't want to override, comment out / delete the line.</span>
+<span class="c1"># Run cisegmentation Slurm with 10 GB GPU</span>
+<span class="na">cisegmentation_job_gres</span><span class="o">=</span><span class="s">gpu:1g.10gb:1</span>
+</pre></div>
+</div>
+<p>In fact, any <code class="docutils literal notranslate"><span class="pre">..._job_...=...</span></code> configuration value will be forwarded to the Slurm commandline.</p>
+<p>Slurm commandline parameters override those in the script, so the above one requests 1 10GB gpu for cisegmentation.</p>
+<p>E.g. you could also set the time limit higher:</p>
+<div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="c1"># Run with longer time limit</span>
+<span class="na">cisegmentation_job_time</span><span class="o">=</span><span class="s">00:30:00</span>
+</pre></div>
+</div>
+<p>Now the cisegmentation job should run for maximum of 30 minutes, instead of the default.</p>
+</section>
+<section id="transfering-data">
+<h2>Transfering data<a class="headerlink" href="#transfering-data" title="Permalink to this heading"></a></h2>
+<p>We have added methods to this library to help with transferring data to the <code class="docutils literal notranslate"><span class="pre">Slurm</span></code> cluster, using the same SSH connection (via SCP or SFTP).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">slurmClient.transfer_data(...)</span></code></p>
+<ul>
+<li><p>Transfer data to the Slurm cluster</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">slurmClient.unpack_data(...)</span></code></p>
+<ul>
+<li><p>Unpack zip file on the Slurm cluster</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">slurmClient.zip_data_on_slurm_server(...)</span></code></p>
+<ul>
+<li><p>Zip data on the Slurm cluster</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">slurmClient.copy_zip_locally(...)</span></code></p>
+<ul>
+<li><p>Transfer (zip) data from the Slurm cluster</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">slurmClient.get_logfile_from_slurm(...)</span></code></p>
+<ul>
+<li><p>Transfer logfile from the Slurm cluster</p></li>
+</ul>
+</li>
+</ul>
+<p>And more; see the docstring of <code class="docutils literal notranslate"><span class="pre">SlurmClient</span></code> and example OMERO scripts.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="scripts.html" class="btn btn-neutral float-left" title="OMERO workflow scripts" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="slurm-configuration.html" class="btn btn-neutral float-right" title="SLURM Configuration Guide" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2023, T.T.Luik.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

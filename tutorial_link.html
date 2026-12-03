@@ -102,6 +102,9 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#add-ssh-access">2. Add SSH access</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#id2">TL;DR:</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#a-make-a-new-dockerfile-for-the-slurmctld">2a. Make a new Dockerfile for the slurmctld</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#b-tell-docker-compose-to-use-the-new-dockerfile-for-slurmctld">2b. Tell Docker Compose to use the new Dockerfile for <code class="docutils literal notranslate"><span class="pre">slurmctld</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#c-add-ssh-config-for-simple-login">2c. Add SSH config for simple login</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#test-slurm">3. Test Slurm</a><ul>
@@ -224,7 +227,7 @@
 <p>In this tutorial I will show you how to add a cellprofiler pipeline as a workflow to OMERO and Slurm, with this client library.</p>
 <section id="prerequisite-omero-slurm-and-biomero">
 <h2>0. Prerequisite: OMERO, Slurm and <code class="docutils literal notranslate"><span class="pre">biomero</span></code>.<a class="headerlink" href="#prerequisite-omero-slurm-and-biomero" title="Permalink to this heading"></a></h2>
-<p>We assume you have these 3 components setup and connected. If not, follow the main <a class="reference internal" href="#README.md"><span class="xref myst">README</span></a> first.</p>
+<p>We assume you have these 3 components setup and connected. If not, follow the main <a class="reference external" href="https://nl-bioimaging.github.io/biomero/installation.html">installation guide</a> first.</p>
 </section>
 <section id="grab-the-data-and-pipeline">
 <h2>1. Grab the data and pipeline<a class="headerlink" href="#grab-the-data-and-pipeline" title="Permalink to this heading"></a></h2>
@@ -670,7 +673,7 @@ For example, I had a bugfix, so I released <a class="reference external" href="h
 <li><p>check progress</p></li>
 <li><p>Import resulting data</p></li>
 </ol>
-<p>I have created several OMERO scripts using this library, and the <a class="reference internal" href="#"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">run_workflow</span></code></span></a> can do this for us.
+<p>I have created several OMERO scripts using this library, and the <a class="reference external" href="https://github.com/NL-BioImaging/biomero-scripts/blob/master/__workflows/SLURM_Run_Workflow.py"><code class="docutils literal notranslate"><span class="pre">run_workflow</span></code></a> can do this for us.
 It will attach the results as a zipfile attachment to the screen.
 Perhaps we can integrate with OMERO.Tables in the future.</p>
 </section>
@@ -876,7 +879,7 @@ This is what we will cover in this tutorial.</p>
 <div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/giovtorres/slurm-docker-cluster.git<span class="w"> </span>.
 </pre></div>
 </div>
-<p>You can build and run these containers as described in their <a class="reference external" href="https://github.com/giovtorres/slurm-docker-cluster/blob/master/README.md">README</a>. Then you can already play around with Slurm that way, so try it out!</p>
+<p>You can build and run these containers as described in their <a class="reference external" href="https://github.com/giovtorres/slurm-docker-cluster/blob/main/README.md">README</a>. Then you can already play around with Slurm that way, so try it out!</p>
 </details>
 <p>However, we are missing an ingredient: SSH access!</p>
 </section>
@@ -901,7 +904,9 @@ This is what we will cover in this tutorial.</p>
   <summary>Details</summary>
 <p>We need to setup our library with SSH access between OMERO and Slurm, but this is not built-in to these containers yet (because Docker actually has a built-in alternative, <code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">exec</span></code>).</p>
 <p>Luckily, people have already worked on SSH access into containers too, like <a class="reference external" href="https://goteleport.com/blog/shell-access-docker-container-with-ssh-and-docker-exec/">here</a>. So let’s borrow their OpenSSH setup and add it to the <em>Dockerfile</em> of the Slurm Control Daemon (<code class="docutils literal notranslate"><span class="pre">slurmctld</span></code>):</p>
-<p>======= 2a. Make a new Dockerfile for the slurmctld =======</p>
+</section>
+<section id="a-make-a-new-dockerfile-for-the-slurmctld">
+<h3>2a. Make a new Dockerfile for the slurmctld<a class="headerlink" href="#a-make-a-new-dockerfile-for-the-slurmctld" title="Permalink to this heading"></a></h3>
 <p>We want to combine the 2 Dockerfiles. However, one is <code class="docutils literal notranslate"><span class="pre">ubuntu</span></code> and the other is <code class="docutils literal notranslate"><span class="pre">rockylinux</span></code>. The biggest difference is that <code class="docutils literal notranslate"><span class="pre">rockylinux</span></code> uses the <code class="docutils literal notranslate"><span class="pre">yum</span></code> package manager to install software, instead of <code class="docutils literal notranslate"><span class="pre">apt</span></code>. We will stick to the Slurm image as the base image and just add the OpenSSH on top of it.</p>
 <p>Turns out, another difference is the use of <code class="docutils literal notranslate"><span class="pre">systemctld</span></code> causing all kinds of issues.
 So I spent the time to activate OpenSSH server on Rocky linux:</p>
@@ -960,8 +965,10 @@ This is performed in this line:</p>
 <p>We added the command to start the SSH daemon on the CTLD here, where it is actually called.
 We also added some quick bugfixes to make the tutorial SSH work.
 If you still run into issues with permissions in <code class="docutils literal notranslate"><span class="pre">/data</span></code>, login as superuser and also apply write access again.</p>
-<p>======= 2b. Tell Docker Compose to use the new Dockerfile for <code class="docutils literal notranslate"><span class="pre">slurmctld</span></code> =======</p>
-<p>Currently, <a class="reference external" href="https://github.com/giovtorres/slurm-docker-cluster/blob/master/docker-compose.yml">Docker Compose</a> will spin up all containers from the same Dockerfile definition.</p>
+</section>
+<section id="b-tell-docker-compose-to-use-the-new-dockerfile-for-slurmctld">
+<h3>2b. Tell Docker Compose to use the new Dockerfile for <code class="docutils literal notranslate"><span class="pre">slurmctld</span></code><a class="headerlink" href="#b-tell-docker-compose-to-use-the-new-dockerfile-for-slurmctld" title="Permalink to this heading"></a></h3>
+<p>Currently, <a class="reference external" href="https://github.com/giovtorres/slurm-docker-cluster/blob/main/docker-compose.yml">Docker Compose</a> will spin up all containers from the same Dockerfile definition.</p>
 <p>So we will change the Dockerfile for the <code class="docutils literal notranslate"><span class="pre">slurmctld</span></code> as defined in the <code class="docutils literal notranslate"><span class="pre">docker-compose.yml</span></code>, by replacing <code class="docutils literal notranslate"><span class="pre">image</span></code> with <code class="docutils literal notranslate"><span class="pre">build</span></code>:</p>
 <div class="highlight-yml notranslate"><div class="highlight"><pre><span></span><span class="nt">slurmctld</span><span class="p">:</span>
 <span class="w">    </span><span class="c1"># image: slurm-docker-cluster:${IMAGE_TAG:-21.08.6}</span>
@@ -1007,7 +1014,9 @@ So now we can connect SSH to our localhost and be forwarded to this Slurm contai
 </pre></div>
 </div>
 <p>Congratulations!</p>
-<p>======= 2c. Add SSH config for simple login =======</p>
+</section>
+<section id="c-add-ssh-config-for-simple-login">
+<h3>2c. Add SSH config for simple login<a class="headerlink" href="#c-add-ssh-config-for-simple-login" title="Permalink to this heading"></a></h3>
 <p>But, we can simplify the SSH, and our library needs a simple way to login.</p>
 <p>For this, add <a class="reference external" href="https://github.com/NL-BioImaging/biomero/blob/main/resources/example.config">this</a> config file as your <code class="docutils literal notranslate"><span class="pre">~/.ssh/config</span></code>, no extension. See <a class="reference external" href="https://www.ssh.com/academy/ssh/config">here</a> for more information.</p>
 <p>Of course, first update the values with those you used to SSH before, e.g.:</p>
@@ -1116,9 +1125,9 @@ c2
 <p>======= Connect to Slurm =======</p>
 <p>This container’s processor node (<code class="docutils literal notranslate"><span class="pre">biomeroworker</span></code>) has already installed our <code class="docutils literal notranslate"><span class="pre">biomero</span></code> library.</p>
 <p>======= Add ssh config to OMERO Processor =======</p>
-<p>Ok, so <code class="docutils literal notranslate"><span class="pre">localhost</span></code> works fine from your machine, but we need the OMERO processing server <code class="docutils literal notranslate"><span class="pre">biomeroworker</span></code> to be able to do it too, like <a class="reference internal" href="#2c-add-ssh-config-for-simple-login"><span class="xref myst">we did before</span></a>.</p>
+<p>Ok, so <code class="docutils literal notranslate"><span class="pre">localhost</span></code> works fine from your machine, but we need the OMERO processing server <code class="docutils literal notranslate"><span class="pre">biomeroworker</span></code> to be able to do it too, like <a class="reference internal" href="#c-add-ssh-config-for-simple-login">we did before</a>.</p>
 <p>By some smart tricks, we have mounted our <code class="docutils literal notranslate"><span class="pre">~/.ssh</span></code> folder to the worker container, so it knows and can use our SSH settings and config.</p>
-<p>However, we need to change the <code class="docutils literal notranslate"><span class="pre">HostName</span></code> to match one that the container can understand. <code class="docutils literal notranslate"><span class="pre">localhost</span></code> works fine from our machine, but not from within a Docker container. Instead, we need to use <code class="docutils literal notranslate"><span class="pre">host.docker.internal</span></code> (<a class="reference external" href="https://docs.docker.com/desktop/networking/#i-want-to-connect-from-a-container-to-a-service-on-the-host">documentation</a>).</p>
+<p>However, we need to change the <code class="docutils literal notranslate"><span class="pre">HostName</span></code> to match one that the container can understand. <code class="docutils literal notranslate"><span class="pre">localhost</span></code> works fine from our machine, but not from within a Docker container. Instead, we need to use <code class="docutils literal notranslate"><span class="pre">host.docker.internal</span></code> (<a class="reference external" href="https://docs.docker.com/desktop/features/networking/networking-how-tos/#connect-a-container-to-a-service-on-the-host">documentation</a>).</p>
 <div class="highlight-ini notranslate"><div class="highlight"><pre><span></span><span class="na">Host slurm</span>
 <span class="w">	</span><span class="na">HostName host.docker.internal</span>
 <span class="w">	</span><span class="na">User slurm</span>

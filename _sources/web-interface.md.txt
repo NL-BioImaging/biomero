@@ -80,7 +80,7 @@ existing-data behavior.
 
 5. **Set up Metabase dashboards**: Configure dashboard IDs for imports and workflows tracking
 
-For detailed installation instructions, see the [NL-BIOMERO sysadmin documentation](https://nl-bioimaging.github.io/NL-BIOMERO/sysadmin/) and [here](https://nl-bioimaging.github.io/NL-BIOMERO/developer/containers/metabase.html)
+For detailed installation instructions, see the [NL-BIOMERO sysadmin documentation](https://nl-bioimaging.github.io/NL-BIOMERO/master/sysadmin/) and [here](https://nl-bioimaging.github.io/NL-BIOMERO/master/developer/containers/metabase.html)
 
 ## Usage
 
@@ -105,7 +105,7 @@ We have a Metabase instance available at the [NL-BIOMERO](https://github.com/NL-
 
 Be sure to change the passwords and embedding tokens!
 
-See more documentation on this Metabase [here](https://nl-bioimaging.github.io/NL-BIOMERO/developer/containers/metabase.html).
+See more documentation on this Metabase [here](https://nl-bioimaging.github.io/NL-BIOMERO/master/developer/containers/metabase.html).
 
 ## Database Integration
 

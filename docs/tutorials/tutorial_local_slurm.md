@@ -54,7 +54,7 @@ So let's clone this [repository](https://github.com/giovtorres/slurm-docker-clus
 git clone https://github.com/giovtorres/slurm-docker-cluster.git .
 ```
 
-You can build and run these containers as described in their [README](https://github.com/giovtorres/slurm-docker-cluster/blob/master/README.md). Then you can already play around with Slurm that way, so try it out!
+You can build and run these containers as described in their [README](https://github.com/giovtorres/slurm-docker-cluster/blob/main/README.md). Then you can already play around with Slurm that way, so try it out!
 </details>
 
 However, we are missing an ingredient: SSH access!
@@ -81,7 +81,7 @@ We need to setup our library with SSH access between OMERO and Slurm, but this i
 
 Luckily, people have already worked on SSH access into containers too, like [here](https://goteleport.com/blog/shell-access-docker-container-with-ssh-and-docker-exec/). So let's borrow their OpenSSH setup and add it to the _Dockerfile_ of the Slurm Control Daemon (`slurmctld`):
 
-======= 2a. Make a new Dockerfile for the slurmctld =======
+### 2a. Make a new Dockerfile for the slurmctld
 
 We want to combine the 2 Dockerfiles. However, one is `ubuntu` and the other is `rockylinux`. The biggest difference is that `rockylinux` uses the `yum` package manager to install software, instead of `apt`. We will stick to the Slurm image as the base image and just add the OpenSSH on top of it. 
 
@@ -147,9 +147,9 @@ We added the command to start the SSH daemon on the CTLD here, where it is actua
 We also added some quick bugfixes to make the tutorial SSH work.
 If you still run into issues with permissions in `/data`, login as superuser and also apply write access again.
 
-======= 2b. Tell Docker Compose to use the new Dockerfile for `slurmctld` =======
+### 2b. Tell Docker Compose to use the new Dockerfile for `slurmctld`
 
-Currently, [Docker Compose](https://github.com/giovtorres/slurm-docker-cluster/blob/master/docker-compose.yml) will spin up all containers from the same Dockerfile definition.
+Currently, [Docker Compose](https://github.com/giovtorres/slurm-docker-cluster/blob/main/docker-compose.yml) will spin up all containers from the same Dockerfile definition.
 
 So we will change the Dockerfile for the `slurmctld` as defined in the `docker-compose.yml`, by replacing `image` with `build`:
 
@@ -203,7 +203,7 @@ Last login: Tue Aug  8 15:48:31 2023 from 172.21.0.1
 
 Congratulations!
 
-======= 2c. Add SSH config for simple login =======
+### 2c. Add SSH config for simple login
 
 But, we can simplify the SSH, and our library needs a simple way to login.
 
@@ -336,7 +336,7 @@ Ok, so `localhost` works fine from your machine, but we need the OMERO processin
 
 By some smart tricks, we have mounted our `~/.ssh` folder to the worker container, so it knows and can use our SSH settings and config.
 
-However, we need to change the `HostName` to match one that the container can understand. `localhost` works fine from our machine, but not from within a Docker container. Instead, we need to use `host.docker.internal` ([documentation](https://docs.docker.com/desktop/networking/#i-want-to-connect-from-a-container-to-a-service-on-the-host)).
+However, we need to change the `HostName` to match one that the container can understand. `localhost` works fine from our machine, but not from within a Docker container. Instead, we need to use `host.docker.internal` ([documentation](https://docs.docker.com/desktop/features/networking/networking-how-tos/#connect-a-container-to-a-service-on-the-host)).
 
 ```ini
 Host slurm

@@ -262,7 +262,7 @@ Once again, just a commandline `--headless` call to `ImageJ`, wrapped in this Py
 ## How to add your new custom workflow
 Building workflows like this will make them more [FAIR](https://www.go-fair.org/fair-principles/) (also for [software](https://fair-software.eu/about)) and uses best practices like code versioning and containerization!
 
-Also take a look at our in-depth [tutorial on adding a Cellprofiler pipeline](tutorial_link.md#cellprofiler-tutorial) as a workflow to BIOMERO.
+Also take a look at our in-depth [tutorial on adding a Cellprofiler pipeline](https://nl-bioimaging.github.io/biomero/tutorial_link.html#cellprofiler-tutorial) as a workflow to BIOMERO.
 
 Here is a shorter version. Say you have a tool or script and you want to make it available on OMERO and Slurm.
 

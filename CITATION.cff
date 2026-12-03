@@ -18,12 +18,15 @@ authors:
   - given-names: Eric A.J.
     family-names: Reits
     affiliation: Amsterdam UMC
+    orcid: 'https://orcid.org/0000-0003-2258-5639'
   - given-names: Ron A.
     family-names: Hoebe
     affiliation: Amsterdam UMC
+    orcid: 'https://orcid.org/0000-0002-1553-4342'
   - given-names: Przemek M.
     family-names: Krawczyk
     affiliation: Amsterdam UMC
+    orcid: 'https://orcid.org/0000-0002-2932-7782'
 identifiers:
   - type: doi
     value: 10.5281/zenodo.8108214
@@ -67,10 +70,13 @@ preferred-citation:
       given-names: "Rodrigo"
     - family-names: "Reits"
       given-names: "Eric A.J."
+      orcid: "https://orcid.org/0000-0003-2258-5639"
     - family-names: "Hoebe"
       given-names: "Ron A."
+      orcid: "https://orcid.org/0000-0002-1553-4342"
     - family-names: "Krawczyk"
       given-names: "Przemek M."
+      orcid: "https://orcid.org/0000-0002-2932-7782"
   title: "BIOMERO: A scalable and extensible image analysis framework"
   abstract: >-
     In the rapidly evolving field of bioimaging, the
@@ -116,10 +122,13 @@ references:
         given-names: Rodrigo
       - family-names: Reits
         given-names: Eric A.J.
+        orcid: 'https://orcid.org/0000-0003-2258-5639'
       - family-names: Hoebe
         given-names: Ron A.
+        orcid: 'https://orcid.org/0000-0002-1553-4342'
       - family-names: Krawczyk
         given-names: Przemek M.
+        orcid: 'https://orcid.org/0000-0002-2932-7782'
     title: 'BIOMERO 2.0: End-to-end FAIR infrastructure for bioimaging data import, analysis, and provenance'
     journal: Journal of Microscopy
     year: 2026
@@ -137,10 +146,13 @@ references:
         given-names: Rodrigo
       - family-names: Reits
         given-names: Eric A.J.
+        orcid: 'https://orcid.org/0000-0003-2258-5639'
       - family-names: Hoebe
         given-names: Ron A.
+        orcid: 'https://orcid.org/0000-0002-1553-4342'
       - family-names: Krawczyk
         given-names: Przemek M.
+        orcid: 'https://orcid.org/0000-0002-2932-7782'
     title: 'BIOMERO: A scalable and extensible image analysis framework'
     journal: arXiv
     year: 2024

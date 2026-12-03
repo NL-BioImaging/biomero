@@ -22,6 +22,7 @@
       "givenName": "Rodrigo"
     },
     {
+      "@id": "https://orcid.org/0000-0003-2258-5639",
       "@type": "Person",
       "affiliation": {
         "@type": "Organization",
@@ -31,6 +32,7 @@
       "givenName": "Eric A.J."
     },
     {
+      "@id": "https://orcid.org/0000-0002-1553-4342",
       "@type": "Person",
       "affiliation": {
         "@type": "Organization",
@@ -40,6 +42,7 @@
       "givenName": "Ron A."
     },
     {
+      "@id": "https://orcid.org/0000-0002-2932-7782",
       "@type": "Person",
       "affiliation": {
         "@type": "Organization",

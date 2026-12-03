@@ -19,11 +19,13 @@ workflow developer side in more depth:
 
 These Bilayers-based workflows are the examples to start from:
 
+If you want to wrap your own tool, start with the `create-bilayers-container` agent skill in the bilayers-auto-container repository (see the table below).
+
 | Workflow | What it is | Source |
 |-|-|-|
 | **cisegmentation** | GPU instance segmentation (Cellpose 3, Cellpose-SAM, Stardist, Spotiflow, InstanSeg) for OME-Zarr images and HCS plates | [Cellular-Imaging-Amsterdam-UMC/cisegmentation](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation) |
 | **cideconvolve** | GPU deconvolution for widefield and confocal images, with OME-Zarr input and output | [Cellular-Imaging-Amsterdam-UMC/cideconvolve](https://github.com/Cellular-Imaging-Amsterdam-UMC/cideconvolve) |
-| **bilayers-auto-container** (no release yet) | A template that wraps an existing tool in a Bilayers container. It converts between OME-Zarr and TIFF for tools that only read TIFF, and writes a Workflow RO-Crate (`ro-crate-metadata.json`, the config, the run parameters and the outputs) with the results. It can also draft a `config.yaml` from a BIAFLOWS descriptor. | [NL-BioImaging/bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) |
+| **bilayers-auto-container** (no release yet) | Template plus agent skill. Give an agent a source workflow URL with the [create-bilayers-container skill](https://github.com/NL-BioImaging/bilayers-auto-container/tree/main/.claude/skills/create-bilayers-container) and it creates a new repository from the template, with a Bilayers `config.yaml`, `wrapper.py`, Dockerfile and tests. The source can be a GitHub tool repo, a BIAFLOWS/NEUBIAS workflow, a Fractal task, a Galaxy tool, an existing Bilayers workflow, a Python package or a GUI-tool pipeline; `bilayers_auto` handles the OME-Zarr/TIFF conversion and the Workflow RO-Crate. | [NL-BioImaging/bilayers-auto-container](https://github.com/NL-BioImaging/bilayers-auto-container) |
 | **bilayers_Cellpose** | Cellpose 4 (Cellpose-SAM), built from the auto-container template; writes an RO-Crate per run | [Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose](https://github.com/Cellular-Imaging-Amsterdam-UMC/bilayers_Cellpose) |
 
 ## slurm-config.ini

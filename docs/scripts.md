@@ -31,32 +31,91 @@ declarations specify the maintained component versions.
 
 ## Script reference
 
-### Main Workflow Scripts (`__workflows/`)
-- **`SLURM_Run_Workflow.py`**: Primary workflow orchestrator with ZARR support
-- **`SLURM_Run_Workflow_Batched.py`**: Batch processing variant for multiple datasets
-- **`SLURM_CellPose_Segmentation.py`**: ⚠️ **EXAMPLE ONLY** - Manual single-workflow script for CellPose. Not installed by default in NL-BIOMERO. Use `SLURM_Run_Workflow.py` instead.
+The scripts live in the
+[biomero-scripts repository](https://github.com/NL-BioImaging/biomero-scripts)
+in three folders. Names in bold are what OMERO shows in the script menu. Users
+normally start only **Slurm Run Workflow**; the other scripts are its steps,
+which you can also run by hand.
 
-### Data Management Scripts (`_data/`)
-- **`_SLURM_Image_Transfer.py`**: Export data from OMERO to SLURM (with cleanup)
-- **`_SLURM_File_Transfer.py`**: Transfer a single OMERO FileAnnotation to a SLURM job's input directory (e.g. model weights, CSV config). Returns the resolved SLURM path for injection as a workflow CLI argument.
-- **`SLURM_Remote_Conversion.py`**: Intelligent format conversion on SLURM
-- **`SLURM_Get_Results.py`**: Upload workflow results back to OMERO (standard mode)
-- **`SLURM_Import_Results.py`**: Import workflow results with full [BIOMERO.importer](https://github.com/NL-BioImaging/BIOMERO.importer) integration — selected automatically when `IMPORTER_ENABLED=true`
-- **`SLURM_Get_Update.py`**: Monitor and update workflow status
+### Workflow runners (`__workflows/`)
+- **`SLURM_Run_Workflow.py`** (Slurm Run Workflow): the main entry point. It
+  exports the selected Images, Datasets or Plates (TIFF or Zarr), converts
+  them if the workflow needs another format, submits the workflow to Slurm,
+  monitors the job, imports the results and cleans up. It optionally creates
+  ROIs from label images and can run detached (see below).
+- **`SLURM_Run_Workflow_Batched.py`** (Slurm Run Workflow Batched): the same
+  pipeline, but splits the input into batches (for example 64 images into 2
+  batches of 32) and runs one Slurm job per batch in parallel. See
+  [Batching](workflows.md#batching).
+- **`SLURM_CellPose_Segmentation.py`**: an example of a single-workflow script
+  for Cellpose. It runs only the Slurm step, so you transfer the data first and
+  retrieve the results afterwards yourself. NL-BIOMERO does not install it by
+  default; use Slurm Run Workflow instead.
 
-### Administrative Scripts (`admin/`)
-- **`SLURM_Init_environment.py`**: Initialize SLURM environment
-- **`SLURM_check_setup.py`**: Validate BIOMERO configuration
-- **`SLURM_Cownary.py`**: Run a fixed, admin-only lolcow cownary to verify SSH, Slurm scheduling, configured shared storage, and Singularity execution end to end. It accepts no command or path input and inherits BIOMERO's default partition, global `sbatch_*` settings, and configured Apptainer cache, temporary, and bind paths without allowing them to override the fixed cownary job scope.
-- **`Tail_logs.py`**: View recent BIOMERO log entries (admin only)
-- **`Example_Minimal_Slurm_Script.py`**: Administrator-only example for ad-hoc SSH diagnostics on the Slurm cluster. NL-BIOMERO does not install it by default.
+### Pipeline steps (`_data/`)
+- **`_SLURM_Image_Transfer.py`**: exports OMERO data (Images, Datasets, Plates)
+  as TIFF, OME-TIFF or Zarr, transfers it to Slurm and unpacks it there.
+  With shallow Zarr storage enabled it can reuse a verified canonical Zarr
+  instead of exporting again.
+- **`_SLURM_File_Transfer.py`**: transfers one OMERO file annotation (for
+  example model weights or a CSV configuration) to a job's input directory
+  and returns the Slurm path, which Run Workflow passes to the workflow as a
+  command-line argument.
+- **`SLURM_Remote_Conversion.py`** (Slurm Remote Conversion): converts Zarr
+  to TIFF on Slurm when a workflow needs TIFF input; when the data is already
+  in the target format the conversion is skipped.
+- **`SLURM_Import_Results.py`** (BIOMERO.SLURM_Import_Results): imports the
+  results of a finished job into OMERO through
+  [BIOMERO.importer](https://github.com/NL-BioImaging/BIOMERO.importer), which
+  registers the files in place from shared storage instead of re-uploading
+  pixels. It also attaches files, ZIP archives, logs and the provenance CSV,
+  and loads CSV results as OMERO tables. Run Workflow uses it when
+  `IMPORTER_ENABLED=true`, as in the NL-BIOMERO demo. Requires BIOMERO.importer.
+- **`SLURM_Get_Results.py`** (Slurm Get Results): the standard alternative that
+  uploads the results through the OMERO API (`ezomero`), re-encoding every
+  image as new pixel data. Run Workflow uses it when `IMPORTER_ENABLED` is
+  absent or false. It does not need BIOMERO.importer.
+- **`SLURM_Get_Update.py`** (Slurm Get Update): shows the status of your
+  Slurm jobs (the progress `%` from the job log when the workflow writes one)
+  and retrieves the log of a finished job, which it always attaches to the
+  selected Project(s) (the Project input is required).
+
+### Administration (`admin/`)
+- **`SLURM_Init_environment.py`** (Slurm Init, admin only): creates the
+  directories, job scripts and converters on Slurm, pulls the container
+  images, installs the remote shallower image, and can refresh the metadata of
+  existing results.
+- **`SLURM_check_setup.py`** (Slurm Check Setup, admin only): validates the
+  configuration, image acquisition status and converters. It does not check
+  for missing cluster commands such as `flock` (see the
+  [requirements](installation.md#slurm-requirements)).
+- **`SLURM_Cancel_Workflow.py`** (Cancel BIOMERO Workflow): requests
+  cancellation of a running workflow, including detached ones, and cancels
+  its Slurm jobs. Only the workflow's owner or an administrator can use it.
+  Batched workflows that run inline (not detached) do not honour the request.
+- **`SLURM_Cownary.py`** (admin only): runs a fixed `lolcow` job to verify SSH,
+  Slurm scheduling, shared storage and the container runtime end to end. It
+  accepts no command or path input and inherits BIOMERO's default partition,
+  global `sbatch_*` settings and configured Apptainer cache, temporary and bind
+  paths without letting them override the fixed job scope.
+- **`BIOMERO_Migrate_Shallow_Storage.py`** (admin only): migrates older shallow
+  storage metadata to the current contract. Run a dry run first.
+- **`Tail_logs.py`** (Tail Biomero Log, admin only): shows recent BIOMERO log entries.
+- **`Example_Minimal_Slurm_Script.py`** (Slurm SSH Command, admin only): an
+  example for ad-hoc SSH commands on the cluster. NL-BIOMERO does not install
+  it by default. It has literal command injection for the SSH user as a
+  feature: do not install it if you do not trust your users with your Slurm
+  cluster.
+
+You are encouraged to create your own custom scripts using the library. Do note
+the copy-left license enforced by OME.
 
 ### Workflow Process
 1. **Export**: Selected data transferred from OMERO to SLURM cluster
 2. **Convert**: Smart format conversion (with ZARR no-op optimization)
 3. **Process**: Computational workflows executed on SLURM
 4. **Monitor**: Job progress tracking and status updates (with real-time polling when SlurmClient is available)
-5. **Import**: Results imported back to OMERO — via `SLURM_Import_Results.py` (importer-enabled) or `SLURM_Get_Results.py` (standard), selected automatically based on `IMPORTER_ENABLED`
+5. **Import**: Results imported back to OMERO, by `SLURM_Import_Results.py` through BIOMERO.importer (`IMPORTER_ENABLED=true`) or, otherwise, uploaded through the OMERO API by `SLURM_Get_Results.py`
 6. **Cleanup**: Temporary artifacts automatically removed (non-critical cleanup errors are logged but do not fail the workflow)
 
 ### Optional detached execution
@@ -92,8 +151,8 @@ The import step automatically selects the right script based on your environment
 
 | `IMPORTER_ENABLED` | Script used | Dataset import method |
 |-|-|-|
-| `false` (default) | `SLURM_Get_Results.py` | Upload via OMERO API |
-| `true` | `SLURM_Import_Results.py` | In-place import from remote storage via BIOMERO.importer |
+| `false` (default) | `SLURM_Get_Results.py` | Pixel upload via the OMERO API |
+| `true` | `SLURM_Import_Results.py` | Import via BIOMERO.importer, registering files in place from shared storage |
 
 Set `IMPORTER_ENABLED=true` in your environment (e.g. docker-compose `.env`) to enable in-place imports via BIOMERO.importer. The script will raise an error at startup if `IMPORTER_ENABLED=true` but the `BIOMERO.importer` module is not installed.
 
@@ -324,5 +383,5 @@ days; a failed cleanup only logs a warning.
    closed after the script confirms the background handoff.
 
 For manual operation, Image Transfer exports inputs, Remote Conversion changes
-formats when required, and the appropriate result script retrieves outputs.
-`SLURM_CellPose_Segmentation.py` is a manual example, not the general runner.
+formats when required, and the appropriate result script (Import Results or
+Get Results) retrieves outputs. See the [script reference](#script-reference).

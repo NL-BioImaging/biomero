@@ -54,10 +54,10 @@ package). Core:
 
 1. Locates or creates the ``_SLURM_Remote_Shallower`` task for that result path.
 2. Checks the installed helper image and publishes the canonical manifest. If a
-   new task finds the image not installed, core logs a WARNING asking the
-   administrator to run Slurm Init and the caller keeps the full results; a
-   task that already started raises instead, because its job may have changed
-   the results.
+   new task finds the image not installed, core skips remote shallowing and logs
+   a WARNING asking the administrator to run Slurm Init (the caller/importer
+   handles the results as usual and may still shallow locally); a task that
+   already started raises instead, because its job may have changed the results.
 3. Submits or adopts a CPU Slurm job and monitors it through ``SlurmJob``.
 4. Validates the report against the canonical inputs, task/job identity,
    container reference and tool version before completing the helper task.

@@ -986,8 +986,8 @@ def _start_or_resume_helper(
         missing_message = _helper_image_missing_message(image_specification)
         if existing_task:
             raise RuntimeError(missing_message)
-        logger.warning(f"{missing_message} Workflow {workflow_id} keeps its "
-                       "full results.")
+        logger.warning(f"{missing_message} Skipping remote shallowing for "
+                       f"workflow {workflow_id}.")
         return None
     expected_version = existing_task.task_version if existing_task else None
     installed_version = validate_installed_tool(

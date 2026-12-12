@@ -2184,6 +2184,81 @@ class SlurmClient(Connection):
             raise SSHException(r)
 
     @classmethod
+    def _parse_ssh_config(cls, configs) -> Dict[str, Any]:
+        """Parse SSH connection and recovery settings from loaded config."""
+        return {
+            "host": cls._get_config_value(
+                configs,
+                section="SSH",
+                option="host",
+                default=cls._DEFAULT_HOST,
+            ),
+            "ssh_recovery_timeout": cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="ssh_recovery_timeout",
+                default=DEFAULT_SSH_RECOVERY_TIMEOUT,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "ssh_recovery_timeout")],
+                value_type=int,
+            ),
+            "inline_ssh_env": cls._get_config_value(
+                configs,
+                section="SSH",
+                option="inline_ssh_env",
+                default=cls._DEFAULT_INLINE_SSH_ENV,
+                value_type=bool,
+            ),
+        }
+
+    @classmethod
+    def _parse_remote_shallower_config(cls, configs) -> Dict[str, Any]:
+        """Parse remote shallower helper settings from loaded config."""
+        return {
+            "remote_shallow_zarr": cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="remote_shallow_zarr",
+                default=False,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "remote_shallow_zarr")],
+                value_type=bool,
+            ),
+            "remote_shallower_workers": cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="remote_shallower_workers",
+                default=1,
+                env_vars=cls._CONFIG_ENV_VARS[
+                    ("SLURM", "remote_shallower_workers")],
+                value_type=int,
+            ),
+            "remote_shallower_partition": cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="remote_shallower_partition",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[
+                    ("SLURM", "remote_shallower_partition")],
+                empty_is_none=True,
+            ),
+            "remote_shallower_mem": cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="remote_shallower_mem",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "remote_shallower_mem")],
+                empty_is_none=True,
+            ),
+            "remote_shallower_time": cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="remote_shallower_time",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "remote_shallower_time")],
+                empty_is_none=True,
+            ),
+        }
+
+    @classmethod
     def from_config(cls, configfile: str = '',
                     init_slurm: bool = False,
                     config_only: bool = False) -> 'SlurmClient':
@@ -2220,27 +2295,10 @@ class SlurmClient(Connection):
 
         # Read the required parameters from the configuration file,
         # fallback to defaults
-        host = cls._get_config_value(
-            configs,
-            section="SSH",
-            option="host",
-            default=cls._DEFAULT_HOST,
-        )
-        ssh_recovery_timeout = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="ssh_recovery_timeout",
-            default=DEFAULT_SSH_RECOVERY_TIMEOUT,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "ssh_recovery_timeout")],
-            value_type=int,
-        )
-        inline_ssh_env = cls._get_config_value(
-            configs,
-            section="SSH",
-            option="inline_ssh_env",
-            default=cls._DEFAULT_INLINE_SSH_ENV,
-            value_type=bool,
-        )
+        ssh_cfg = cls._parse_ssh_config(configs)
+        host = ssh_cfg["host"]
+        ssh_recovery_timeout = ssh_cfg["ssh_recovery_timeout"]
+        inline_ssh_env = ssh_cfg["inline_ssh_env"]
         slurm_data_path = cls._get_config_value(
             configs,
             section="SLURM",
@@ -2266,48 +2324,12 @@ class SlurmClient(Connection):
             default=None,
             empty_is_none=True,
         )
-        remote_shallow_zarr = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="remote_shallow_zarr",
-            default=False,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "remote_shallow_zarr")],
-            value_type=bool,
-        )
-        remote_shallower_workers = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="remote_shallower_workers",
-            default=1,
-            env_vars=cls._CONFIG_ENV_VARS[
-                ("SLURM", "remote_shallower_workers")],
-            value_type=int,
-        )
-        remote_shallower_partition = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="remote_shallower_partition",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[
-                ("SLURM", "remote_shallower_partition")],
-            empty_is_none=True,
-        )
-        remote_shallower_mem = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="remote_shallower_mem",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "remote_shallower_mem")],
-            empty_is_none=True,
-        )
-        remote_shallower_time = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="remote_shallower_time",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "remote_shallower_time")],
-            empty_is_none=True,
-        )
+        shallower_cfg = cls._parse_remote_shallower_config(configs)
+        remote_shallow_zarr = shallower_cfg["remote_shallow_zarr"]
+        remote_shallower_workers = shallower_cfg["remote_shallower_workers"]
+        remote_shallower_partition = shallower_cfg["remote_shallower_partition"]
+        remote_shallower_mem = shallower_cfg["remote_shallower_mem"]
+        remote_shallower_time = shallower_cfg["remote_shallower_time"]
         job_status_attempts = cls._get_config_value(
             configs,
             section="SLURM",

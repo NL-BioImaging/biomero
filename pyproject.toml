@@ -26,7 +26,7 @@ dependencies = [
     "requests==2.34.2",
     "requests-cache==1.3.2",
     "fabric==3.2.3",
-    "paramiko==4.0.0",
+    "paramiko==5.1.0",
     "importlib_resources>=7.1.0",
     "eventsourcing==9.5.4",
     "sqlalchemy==2.0.50",

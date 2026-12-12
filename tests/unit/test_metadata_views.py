@@ -488,7 +488,19 @@ def real_tracker(monkeypatch):
     EngineManager.close_engine()
 
 
-def test_legacy_rows_resolve_to_the_version_with_their_timestamp(real_tracker):
+def test_legacy_rows_resolve_to_the_version_with_their_timestamp(
+        real_tracker, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from itertools import count
+    import eventsourcing.domain as es_domain
+
+    base = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+    ticks = count()
+    monkeypatch.setattr(
+        es_domain, "datetime_now_with_tzinfo",
+        lambda: base + timedelta(seconds=next(ticks)),
+    )
+
     tracker = real_tracker
     workflow_id = tracker.initiate_workflow("wf", "BIOMERO 2.9.0", 1, 1)
     task_id = tracker.add_task_to_workflow(
@@ -505,6 +517,26 @@ def test_legacy_rows_resolve_to_the_version_with_their_timestamp(real_tracker):
     assert pinned[1].values["Status"] == legacy_rows[1].values["Status"]
     changes = plan_metadata_refresh(tracker, workflow_id, legacy_rows)
     assert changes[1].after.values["Status"] == legacy_rows[1].values["Status"]
+
+
+def test_legacy_rows_with_duplicate_timestamps_raise_ambiguous_error(
+        real_tracker, monkeypatch):
+    from datetime import datetime, timezone
+    import eventsourcing.domain as es_domain
+
+    fixed = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(es_domain, "datetime_now_with_tzinfo", lambda: fixed)
+
+    tracker = real_tracker
+    workflow_id = tracker.initiate_workflow("wf", "BIOMERO 2.9.0", 1, 1)
+    task_id = tracker.add_task_to_workflow(
+        workflow_id, "cisegmentation", "1.0", {"diameter": 5}, {})
+    legacy_rows = render_workflow_metadata(
+        tracker, workflow_id, revision_fields=False)
+    tracker.update_task_status(task_id, "DONE")
+
+    with pytest.raises(ValueError, match="Missing or ambiguous snapshot"):
+        resolve_metadata_versions(tracker, workflow_id, legacy_rows)
 
 
 # ------------------------------------------------------------------ #

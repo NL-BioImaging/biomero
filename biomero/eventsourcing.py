@@ -13,9 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from eventsourcing.domain import Aggregate, event
-from eventsourcing.application import Application
+from eventsourcing.application import AggregateNotFoundError, Application
 from eventsourcing.persistence import IntegrityError as EventStoreConflict
-from uuid import UUID
+from uuid import UUID, uuid4
 from datetime import datetime, timezone
 from typing import (Any, Dict, Iterator, List, Mapping, Optional, Sequence,
                     Union)
@@ -547,8 +547,6 @@ class WorkflowTracker(Application):
         update_task_progress: Updates the progress of a task.
     """
 
-    @retry_on_database_conflict(
-        max_retries=constants.DATABASE_CONFLICT_DEFAULT_RETRIES)
     def initiate_workflow(self,
                           name: str,
                           description: str,
@@ -567,10 +565,36 @@ class WorkflowTracker(Application):
             UUID: The UUID of the newly initiated workflow.
         """
         logger.debug(f"[WFT] Initiating workflow: name={name}, description={description}, user={user}, group={group}")
-        workflow = WorkflowRun(name, description, user, group)
-        self.save(workflow)
+        # Allocate the workflow UUID once outside the retry loop so a retry
+        # after a post-persistence database conflict returns the existing
+        # workflow instead of creating an orphan INITIALIZING workflow (#128).
+        workflow_id = uuid4()
+        return self._save_initiated_workflow(
+            workflow_id, name, description, user, group
+        )
+
+    @retry_on_database_conflict(
+        max_retries=constants.DATABASE_CONFLICT_DEFAULT_RETRIES)
+    def _save_initiated_workflow(self,
+                                 workflow_id: UUID,
+                                 name: str,
+                                 description: str,
+                                 user: int,
+                                 group: int) -> UUID:
+        try:
+            self.repository.get(workflow_id)
+        except AggregateNotFoundError:
+            workflow = WorkflowRun._create(
+                WorkflowRun.WorkflowInitiated,
+                id=workflow_id,
+                name=name,
+                description=description,
+                user=user,
+                group=group,
+            )
+            self.save(workflow)
         EngineManager.safe_commit()
-        return workflow.id
+        return workflow_id
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def add_task_to_workflow(self,

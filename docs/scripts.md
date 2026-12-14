@@ -270,7 +270,10 @@ repeating pixel hashing. Unsupported results and safe failures retain the local
 importer path. Remote shallowing defaults to true within opt-in shallow Zarr
 mode and is not an OMERO script parameter. Run `SLURM_Init_environment` to
 install the image and verify it with `SLURM_check_setup` before running workflows.
-Runtime never pulls images; a missing or invalid image raises a setup error.
+Runtime never pulls images. A missing image for a new shallowing logs a WARNING
+and skips remote shallowing, and the importer shallows eligible results locally
+instead; an invalid image, or a missing one for a task that already started,
+raises a setup error.
 Unresolved submissions, incomplete recovery or invalid receipts stop retrieval
 and preserve remote output for inspection instead of archiving uncertain data.
 Set `BIOMERO_REMOTE_SHALLOW_ZARR=false` to retain importer-side normalization.

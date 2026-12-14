@@ -360,7 +360,7 @@ def test_rejected_submission_completes_task_with_empty_report(caplog):
     client.workflowTracker.add_job_id.assert_not_called()
     warnings = [record.getMessage() for record in caplog.records
                 if record.levelname == 'WARNING']
-    assert any('retaining full results' in message for message in warnings)
+    assert any('remote shallowing skipped' in message for message in warnings)
 
 
 def test_empty_canonical_inputs_skip_at_debug(caplog):

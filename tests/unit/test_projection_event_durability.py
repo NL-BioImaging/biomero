@@ -9,6 +9,7 @@ from eventsourcing.persistence import IntegrityError as EventSourcingIntegrityEr
 from eventsourcing.persistence import Tracking
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError as SQLAlchemyIntegrityError
+from sqlalchemy.exc import OperationalError as SQLAlchemyOperationalError
 
 from biomero.constants import (IMPORT_RESULTS_SCRIPT, LAUNCHER_MARKER,
                                LEGACY_CLAIMED_STATUS, PROGRESS_DONE,
@@ -300,3 +301,151 @@ def test_tracking_conflict_after_another_process_recorded_is_skipped(
             application_name=WorkflowTracker.__name__,
             notification_id=notification.id + 100))
     assert 'already projected by another process' in caplog.text
+
+
+# ------------------------------------------------------------------ #
+# Creating commands are idempotent across database-conflict retries
+# ------------------------------------------------------------------ #
+
+def stored_topics(observer):
+    """Short topic names of every stored event, in storage order."""
+    with observer.connect() as connection:
+        return [row.topic.rsplit('.', 1)[-1] for row in connection.execute(
+            text('SELECT topic FROM workflowtracker_events ORDER BY id'))]
+
+
+def conflict_on_tracking(monkeypatch, client, projection_cls, attempt):
+    """Make one projection's tracking write fail in the database once.
+
+    The projection's ``attempt``-th tracking write (0 is the first after
+    this call) raises the conflict two processes inserting the same tracking
+    row get: an event-sourcing ``IntegrityError`` with a database cause. The
+    projections before it in the pipe have committed the shared session by
+    then, so the producer's new events are already stored.
+
+    Returns:
+        dict: ``{'raised': n}``, the number of conflicts raised.
+    """
+    projection = runner_projection(client, projection_cls)
+    record = projection._record
+    calls = itertools.count()
+    raised = {'raised': 0}
+
+    def record_or_conflict(processing_event):
+        if next(calls) == attempt:
+            raised['raised'] += 1
+            try:
+                raise SQLAlchemyIntegrityError(
+                    'INSERT', {}, Exception(
+                        'duplicate key value violates unique constraint '
+                        '"workflowanalytics_tracking_pkey"'))
+            except SQLAlchemyIntegrityError as error:
+                raise EventSourcingIntegrityError(error) from error
+        return record(processing_event)
+
+    monkeypatch.setattr(projection, '_record', record_or_conflict)
+    return raised
+
+
+def fail_commit(monkeypatch, attempt):
+    """Make the ``attempt``-th ``EngineManager.commit`` (0 first) fail once.
+
+    Like a real failed commit it rolls the session back, discarding the
+    events that were not committed yet, then raises a retryable conflict.
+
+    Returns:
+        dict: ``{'raised': n}``, the number of failures raised.
+    """
+    commit = EngineManager.commit
+    calls = itertools.count()
+    raised = {'raised': 0}
+
+    def commit_or_fail():
+        if next(calls) == attempt:
+            raised['raised'] += 1
+            EngineManager.rollback()
+            raise SQLAlchemyOperationalError(
+                'COMMIT', {}, Exception(
+                    'could not serialize access due to concurrent update'))
+        return commit()
+
+    monkeypatch.setattr(EngineManager, 'commit', staticmethod(commit_or_fail))
+    return raised
+
+
+def skip_all_projections(monkeypatch, client):
+    """Let every projection skip new events, so none commits the session."""
+    for projection_cls in PROJECTIONS:
+        monkeypatch.setattr(runner_projection(client, projection_cls),
+                            'is_already_projected', lambda tracking: True)
+
+
+def test_initiate_workflow_retry_after_its_event_was_committed(
+        tracking_database, monkeypatch):
+    make_client, observer = tracking_database
+    client = make_client()
+    raised = conflict_on_tracking(monkeypatch, client, WorkflowAnalytics, 0)
+
+    workflow_id = client.workflowTracker.initiate_workflow('retried', '', 1, 1)
+
+    assert raised['raised'] == 1
+    assert stored_topics(observer) == ['WorkflowInitiated']
+    assert events(observer, workflow_id) == [(0, 'WorkflowInitiated')]
+
+
+def test_initiate_workflow_retry_after_its_commit_failed(
+        tracking_database, monkeypatch):
+    make_client, observer = tracking_database
+    client = make_client()
+    skip_all_projections(monkeypatch, client)
+    raised = fail_commit(monkeypatch, 0)
+
+    workflow_id = client.workflowTracker.initiate_workflow('retried', '', 1, 1)
+
+    assert raised['raised'] == 1
+    assert stored_topics(observer) == ['WorkflowInitiated']
+    assert events(observer, workflow_id) == [(0, 'WorkflowInitiated')]
+    assert client.workflowTracker.repository.get(workflow_id).name == 'retried'
+
+
+def assert_one_task_added(client, observer, workflow_id, task_id):
+    assert stored_topics(observer) == [
+        'WorkflowInitiated', 'TaskCreated', 'TaskAdded']
+    assert events(observer, task_id) == [(0, 'TaskCreated')]
+    assert events(observer, workflow_id) == [
+        (0, 'WorkflowInitiated'), (1, 'TaskAdded')]
+    assert client.workflowTracker.repository.get(workflow_id).tasks == [task_id]
+
+
+@pytest.mark.parametrize('attempt', [0, 1], ids=['TaskCreated', 'TaskAdded'])
+def test_add_task_retry_after_its_event_was_committed(
+        tracking_database, monkeypatch, attempt):
+    make_client, observer = tracking_database
+    client = make_client()
+    tracker = client.workflowTracker
+    workflow_id = tracker.initiate_workflow('task retried', '', 1, 1)
+    raised = conflict_on_tracking(monkeypatch, client, WorkflowAnalytics,
+                                  attempt)
+
+    task_id = tracker.add_task_to_workflow(workflow_id, 'analysis', 'test',
+                                           [], {})
+
+    assert raised['raised'] == 1
+    assert_one_task_added(client, observer, workflow_id, task_id)
+
+
+@pytest.mark.parametrize('attempt', [0, 1], ids=['TaskCreated', 'TaskAdded'])
+def test_add_task_retry_after_its_commit_failed(
+        tracking_database, monkeypatch, attempt):
+    make_client, observer = tracking_database
+    client = make_client()
+    tracker = client.workflowTracker
+    workflow_id = tracker.initiate_workflow('task retried', '', 1, 1)
+    skip_all_projections(monkeypatch, client)
+    raised = fail_commit(monkeypatch, attempt)
+
+    task_id = tracker.add_task_to_workflow(workflow_id, 'analysis', 'test',
+                                           [], {})
+
+    assert raised['raised'] == 1
+    assert_one_task_added(client, observer, workflow_id, task_id)

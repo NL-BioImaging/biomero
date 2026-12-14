@@ -565,9 +565,8 @@ class WorkflowTracker(Application):
             UUID: The UUID of the newly initiated workflow.
         """
         logger.debug(f"[WFT] Initiating workflow: name={name}, description={description}, user={user}, group={group}")
-        # Allocate the workflow UUID once outside the retry loop so a retry
-        # after a post-persistence database conflict returns the existing
-        # workflow instead of creating an orphan INITIALIZING workflow (#128).
+        # Allocate the id once, so that a retry returns the workflow an
+        # earlier attempt already stored instead of creating a second one.
         workflow_id = uuid4()
         return self._save_initiated_workflow(
             workflow_id, name, description, user, group
@@ -581,8 +580,28 @@ class WorkflowTracker(Application):
                                  description: str,
                                  user: int,
                                  group: int) -> UUID:
+        """
+        Stores the workflow under the given UUID, unless it is stored already.
+
+        Idempotent for a given ``workflow_id``: when an earlier attempt's
+        ``WorkflowInitiated`` was committed before a conflict, the retry
+        reuses it. The commit is not retried on its own, because a failed
+        commit rolls the event back; the whole method is retried instead.
+
+        Args:
+            workflow_id (UUID): The UUID allocated for the workflow.
+            name (str): The name of the workflow.
+            description (str): A description of the workflow.
+            user (int): The ID of the user initiating the workflow.
+            group (int): The group ID associated with the workflow.
+
+        Returns:
+            UUID: ``workflow_id``.
+        """
         try:
             self.repository.get(workflow_id)
+            logger.info(f"[WFT] Workflow {workflow_id} was stored by an "
+                        f"earlier attempt; reusing it")
         except AggregateNotFoundError:
             workflow = WorkflowRun._create(
                 WorkflowRun.WorkflowInitiated,
@@ -593,10 +612,9 @@ class WorkflowTracker(Application):
                 group=group,
             )
             self.save(workflow)
-        EngineManager.safe_commit()
+        EngineManager.commit()
         return workflow_id
 
-    @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def add_task_to_workflow(self,
                              workflow_id: UUID,
                              task_name: str,
@@ -620,19 +638,65 @@ class WorkflowTracker(Application):
         logger.debug(f"[WFT] Adding task to workflow: "
                      f"workflow_id={workflow_id}, task_name={task_name}, "
                      f"task_version={task_version}")
+        # Allocate the id once, so that a retry completes the task an earlier
+        # attempt already stored instead of creating a second one.
+        task_id = uuid4()
+        return self._save_added_task(
+            task_id, workflow_id, task_name, task_version, input_data, kwargs)
 
-        task = Task(workflow_id,
-                    task_name,
-                    task_version,
-                    input_data,
-                    kwargs)
-        self.save(task)
-        EngineManager.safe_commit()
+    @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
+    def _save_added_task(self,
+                         task_id: UUID,
+                         workflow_id: UUID,
+                         task_name: str,
+                         task_version: str,
+                         input_data: Dict[str, Any],
+                         kwargs: Dict[str, Any]) -> UUID:
+        """
+        Stores the task under the given UUID and adds it to its workflow.
+
+        Idempotent for a given ``task_id``: a task an earlier attempt stored
+        is reused, and the workflow is only given ``TaskAdded`` when it does
+        not list the task yet. The commits are not retried on their own,
+        because a failed commit rolls the events back; the whole method is
+        retried instead.
+
+        Args:
+            task_id (UUID): The UUID allocated for the task.
+            workflow_id (UUID): The UUID of the workflow.
+            task_name (str): The name of the task.
+            task_version (str): The version of the task.
+            input_data (dict): Input data for the task.
+            kwargs (dict): Additional parameters for the task.
+
+        Returns:
+            UUID: ``task_id``.
+        """
+        try:
+            self.repository.get(task_id)
+            logger.info(f"[WFT] Task {task_id} was stored by an earlier "
+                        f"attempt; reusing it")
+        except AggregateNotFoundError:
+            task = Task._create(
+                Task.TaskCreated,
+                id=task_id,
+                workflow_id=workflow_id,
+                task_name=task_name,
+                task_version=task_version,
+                input_data=input_data,
+                params=kwargs,
+            )
+            self.save(task)
+            EngineManager.commit()
         workflow: WorkflowRun = self.repository.get(workflow_id)
-        workflow.add_task(task.id)
-        self.save(workflow)
-        EngineManager.safe_commit()
-        return task.id
+        if task_id in workflow.tasks:
+            logger.info(f"[WFT] Workflow {workflow_id} already lists task "
+                        f"{task_id} from an earlier attempt")
+        else:
+            workflow.add_task(task_id)
+            self.save(workflow)
+        EngineManager.commit()
+        return task_id
 
     def add_launcher_task(self,
                           workflow_id: UUID,

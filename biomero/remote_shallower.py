@@ -956,9 +956,10 @@ def _start_or_resume_helper(
 
     A resumed task keeps the image, version and image path it recorded, so a
     newer helper image does not invalidate historical results. When a new task
-    finds the helper image not installed, it is not started: the caller keeps
-    the full results. A resumed task never falls back, because its helper job
-    may already have changed the results.
+    finds the helper image not installed, it is not started: remote
+    shallowing is skipped and the caller handles the results as usual. A
+    resumed task never falls back, because its helper job may already have
+    changed the results.
 
     Args:
         slurm_client (SlurmClient): The Slurm client with the workflow tracker.

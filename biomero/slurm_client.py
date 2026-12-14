@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from typing import Dict, Iterable, List, Optional, Tuple, Any
+from typing import Dict, Iterable, List, NamedTuple, Optional, Tuple, Any
 from uuid import UUID, uuid4
 from fabric import Connection, Result
 from fabric.transfer import Result as TransferResult
@@ -106,6 +106,43 @@ IMAGE_PULL_STATUS_RETENTION_DAYS = 7
 # sbatch flags the image pull array sets itself; globals for them are ignored.
 IMAGE_PULL_ARRAY_FLAGS = frozenset(
     {"array", "output", "error", "job-name", "export"})
+
+
+class SshSettings(NamedTuple):
+    """SSH connection and recovery settings read from the configuration.
+
+    Attributes:
+        host (str): The SSH host alias of the Slurm cluster.
+        ssh_recovery_timeout (int): Window in seconds in which an interrupted
+            SSH operation is retried.
+        inline_ssh_env (bool): Whether environment variables are passed
+            inline in remote commands.
+    """
+
+    host: str
+    ssh_recovery_timeout: int
+    inline_ssh_env: bool
+
+
+class RemoteShallowerSettings(NamedTuple):
+    """Remote shallower helper settings read from the configuration.
+
+    Attributes:
+        remote_shallow_zarr (bool): Whether results are shallowed on Slurm.
+        remote_shallower_workers (int): Worker count of the helper job.
+        remote_shallower_partition (Optional[str]): Partition of the helper
+            job, or None for the default.
+        remote_shallower_mem (Optional[str]): Memory of the helper job, or
+            None for the default.
+        remote_shallower_time (Optional[str]): Time limit of the helper job,
+            or None for the default.
+    """
+
+    remote_shallow_zarr: bool
+    remote_shallower_workers: int
+    remote_shallower_partition: Optional[str]
+    remote_shallower_mem: Optional[str]
+    remote_shallower_time: Optional[str]
 
 
 class SlurmJob:
@@ -455,6 +492,8 @@ class SlurmClient(Connection):
     _DEFAULT_CONFIG_PATH_3 = "~/slurm-config.ini"
     _DEFAULT_HOST = "slurm"
     _DEFAULT_INLINE_SSH_ENV = True
+    _DEFAULT_REMOTE_SHALLOW_ZARR = False
+    _DEFAULT_REMOTE_SHALLOWER_WORKERS = 1
     _DEFAULT_SLURM_DATA_PATH = "my-scratch/data"
     _DEFAULT_SLURM_IMAGES_PATH = "my-scratch/singularity_images/workflows"
     _DEFAULT_SLURM_CONVERTERS_PATH = "my-scratch/singularity_images/converters"
@@ -807,8 +846,9 @@ class SlurmClient(Connection):
                  image_pull_time: str = None,
                  image_pull_concurrency: int = 1,
                  image_pull_partition: str = None,
-                 remote_shallow_zarr: bool = False,
-                 remote_shallower_workers: int = 1,
+                 remote_shallow_zarr: bool = _DEFAULT_REMOTE_SHALLOW_ZARR,
+                 remote_shallower_workers: int =
+                 _DEFAULT_REMOTE_SHALLOWER_WORKERS,
                  remote_shallower_partition: str = None,
                  remote_shallower_mem: str = None,
                  remote_shallower_time: str = None,
@@ -2184,16 +2224,29 @@ class SlurmClient(Connection):
             raise SSHException(r)
 
     @classmethod
-    def _parse_ssh_config(cls, configs) -> Dict[str, Any]:
-        """Parse SSH connection and recovery settings from loaded config."""
-        return {
-            "host": cls._get_config_value(
+    def _parse_ssh_config(
+            cls, configs: configparser.ConfigParser) -> SshSettings:
+        """Parse the SSH connection and recovery settings.
+
+        ``host`` and ``inline_ssh_env`` are read from ``[SSH]``;
+        ``ssh_recovery_timeout`` is read from ``[SLURM]`` and can be
+        overridden by its environment variable.
+
+        Args:
+            configs (configparser.ConfigParser): The loaded configuration.
+
+        Returns:
+            SshSettings: The parsed settings, with defaults for missing
+                options.
+        """
+        return SshSettings(
+            host=cls._get_config_value(
                 configs,
                 section="SSH",
                 option="host",
                 default=cls._DEFAULT_HOST,
             ),
-            "ssh_recovery_timeout": cls._get_config_value(
+            ssh_recovery_timeout=cls._get_config_value(
                 configs,
                 section="SLURM",
                 option="ssh_recovery_timeout",
@@ -2201,37 +2254,50 @@ class SlurmClient(Connection):
                 env_vars=cls._CONFIG_ENV_VARS[("SLURM", "ssh_recovery_timeout")],
                 value_type=int,
             ),
-            "inline_ssh_env": cls._get_config_value(
+            inline_ssh_env=cls._get_config_value(
                 configs,
                 section="SSH",
                 option="inline_ssh_env",
                 default=cls._DEFAULT_INLINE_SSH_ENV,
                 value_type=bool,
             ),
-        }
+        )
 
     @classmethod
-    def _parse_remote_shallower_config(cls, configs) -> Dict[str, Any]:
-        """Parse remote shallower helper settings from loaded config."""
-        return {
-            "remote_shallow_zarr": cls._get_config_value(
+    def _parse_remote_shallower_config(
+            cls, configs: configparser.ConfigParser
+            ) -> RemoteShallowerSettings:
+        """Parse the remote shallower helper settings from ``[SLURM]``.
+
+        Each option can be overridden by its environment variable. Empty
+        partition, memory and time values mean the Slurm default (None).
+
+        Args:
+            configs (configparser.ConfigParser): The loaded configuration.
+
+        Returns:
+            RemoteShallowerSettings: The parsed settings, with defaults for
+                missing options.
+        """
+        return RemoteShallowerSettings(
+            remote_shallow_zarr=cls._get_config_value(
                 configs,
                 section="SLURM",
                 option="remote_shallow_zarr",
-                default=False,
+                default=cls._DEFAULT_REMOTE_SHALLOW_ZARR,
                 env_vars=cls._CONFIG_ENV_VARS[("SLURM", "remote_shallow_zarr")],
                 value_type=bool,
             ),
-            "remote_shallower_workers": cls._get_config_value(
+            remote_shallower_workers=cls._get_config_value(
                 configs,
                 section="SLURM",
                 option="remote_shallower_workers",
-                default=1,
+                default=cls._DEFAULT_REMOTE_SHALLOWER_WORKERS,
                 env_vars=cls._CONFIG_ENV_VARS[
                     ("SLURM", "remote_shallower_workers")],
                 value_type=int,
             ),
-            "remote_shallower_partition": cls._get_config_value(
+            remote_shallower_partition=cls._get_config_value(
                 configs,
                 section="SLURM",
                 option="remote_shallower_partition",
@@ -2240,7 +2306,7 @@ class SlurmClient(Connection):
                     ("SLURM", "remote_shallower_partition")],
                 empty_is_none=True,
             ),
-            "remote_shallower_mem": cls._get_config_value(
+            remote_shallower_mem=cls._get_config_value(
                 configs,
                 section="SLURM",
                 option="remote_shallower_mem",
@@ -2248,7 +2314,7 @@ class SlurmClient(Connection):
                 env_vars=cls._CONFIG_ENV_VARS[("SLURM", "remote_shallower_mem")],
                 empty_is_none=True,
             ),
-            "remote_shallower_time": cls._get_config_value(
+            remote_shallower_time=cls._get_config_value(
                 configs,
                 section="SLURM",
                 option="remote_shallower_time",
@@ -2256,7 +2322,7 @@ class SlurmClient(Connection):
                 env_vars=cls._CONFIG_ENV_VARS[("SLURM", "remote_shallower_time")],
                 empty_is_none=True,
             ),
-        }
+        )
 
     @classmethod
     def from_config(cls, configfile: str = '',
@@ -2295,10 +2361,7 @@ class SlurmClient(Connection):
 
         # Read the required parameters from the configuration file,
         # fallback to defaults
-        ssh_cfg = cls._parse_ssh_config(configs)
-        host = ssh_cfg["host"]
-        ssh_recovery_timeout = ssh_cfg["ssh_recovery_timeout"]
-        inline_ssh_env = ssh_cfg["inline_ssh_env"]
+        ssh_settings = cls._parse_ssh_config(configs)
         slurm_data_path = cls._get_config_value(
             configs,
             section="SLURM",
@@ -2324,12 +2387,7 @@ class SlurmClient(Connection):
             default=None,
             empty_is_none=True,
         )
-        shallower_cfg = cls._parse_remote_shallower_config(configs)
-        remote_shallow_zarr = shallower_cfg["remote_shallow_zarr"]
-        remote_shallower_workers = shallower_cfg["remote_shallower_workers"]
-        remote_shallower_partition = shallower_cfg["remote_shallower_partition"]
-        remote_shallower_mem = shallower_cfg["remote_shallower_mem"]
-        remote_shallower_time = shallower_cfg["remote_shallower_time"]
+        shallower_settings = cls._parse_remote_shallower_config(configs)
         job_status_attempts = cls._get_config_value(
             configs,
             section="SLURM",
@@ -2631,10 +2689,10 @@ class SlurmClient(Connection):
 
         # Create the SlurmClient object with the parameters read from
         # the config file
-        return cls(host=host,
-                   ssh_recovery_timeout=ssh_recovery_timeout,
+        return cls(host=ssh_settings.host,
+                   ssh_recovery_timeout=ssh_settings.ssh_recovery_timeout,
                    slurm_lock_cmd=slurm_lock_cmd,
-                   inline_ssh_env=inline_ssh_env,
+                   inline_ssh_env=ssh_settings.inline_ssh_env,
                    slurm_data_path=slurm_data_path,
                    slurm_images_path=slurm_images_path,
                    slurm_converters_path=slurm_converters_path,
@@ -2656,11 +2714,14 @@ class SlurmClient(Connection):
                    sqlalchemy_url=sqlalchemy_url,
                    config_only=config_only,
                    slurm_data_bind_path=slurm_data_bind_path,
-                   remote_shallow_zarr=remote_shallow_zarr,
-                   remote_shallower_workers=remote_shallower_workers,
-                   remote_shallower_partition=remote_shallower_partition,
-                   remote_shallower_mem=remote_shallower_mem,
-                   remote_shallower_time=remote_shallower_time,
+                   remote_shallow_zarr=shallower_settings.remote_shallow_zarr,
+                   remote_shallower_workers=(
+                       shallower_settings.remote_shallower_workers),
+                   remote_shallower_partition=(
+                       shallower_settings.remote_shallower_partition),
+                   remote_shallower_mem=shallower_settings.remote_shallower_mem,
+                   remote_shallower_time=(
+                       shallower_settings.remote_shallower_time),
                    job_status_attempts=job_status_attempts,
                    job_status_retry_seconds=job_status_retry_seconds,
                    slurm_conversion_partition=slurm_conversion_partition,

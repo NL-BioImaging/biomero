@@ -1,8 +1,12 @@
 import configparser
 import os
 
-from biomero.constants import slurm_env
-from biomero.slurm_client import SlurmClient
+import pytest
+
+from biomero.constants import DEFAULT_SSH_RECOVERY_TIMEOUT, slurm_env
+from biomero.slurm_client import (
+    RemoteShallowerSettings, SlurmClient, SshSettings,
+)
 
 
 def _write_config(path, workflow):
@@ -72,3 +76,131 @@ def test_missing_authoritative_file_does_not_fall_back(monkeypatch, tmp_path):
 
     assert isinstance(configs, configparser.ConfigParser)
     assert configs.sections() == []
+
+
+# ------------------------------------------------------------------ #
+# Section parsers used by from_config
+# ------------------------------------------------------------------ #
+
+SHALLOWER_ENV_VARS = (
+    slurm_env.BIOMERO_REMOTE_SHALLOW_ZARR,
+    slurm_env.BIOMERO_REMOTE_SHALLOWER_WORKERS,
+    slurm_env.BIOMERO_REMOTE_SHALLOWER_PARTITION,
+    slurm_env.BIOMERO_REMOTE_SHALLOWER_MEM,
+    slurm_env.BIOMERO_REMOTE_SHALLOWER_TIME,
+)
+
+SHALLOWER_INI = (
+    "[SLURM]\n"
+    "remote_shallow_zarr = true\n"
+    "remote_shallower_workers = 4\n"
+    "remote_shallower_partition = cpu\n"
+    "remote_shallower_mem = 8G\n"
+    "remote_shallower_time = 00:30:00\n"
+)
+
+
+def _config(text=""):
+    configs = configparser.ConfigParser()
+    configs.read_string(text)
+    return configs
+
+
+@pytest.fixture
+def no_parser_env(monkeypatch):
+    for name in SHALLOWER_ENV_VARS + (slurm_env.BIOMERO_SSH_RECOVERY_TIMEOUT,):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_parse_ssh_config_reads_ini(no_parser_env):
+    settings = SlurmClient._parse_ssh_config(_config(
+        "[SSH]\n"
+        "host = cluster.example.org\n"
+        "inline_ssh_env = false\n"
+        "[SLURM]\n"
+        "ssh_recovery_timeout = 45\n"))
+
+    assert settings == SshSettings(
+        host="cluster.example.org",
+        ssh_recovery_timeout=45,
+        inline_ssh_env=False,
+    )
+
+
+def test_parse_ssh_config_defaults(no_parser_env):
+    settings = SlurmClient._parse_ssh_config(_config())
+
+    assert settings == SshSettings(
+        host=SlurmClient._DEFAULT_HOST,
+        ssh_recovery_timeout=DEFAULT_SSH_RECOVERY_TIMEOUT,
+        inline_ssh_env=SlurmClient._DEFAULT_INLINE_SSH_ENV,
+    )
+
+
+def test_parse_ssh_config_env_overrides_ini(no_parser_env, monkeypatch):
+    monkeypatch.setenv(slurm_env.BIOMERO_SSH_RECOVERY_TIMEOUT, "120")
+
+    settings = SlurmClient._parse_ssh_config(
+        _config("[SLURM]\nssh_recovery_timeout = 45\n"))
+
+    assert settings.ssh_recovery_timeout == 120
+
+
+def test_parse_remote_shallower_config_reads_ini(no_parser_env):
+    settings = SlurmClient._parse_remote_shallower_config(
+        _config(SHALLOWER_INI))
+
+    assert settings == RemoteShallowerSettings(
+        remote_shallow_zarr=True,
+        remote_shallower_workers=4,
+        remote_shallower_partition="cpu",
+        remote_shallower_mem="8G",
+        remote_shallower_time="00:30:00",
+    )
+
+
+def test_parse_remote_shallower_config_defaults(no_parser_env):
+    settings = SlurmClient._parse_remote_shallower_config(_config())
+
+    assert settings == RemoteShallowerSettings(
+        remote_shallow_zarr=SlurmClient._DEFAULT_REMOTE_SHALLOW_ZARR,
+        remote_shallower_workers=SlurmClient._DEFAULT_REMOTE_SHALLOWER_WORKERS,
+        remote_shallower_partition=None,
+        remote_shallower_mem=None,
+        remote_shallower_time=None,
+    )
+
+
+@pytest.mark.parametrize("env_var, field, value, expected", [
+    (slurm_env.BIOMERO_REMOTE_SHALLOW_ZARR, "remote_shallow_zarr",
+     "false", False),
+    (slurm_env.BIOMERO_REMOTE_SHALLOWER_WORKERS, "remote_shallower_workers",
+     "8", 8),
+    (slurm_env.BIOMERO_REMOTE_SHALLOWER_PARTITION,
+     "remote_shallower_partition", "short", "short"),
+    (slurm_env.BIOMERO_REMOTE_SHALLOWER_MEM, "remote_shallower_mem",
+     "16G", "16G"),
+    (slurm_env.BIOMERO_REMOTE_SHALLOWER_TIME, "remote_shallower_time",
+     "01:00:00", "01:00:00"),
+])
+def test_parse_remote_shallower_config_env_overrides_ini(
+        no_parser_env, monkeypatch, env_var, field, value, expected):
+    monkeypatch.setenv(env_var, value)
+
+    settings = SlurmClient._parse_remote_shallower_config(
+        _config(SHALLOWER_INI))
+
+    assert getattr(settings, field) == expected
+
+
+@pytest.mark.parametrize("option", [
+    "remote_shallower_partition",
+    "remote_shallower_mem",
+    "remote_shallower_time",
+])
+def test_parse_remote_shallower_config_empty_value_is_none(
+        no_parser_env, option):
+    settings = SlurmClient._parse_remote_shallower_config(
+        _config(f"[SLURM]\n{option} =\n"))
+
+    assert getattr(settings, option) is None

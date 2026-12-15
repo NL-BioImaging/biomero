@@ -97,6 +97,12 @@ DEFAULT_JOB_STATUS_RETRY_SECONDS = 3
 # ``stale_if_error`` an expired one is served when GitHub fails (e.g. 429).
 GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS = 24 * 60 * 60
 GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS = 60 * 60
+# Image inputs that ``unpack_data`` extracts from an input archive and then
+# requires at the top level of the input folder. ``*.zarr`` also matches
+# ``*.ome.zarr``.
+ZARR_INPUT_PATTERNS = ("*.zarr", "*.ome.zarr")
+TIFF_INPUT_PATTERNS = ("*.tiff", "*.tif")
+DEFAULT_INPUT_FILTER = " ".join(ZARR_INPUT_PATTERNS + TIFF_INPUT_PATTERNS)
 # Image pulls keep one status folder per submission below this folder of the
 # Slurm script path, plus a ``latest`` pointer to the newest one.
 IMAGE_PULL_STATUS_DIR = "image-pulls"
@@ -3249,9 +3255,12 @@ class SlurmClient(Connection):
         Archive tools can exit 0 although their member filters matched
         nothing, so ``unpack_data`` runs this check after extraction and a
         workflow never starts on an empty input folder. An input is usable
-        when ``data/in`` holds a nonempty TIFF, or a Zarr directory with root
-        metadata (``zarr.json`` for Zarr v3; ``.zgroup`` and ``.zattrs`` for
-        Zarr v2).
+        when the top level of ``data/in`` (the top level of the archive)
+        holds a nonempty TIFF, or a Zarr directory with root metadata
+        (``zarr.json`` for Zarr v3; ``.zgroup`` and ``.zattrs`` for Zarr v2).
+        The names come from ``ZARR_INPUT_PATTERNS`` and
+        ``TIFF_INPUT_PATTERNS``, which also make up the default extraction
+        filter.
 
         Args:
             zipfile (str): The name of the extracted archive, without
@@ -3263,15 +3272,19 @@ class SlurmClient(Connection):
         """
         input_dir = shlex.quote(
             posixpath.join(self.slurm_data_path, zipfile, "data", "in"))
+        zarr_inputs = " ".join(
+            f'"$input_dir"/{pattern}' for pattern in ZARR_INPUT_PATTERNS)
+        tiff_inputs = " ".join(
+            f'"$input_dir"/{pattern}' for pattern in TIFF_INPUT_PATTERNS)
         zarr_has_metadata = (
             '[ -s "$image/zarr.json" ] || '
             '{ [ -s "$image/.zgroup" ] && [ -s "$image/.zattrs" ]; }')
         return (
             f"input_dir={input_dir}\n"
-            'for image in "$input_dir"/*.zarr; do\n'
+            f"for image in {zarr_inputs}; do\n"
             f'  if [ -d "$image" ] && {{ {zarr_has_metadata}; }}; then exit 0; fi\n'
             "done\n"
-            'for image in "$input_dir"/*.tif "$input_dir"/*.tiff; do\n'
+            f"for image in {tiff_inputs}; do\n"
             '  if [ -f "$image" ] && [ -s "$image" ]; then exit 0; fi\n'
             "done\n"
             'echo "No usable image input in $input_dir after extraction: '
@@ -5310,7 +5323,7 @@ class SlurmClient(Connection):
         return local_tmp_storage, export_file, result
 
     def get_unzip_command(self, zipfile: str,
-                          filter_filetypes: str = "*.zarr *.ome.zarr *.tiff *.tif"
+                          filter_filetypes: str = DEFAULT_INPUT_FILTER
                           ) -> str:
         """
         Generate a command string for unzipping a data archive and creating
@@ -5321,7 +5334,8 @@ class SlurmClient(Connection):
                 Without extension.
             filter_filetypes (str, optional): A space-separated string
                 containing the file extensions to extract from the zip file.
-                E.g. defaults to "*.zarr *.ome.zarr *.tiff *.tif".
+                Defaults to ``DEFAULT_INPUT_FILTER``
+                ("*.zarr *.ome.zarr *.tiff *.tif").
                 Setting this argument to `None` will omit the file
                 filter and extract all files.
 

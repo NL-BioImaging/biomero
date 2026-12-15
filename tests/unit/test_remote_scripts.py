@@ -240,10 +240,15 @@ def test_failed_cleanup_is_only_a_warning(remote, recovery_clock, caplog):
 
 # --- unpacking and archiving ------------------------------------------------
 
-def unpack_client(remote):
+def unpack_client(remote, extracts_image=True):
+    """Fake the extraction: log each run and, by default, extract a TIFF."""
     extractions = remote.root / 'extractions'
+    input_dir = shlex.quote(str(remote.root / 'inputs' / 'data' / 'in'))
+    extract_image = (f'mkdir -p {input_dir} && printf tiff > {input_dir}/a.tif'
+                     if extracts_image else 'true')
     remote.client.get_unzip_command = lambda zip_name: (
-        f'echo extracted >> {shlex.quote(str(extractions))}')
+        f'echo extracted >> {shlex.quote(str(extractions))} && '
+        f'{extract_image}')
     zip_file = remote.root / 'inputs.zip'
     zip_file.write_text('zip')
     old = time.time() - 100
@@ -277,6 +282,20 @@ def test_unpack_runs_again_for_a_zip_uploaded_after_the_extraction(remote):
     os.utime(zip_file, (newer, newer))
     remote.client.unpack_data('inputs')
     assert extractions.read_text().splitlines() == ['extracted', 'extracted']
+
+
+def test_an_extraction_without_images_fails_and_is_not_marked_done(remote):
+    extractions, _ = unpack_client(remote, extracts_image=False)
+    with pytest.raises(UnexpectedExit) as failed:
+        remote.client.unpack_data('inputs')
+    assert 'No usable image input' in failed.value.result.stderr
+    assert not (remote.root / 'inputs.biomero-unpacked').exists()
+
+    # The archive is extracted again on the next request, not reused.
+    unpack_client(remote)
+    remote.client.unpack_data('inputs')
+    assert extractions.read_text().splitlines() == ['extracted', 'extracted']
+    assert (remote.root / 'inputs.biomero-unpacked').exists()
 
 
 def archive_client(remote):

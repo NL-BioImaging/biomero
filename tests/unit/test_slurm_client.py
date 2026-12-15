@@ -351,7 +351,8 @@ def test_get_unzip_command(slurm_client):
         f' "{slurm_data_path}/{zipfile}/data/gt";'
         f' {auto} x -y'
         f' -o"{slurm_data_path}/{zipfile}/data/in"'
-        f' "{slurm_data_path}/{zipfile}.zip" {filter_filetypes}'
+        f' "{slurm_data_path}/{zipfile}.zip"'
+        " '*.zarr/*' '*.tiff' '*.tif'"
     )
 
     # WHEN
@@ -3773,6 +3774,8 @@ def test_unpack_data_extracts_once_under_a_lock(slurm_client):
     slurm_client.run_commands = MagicMock(
         return_value=MagicMock(ok=True, exited=0))
     slurm_client.get_unzip_command = MagicMock(return_value="unzip file.zip")
+    slurm_client.get_input_validation_command = MagicMock(
+        return_value="validate-inputs")
 
     slurm_client.unpack_data("file")
 
@@ -3781,8 +3784,72 @@ def test_unpack_data_extracts_once_under_a_lock(slurm_client):
                           "log_level": logging.DEBUG}
     assert commands[0].startswith("mkdir -p /remote/data && flock -w 5 -E 200 "
                                   "/remote/data/file.biomero-unpacked.lock")
-    assert "unzip file.zip" in commands[0]
+    assert "(unzip file.zip) && (validate-inputs)" in commands[0]
     assert "/remote/data/file.zip" in commands[0]
+    slurm_client.get_input_validation_command.assert_called_once_with("file")
+
+
+@pytest.mark.skipif(os.name != "posix" or not shutil.which("sh"),
+                    reason="requires a POSIX shell")
+@pytest.mark.parametrize("kind,usable", [
+    ("missing", False), ("empty", False), ("unrelated", False),
+    ("empty-zarr", False), ("zarr-v2-without-attrs", False),
+    ("zero-tiff", False), ("zarr-v2", True), ("zarr-v3", True),
+    ("tiff", True), ("tif", True),
+])
+def test_input_validation_accepts_only_usable_images(
+        slurm_client, tmp_path, kind, usable):
+    """The input check runs in a real shell, on a path with spaces and quotes."""
+    slurm_client.slurm_data_path = str(tmp_path / "data with 'quotes'")
+    inputs = tmp_path / "data with 'quotes'" / "batch" / "data" / "in"
+    if kind != "missing":
+        inputs.mkdir(parents=True)
+    if "zarr" in kind:
+        image = inputs / "plate.ome.zarr"
+        image.mkdir()
+        if kind.startswith("zarr-v2"):
+            (image / ".zgroup").write_text('{"zarr_format":2}')
+        if kind == "zarr-v2":
+            (image / ".zattrs").write_text('{"multiscales":[]}')
+        if kind == "zarr-v3":
+            (image / "zarr.json").write_text('{"zarr_format":3}')
+    elif kind == "unrelated":
+        (inputs / "report.txt").write_text("No images")
+    elif kind in ("tiff", "zero-tiff"):
+        (inputs / "image.tiff").write_bytes(
+            b"II*\x00" if kind == "tiff" else b"")
+    elif kind == "tif":
+        (inputs / "image.ome.tif").write_bytes(b"II*\x00")
+
+    result = subprocess.run(
+        ["sh", "-c", slurm_client.get_input_validation_command("batch")],
+        capture_output=True, text=True)
+
+    assert (result.returncode == 0) is usable, result.stderr
+    if not usable:
+        assert result.returncode == 1
+        assert "No usable image input" in result.stderr
+
+
+@pytest.mark.parametrize("zip_cmd", ["7z", "7za"])
+def test_7zip_filters_are_recursive_and_shell_quoted(slurm_client, zip_cmd):
+    """7-Zip gets quoted filters, so the remote shell cannot expand them."""
+    slurm_client.slurm_zip_cmd = zip_cmd
+
+    command = slurm_client.get_unzip_command("batch")
+
+    assert command.endswith(" '*.zarr/*' '*.tiff' '*.tif'")
+    assert shlex.split(command)[-3:] == ["*.zarr/*", "*.tiff", "*.tif"]
+
+
+def test_7zip_without_filter_extracts_every_member(slurm_client):
+    """No filter means no member arguments, not the literal text None."""
+    slurm_client.slurm_data_path = "/data"
+    slurm_client.slurm_zip_cmd = "7z"
+
+    command = slurm_client.get_unzip_command("batch", None)
+
+    assert command.endswith(' 7z x -y -o"/data/batch/data/in" "/data/batch.zip"')
 
 
 # ---------------------------------------------------------------------------

@@ -407,7 +407,7 @@ We have added methods to this library to help with transferring data to the `Slu
 - `slurmClient.transfer_data(...)`
     - Transfer data to the Slurm cluster
 - `slurmClient.unpack_data(...)`
-    - Unpack zip file on the Slurm cluster
+    - Unpack zip file on the Slurm cluster; fails when it holds no usable image input
 - `slurmClient.zip_data_on_slurm_server(...)`
     - Zip data on the Slurm cluster
 - `slurmClient.copy_zip_locally(...)`

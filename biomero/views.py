@@ -656,7 +656,7 @@ class WorkflowProgress(ViewProjection):
           process_event: ProcessingEvent) -> None:
         """Show the workflow as cancelling until its run stops.
 
-        ``keep_stored_status`` keeps a workflow that already ended as it is.
+        ``reconcile_with_stored_row`` keeps a workflow that already ended as it is.
         """
         wf_id = domain_event.originator_id
         if not self.resolve_workflow(wf_id):
@@ -810,7 +810,7 @@ class WorkflowProgress(ViewProjection):
             # final state that another process writes meanwhile is not lost.
             existing_row = session.query(WorkflowProgressView).filter_by(
                 workflow_id=wf_id).with_for_update().first()
-            if self.keep_stored_status(wf_id, existing_row):
+            if self.reconcile_with_stored_row(wf_id, existing_row):
                 return
             session.merge(WorkflowProgressView(
                 workflow_id=wf_id,
@@ -826,10 +826,10 @@ class WorkflowProgress(ViewProjection):
         write_view_row(f"[WFP] workflow progress {wf_id}", write)
         logger.debug(f"[WFP] Wrote wf progress to view table: wf_id={wf_id} wf_info={workflow_info}")
 
-    def keep_stored_status(self, wf_id: UUID,
+    def reconcile_with_stored_row(self, wf_id: UUID,
                            existing_row: Optional[WorkflowProgressView]
                            ) -> bool:
-        """Decide the status to write from the workflow's stored row.
+        """Reconcile the cached status with the workflow's stored row.
 
         The handlers set the status an event implies; the stored row decides
         whether it may replace the row's status, for this process and for a
@@ -842,7 +842,8 @@ class WorkflowProgress(ViewProjection):
           statuses while it stops;
         - a CANCELLING workflow that fails is written as CANCELLED.
 
-        A kept row's status and progress replace the cached ones.
+        A kept row's status and progress replace the cached ones; the
+        CANCELLED status replaces the cached FAILED, and is then written.
 
         Args:
             wf_id (UUID): ID of the workflow.
@@ -850,7 +851,8 @@ class WorkflowProgress(ViewProjection):
                 current row, if any.
 
         Returns:
-            True if the row is kept as it is.
+            True if the row is kept as it is; False if the (possibly
+            reconciled) cached state is to be written.
         """
         if existing_row is None:
             return False

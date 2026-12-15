@@ -10,10 +10,11 @@ from eventsourcing.persistence import Tracking
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError as SQLAlchemyIntegrityError
 
-from biomero.constants import (IMPORT_RESULTS_SCRIPT, LAUNCHER_MARKER,
-                               LEGACY_CLAIMED_STATUS, PROGRESS_DONE,
-                               PROGRESS_RETRIEVING,
-                               RUN_WF_SCRIPT, workflow_status as wfs)
+from biomero.constants import (IMAGE_IMPORT_SCRIPT, IMPORT_RESULTS_SCRIPT,
+                               LAUNCHER_MARKER, LEGACY_CLAIMED_STATUS,
+                               PROGRESS_DONE, PROGRESS_RETRIEVING,
+                               PROGRESS_RUNNING, RUN_WF_SCRIPT,
+                               workflow_status as wfs)
 from biomero.database import (EngineManager, TaskExecution, WorkflowProgressView,
                               retry_on_database_conflict)
 from biomero.eventsourcing import WorkflowTracker
@@ -219,6 +220,14 @@ def test_stale_status_does_not_overwrite_a_finished_workflow(tracking_database):
     assert cold.wfProgress.workflows[workflow_id]['status'] == wfs.DONE
 
 
+def workflow_row(observer, workflow_id):
+    """Status and progress of a workflow's progress view row."""
+    with observer.connect() as connection:
+        row = connection.execute(WorkflowProgressView.__table__.select().where(
+            WorkflowProgressView.workflow_id == workflow_id)).one()
+    return row.status, row.progress
+
+
 def start_user_task(tracker, workflow_id):
     """Add and start the user's workflow task; it reports JOB_RUNNING."""
     task_id = tracker.add_task_to_workflow(
@@ -246,15 +255,22 @@ def test_cancelled_run_shows_cancelling_then_cancelled(tracking_database):
         wfs.JOB_STATUS + JOB_STATE_RUNNING
 
     tracker.request_workflow_cancel(workflow_id, 'Cancelled by alice')
-    assert workflow_status(observer, workflow_id) == wfs.CANCELLING
+    assert workflow_row(observer, workflow_id) == (wfs.CANCELLING,
+                                                   PROGRESS_RUNNING)
     assert workflow_id in candidate_workflow_ids(observer)
-    # What the run reports while it stops does not hide the cancel.
+    # What the run reports while it stops changes neither status nor
+    # progress, not even a task that implies a later phase.
     tracker.update_task_status(task_id, JOB_STATE_CANCELLED)
     tracker.fail_task(task_id, 'Cancelled by alice')
-    assert workflow_status(observer, workflow_id) == wfs.CANCELLING
+    retrieve_task_id = tracker.add_task_to_workflow(
+        workflow_id, IMAGE_IMPORT_SCRIPT, 'test', [], {})
+    tracker.start_task(retrieve_task_id)
+    assert workflow_row(observer, workflow_id) == (wfs.CANCELLING,
+                                                   PROGRESS_RUNNING)
 
     tracker.fail_workflow(workflow_id, 'Cancelled by alice')
-    assert workflow_status(observer, workflow_id) == wfs.CANCELLED
+    assert workflow_row(observer, workflow_id) == (wfs.CANCELLED,
+                                                   PROGRESS_RUNNING)
     assert workflow_id not in candidate_workflow_ids(observer)
 
     client.initialize_analytics_system(reset_tables=True)

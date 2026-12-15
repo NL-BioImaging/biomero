@@ -163,7 +163,8 @@ class PartitionLoad(NamedTuple):
         nodes_total (int): All nodes in the partition.
         cpus_idle (int): CPUs that no job uses.
         cpus_total (int): All CPUs in the partition.
-        pending_jobs (int): Jobs of all users waiting for this partition.
+        pending_jobs (int): Jobs of all users waiting for this partition;
+            each task of a job array counts as one job.
     """
 
     partition: str
@@ -596,8 +597,9 @@ class SlurmClient(Connection):
     # availability, nodes and CPUs as allocated/idle/other/total.
     _PARTITION_LOAD_CMD = 'sinfo --noheader --format="%P|%a|%F|%C"'
     # The partitions of every pending job of all users, comma-separated when a
-    # job may start in several.
-    _PENDING_JOBS_CMD = 'squeue --noheader --states=PENDING --format="%P"'
+    # job may start in several; --array lists each task of a job array.
+    _PENDING_JOBS_CMD = (
+        'squeue --noheader --array --states=PENDING --format="%P"')
     _DEFAULT_PARTITION_MARK = "*"
     _PARTITION_UP = "up"
     _JOB_STATUS_CMD = "sacct -n -o JobId,State,End -X -j {slurm_job_id}"
@@ -2894,16 +2896,12 @@ class SlurmClient(Connection):
                 partition is configured or the cluster does not know it.
 
         Raises:
-            SSHException: If sinfo or squeue failed.
+            SSHException: If squeue failed. When only sinfo fails, no
+                partition is known and both loads are None.
         """
-        separator_cmd = f"echo {self._OUT_SEP}"
-        result = self.run_commands_read_only(
-            [self._PARTITION_LOAD_CMD, separator_cmd, self._PENDING_JOBS_CMD],
-            log_stdout=False)
-        if not result.ok:
-            raise SSHException(f"Could not read the Slurm queue: {result}")
-        partition_output, pending_output = result.stdout.split(
-            self._OUT_SEP, 1)
+        partition_output, pending_output = self.run_commands_split_out(
+            [self._PARTITION_LOAD_CMD, self._PENDING_JOBS_CMD],
+            read_only=True, log_stdout=False)
         pending_jobs = self._count_pending_jobs(pending_output)
         loads, scheduler_default = self._parse_partition_load(
             partition_output, pending_jobs)
@@ -3172,7 +3170,9 @@ class SlurmClient(Connection):
 
     def run_commands_split_out(self,
                                cmdlist: List[str],
-                               env: Optional[Dict[str, str]] = None
+                               env: Optional[Dict[str, str]] = None,
+                               read_only: bool = False,
+                               log_stdout: bool = True
                                ) -> List[str]:
         """Run a list of shell commands consecutively and split the output
         of each command.
@@ -3187,6 +3187,11 @@ class SlurmClient(Connection):
             cmdlist (List[str]): A list of shell commands to run.
             env (Dict[str, str], optional): Optional environment variables 
                 to set when running the command. Defaults to None.
+            read_only (bool, optional): Whether the commands only read
+                remote state, so an interrupted SSH call may be repeated
+                (``run_commands_read_only``). Defaults to False.
+            log_stdout (bool, optional): Whether to log the output.
+                Defaults to True.
 
         Returns:
             List[str]:
@@ -3197,10 +3202,10 @@ class SlurmClient(Connection):
         Raises:
             SSHException: If any of the commands fail to execute successfully.
         """
+        run = self.run_commands_read_only if read_only else self.run_commands
         try:
-            result = self.run_commands(cmdlist=cmdlist,
-                                       env=env,
-                                       sep=f" ; echo {self._OUT_SEP} ; ")
+            result = run(cmdlist, env=env, sep=f" ; echo {self._OUT_SEP} ; ",
+                         log_stdout=log_stdout)
         except UnexpectedExit as e:
             logger.warning(e)
             result = e.result

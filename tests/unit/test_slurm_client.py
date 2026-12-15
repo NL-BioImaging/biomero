@@ -27,6 +27,7 @@ import pytest
 import mock
 from mock import patch, MagicMock
 from paramiko import SSHException
+from invoke.exceptions import UnexpectedExit
 import os
 import shlex
 from sqlalchemy import inspect
@@ -6088,6 +6089,7 @@ def test_get_queue_load_reads_the_cluster_in_one_call(queue_load_client):
     assert commands[0].startswith("sinfo ")
     assert commands[-1].startswith("squeue ")
     assert "--states=PENDING" in commands[-1]
+    assert "--array" in commands[-1]
 
 
 def test_get_queue_load_prefers_configured_default_partition(
@@ -6140,6 +6142,16 @@ def test_get_queue_load_raises_when_the_cluster_cannot_be_read(
         queue_load_client):
     queue_load_client.mock_read.return_value = SimpleNamespace(
         ok=False, stdout="")
+
+    with pytest.raises(SSHException):
+        queue_load_client.get_queue_load()
+
+
+def test_get_queue_load_raises_when_squeue_exits_with_an_error(
+        queue_load_client):
+    failed = SimpleNamespace(ok=False, stdout="", stderr="squeue: error",
+                             exited=1, command="squeue", hide=(), pty=False)
+    queue_load_client.mock_read.side_effect = UnexpectedExit(failed)
 
     with pytest.raises(SSHException):
         queue_load_client.get_queue_load()

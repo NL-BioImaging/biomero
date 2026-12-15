@@ -39,7 +39,7 @@ import hashlib
 import json
 import string
 from biomero.constants import (
-    slurm_env, TRUTHY_VALUES, LOCK_FILE_PATTERN, COMMAND_NOT_FOUND_EXIT_CODE, DEFAULT_SLURM_LOCK_CMD,
+    slurm_env, queue_load, TRUTHY_VALUES, LOCK_FILE_PATTERN, COMMAND_NOT_FOUND_EXIT_CODE, DEFAULT_SLURM_LOCK_CMD,
     DEFAULT_SSH_RECOVERY_TIMEOUT, LOCK_WAIT_SECONDS, REMOTE_BUSY_EXIT_CODE, SSH_AUTH_TIMEOUT_SECONDS,
     SSH_BANNER_TIMEOUT_SECONDS, SSH_CONNECT_TIMEOUT_SECONDS,
     SSH_KEEPALIVE_SECONDS, SUBMISSION_JOB_NAME_PREFIX,
@@ -149,6 +149,30 @@ class RemoteShallowerSettings(NamedTuple):
     remote_shallower_partition: Optional[str]
     remote_shallower_mem: Optional[str]
     remote_shallower_time: Optional[str]
+
+
+class PartitionLoad(NamedTuple):
+    """How busy one Slurm partition is, as reported by sinfo and squeue.
+
+    Nodes that run jobs on part of their CPUs count as allocated, not idle.
+
+    Attributes:
+        partition (str): The partition name.
+        available (bool): Whether the partition accepts jobs (state ``up``).
+        nodes_idle (int): Nodes without any running job.
+        nodes_total (int): All nodes in the partition.
+        cpus_idle (int): CPUs that no job uses.
+        cpus_total (int): All CPUs in the partition.
+        pending_jobs (int): Jobs of all users waiting for this partition.
+    """
+
+    partition: str
+    available: bool
+    nodes_idle: int
+    nodes_total: int
+    cpus_idle: int
+    cpus_total: int
+    pending_jobs: int
 
 
 class SlurmJob:
@@ -568,6 +592,14 @@ class SlurmClient(Connection):
     _DATA_CMD = "ls -h \"{slurm_data_path}\" | grep -oP '.+(?=.zip)' || :"
     _ALL_JOBS_CMD = "sacct --starttime {start_time} --endtime {end_time} --state {states} -o {columns} -n -X "
     _ACTIVE_JOBS_CMD = "squeue -u $USER --nohead --format %F"
+    # One line per partition: name (``*`` marks the scheduler default),
+    # availability, nodes and CPUs as allocated/idle/other/total.
+    _PARTITION_LOAD_CMD = 'sinfo --noheader --format="%P|%a|%F|%C"'
+    # The partitions of every pending job of all users, comma-separated when a
+    # job may start in several.
+    _PENDING_JOBS_CMD = 'squeue --noheader --states=PENDING --format="%P"'
+    _DEFAULT_PARTITION_MARK = "*"
+    _PARTITION_UP = "up"
     _JOB_STATUS_CMD = "sacct -n -o JobId,State,End -X -j {slurm_job_id}"
     # The job's current state at the controller; empty or an error once the
     # job left the queue.
@@ -2845,6 +2877,105 @@ class SlurmClient(Connection):
                 logger.error(e)
                 return False
         return connected
+
+    def get_queue_load(self) -> Dict[str, Optional[PartitionLoad]]:
+        """Report how busy the CPU and GPU partitions of the cluster are.
+
+        The CPU partition is ``slurm_default_partition``, or the scheduler's
+        default partition when that is unset. The GPU partition is
+        ``gpu_partition``; without one, GPU jobs share a partition with CPU
+        jobs and have no queue of their own to report. Per-workflow partition
+        overrides are not considered. Runs sinfo and squeue in one read-only
+        SSH call.
+
+        Returns:
+            Dict[str, Optional[PartitionLoad]]: The load per resource, keyed
+                by ``queue_load.CPU`` and ``queue_load.GPU``; None when no
+                partition is configured or the cluster does not know it.
+
+        Raises:
+            SSHException: If sinfo or squeue failed.
+        """
+        separator_cmd = f"echo {self._OUT_SEP}"
+        result = self.run_commands_read_only(
+            [self._PARTITION_LOAD_CMD, separator_cmd, self._PENDING_JOBS_CMD],
+            log_stdout=False)
+        if not result.ok:
+            raise SSHException(f"Could not read the Slurm queue: {result}")
+        partition_output, pending_output = result.stdout.split(
+            self._OUT_SEP, 1)
+        pending_jobs = self._count_pending_jobs(pending_output)
+        loads, scheduler_default = self._parse_partition_load(
+            partition_output, pending_jobs)
+        cpu_partition = self.slurm_default_partition or scheduler_default
+        logger.debug(
+            f"Queue load: CPU partition {cpu_partition!r}, "
+            f"GPU partition {self.gpu_partition!r}")
+        return {
+            queue_load.CPU: self._partition_load_of(cpu_partition, loads),
+            queue_load.GPU: self._partition_load_of(self.gpu_partition, loads),
+        }
+
+    @staticmethod
+    def _count_pending_jobs(pending_output: str) -> Dict[str, int]:
+        """Count pending jobs per partition from squeue's partition lists."""
+        pending_jobs = {}
+        for line in pending_output.split():
+            for partition in line.split(","):
+                pending_jobs[partition] = pending_jobs.get(partition, 0) + 1
+        return pending_jobs
+
+    @classmethod
+    def _parse_partition_load(
+            cls, partition_output: str, pending_jobs: Dict[str, int]
+    ) -> Tuple[Dict[str, PartitionLoad], Optional[str]]:
+        """Parse sinfo partition lines into loads and the default partition.
+
+        Args:
+            partition_output (str): Output of ``_PARTITION_LOAD_CMD``.
+            pending_jobs (Dict[str, int]): Pending jobs per partition.
+
+        Returns:
+            Tuple[Dict[str, PartitionLoad], Optional[str]]: The load per
+                partition name, and the scheduler's default partition.
+        """
+        loads = {}
+        scheduler_default = None
+        for line in partition_output.split():
+            fields = line.split("|")
+            try:
+                name, state, nodes, cpus = fields
+                _, nodes_idle, _, nodes_total = map(int, nodes.split("/"))
+                _, cpus_idle, _, cpus_total = map(int, cpus.split("/"))
+            except ValueError:
+                logger.warning(f"Ignoring malformed sinfo line: {line}")
+                continue
+            if name.endswith(cls._DEFAULT_PARTITION_MARK):
+                name = name[:-len(cls._DEFAULT_PARTITION_MARK)]
+                scheduler_default = name
+            loads[name] = PartitionLoad(
+                partition=name,
+                available=state == cls._PARTITION_UP,
+                nodes_idle=nodes_idle,
+                nodes_total=nodes_total,
+                cpus_idle=cpus_idle,
+                cpus_total=cpus_total,
+                pending_jobs=pending_jobs.get(name, 0))
+        return loads, scheduler_default
+
+    @staticmethod
+    def _partition_load_of(partition: Optional[str],
+                           loads: Dict[str, PartitionLoad]
+                           ) -> Optional[PartitionLoad]:
+        """Return the load of a partition, or None if it is unset or unknown."""
+        if not partition:
+            return None
+        if partition not in loads:
+            logger.warning(
+                f"Partition {partition!r} is not known to the cluster; "
+                "its queue load is not reported")
+            return None
+        return loads[partition]
 
     def get_recent_log_command(self, log_file: str, n: int = 10) -> str:
         """

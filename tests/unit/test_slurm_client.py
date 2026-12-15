@@ -6035,3 +6035,111 @@ def test_unconfigured_zip_command_is_not_infozip_and_reads_no_stdin(
     with patch("biomero.slurm_client.shlex.split",
                side_effect=AssertionError("split must not be called")):
         assert slurm_client._uses_infozip() is False
+
+
+# ---------------------------------------------------------------------------
+# Queue load (sinfo/squeue) per CPU and GPU partition
+# ---------------------------------------------------------------------------
+
+# sinfo marks the scheduler's default partition with "*"; nodes and CPUs are
+# allocated/idle/other/total.
+QUEUE_LOAD_SINFO = (
+    "normal*|up|1/2/0/3|10/14/0/24\n"
+    "gpu|up|1/0/0/1|4/4/0/8\n"
+    "maint|down|0/0/2/2|0/0/16/16\n")
+# One line per pending job; a job that may start in several partitions lists
+# them all.
+QUEUE_LOAD_SQUEUE = "gpu\ngpu\nnormal,gpu\nmaint\n"
+
+
+@pytest.fixture
+def queue_load_client(slurm_client):
+    """Client whose sinfo/squeue call returns the outputs above."""
+    slurm_client.slurm_default_partition = None
+    slurm_client.gpu_partition = "gpu"
+    stdout = (f"{QUEUE_LOAD_SINFO}{slurm_client._OUT_SEP}\n"
+              f"{QUEUE_LOAD_SQUEUE}")
+    with patch.object(SlurmClient, "run_commands_read_only",
+                      return_value=SimpleNamespace(ok=True, stdout=stdout)
+                      ) as mock_read:
+        slurm_client.mock_read = mock_read
+        yield slurm_client
+
+
+def test_get_queue_load_reports_scheduler_default_and_gpu_partition(
+        queue_load_client):
+    loads = queue_load_client.get_queue_load()
+
+    assert loads["cpu"]._asdict() == {
+        "partition": "normal", "available": True,
+        "nodes_idle": 2, "nodes_total": 3,
+        "cpus_idle": 14, "cpus_total": 24, "pending_jobs": 1}
+    assert loads["gpu"]._asdict() == {
+        "partition": "gpu", "available": True,
+        "nodes_idle": 0, "nodes_total": 1,
+        "cpus_idle": 4, "cpus_total": 8, "pending_jobs": 3}
+
+
+def test_get_queue_load_reads_the_cluster_in_one_call(queue_load_client):
+    queue_load_client.get_queue_load()
+
+    queue_load_client.mock_read.assert_called_once()
+    commands = queue_load_client.mock_read.call_args.args[0]
+    assert commands[0].startswith("sinfo ")
+    assert commands[-1].startswith("squeue ")
+    assert "--states=PENDING" in commands[-1]
+
+
+def test_get_queue_load_prefers_configured_default_partition(
+        queue_load_client):
+    queue_load_client.slurm_default_partition = "maint"
+
+    loads = queue_load_client.get_queue_load()
+
+    assert loads["cpu"].partition == "maint"
+    assert loads["cpu"].available is False
+    assert loads["cpu"].pending_jobs == 1
+
+
+def test_get_queue_load_without_gpu_partition_reports_no_gpu_queue(
+        queue_load_client):
+    queue_load_client.gpu_partition = None
+
+    loads = queue_load_client.get_queue_load()
+
+    assert loads["gpu"] is None
+    assert loads["cpu"].partition == "normal"
+
+
+def test_get_queue_load_warns_about_unknown_partition(queue_load_client,
+                                                      caplog):
+    queue_load_client.gpu_partition = "missing"
+
+    with caplog.at_level(logging.WARNING, logger="biomero.slurm_client"):
+        loads = queue_load_client.get_queue_load()
+
+    assert loads["gpu"] is None
+    assert any("'missing' is not known" in record.message
+               and record.levelno == logging.WARNING
+               for record in caplog.records)
+
+
+def test_get_queue_load_skips_malformed_sinfo_lines(queue_load_client):
+    stdout = (f"garbage\nnormal*|up|x/2/0/3|10/14/0/24\n"
+              f"gpu|up|1/0/0/1|4/4/0/8\n{queue_load_client._OUT_SEP}\n")
+    queue_load_client.mock_read.return_value = SimpleNamespace(
+        ok=True, stdout=stdout)
+
+    loads = queue_load_client.get_queue_load()
+
+    assert loads["cpu"] is None
+    assert loads["gpu"].pending_jobs == 0
+
+
+def test_get_queue_load_raises_when_the_cluster_cannot_be_read(
+        queue_load_client):
+    queue_load_client.mock_read.return_value = SimpleNamespace(
+        ok=False, stdout="")
+
+    with pytest.raises(SSHException):
+        queue_load_client.get_queue_load()

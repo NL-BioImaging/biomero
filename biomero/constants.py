@@ -32,6 +32,9 @@ IMPORT_RESULTS_SCRIPT = "SLURM_Import_Results.py"
 # Admin script that records a cancel request for a workflow. OMERO.biomero
 # launches it by this name (with the ``cancel_workflow`` params below).
 CANCEL_WORKFLOW_SCRIPT = "SLURM_Cancel_Workflow.py"
+# Script that reports how busy the Slurm CPU and GPU partitions are.
+# OMERO.biomero launches it by this name and reads its ``queue_load`` output.
+QUEUE_LOAD_SCRIPT = "SLURM_Queue_Load.py"
 # Name of the workflow task that records one remote shallower (helper) run.
 REMOTE_SHALLOWER_TASK_NAME = "_SLURM_Remote_Shallower"
 
@@ -446,6 +449,19 @@ class cancel_workflow:
     WORKFLOW_ID = "Workflow_ID"
     # Optional text recorded as the reason the workflow failed.
     REASON = "Reason"
+
+
+class queue_load:
+    """Output of the queue load script (``QUEUE_LOAD_SCRIPT``).
+
+    ``OUTPUT`` holds a JSON object with one entry per resource below: the
+    fields of ``slurm_client.PartitionLoad``, or null when no partition is
+    known for that resource.
+    """
+
+    OUTPUT = "Queue_Load"
+    CPU = "cpu"
+    GPU = "gpu"
 
 
 class workflow_status:

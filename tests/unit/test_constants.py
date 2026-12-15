@@ -132,6 +132,14 @@ def test_launcher_param_names_are_a_persisted_contract():
 def test_script_names_that_components_launch_are_stable():
     assert constants.IMPORT_RESULTS_SCRIPT == "SLURM_Import_Results.py"
     assert constants.CANCEL_WORKFLOW_SCRIPT == "SLURM_Cancel_Workflow.py"
+    assert constants.QUEUE_LOAD_SCRIPT == "SLURM_Queue_Load.py"
+
+
+def test_queue_load_output_names_are_a_contract():
+    """OMERO.biomero reads the queue load script's output by these names."""
+    assert constants.queue_load.OUTPUT == "Queue_Load"
+    assert constants.queue_load.CPU == "cpu"
+    assert constants.queue_load.GPU == "gpu"
 
 
 def test_file_transfer_output_and_cancel_params_are_a_contract():

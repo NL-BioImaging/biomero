@@ -15,7 +15,11 @@
 """This module defines constants for use with BIOMERO (scripts)"""
 
 import re
+import warnings
 from uuid import UUID
+
+# Values that switch a boolean environment setting on (compared lowercase).
+TRUTHY_VALUES = ("true", "1", "yes", "y", "on")
 
 IMAGE_EXPORT_SCRIPT = "_SLURM_Image_Transfer.py"
 IMAGE_IMPORT_SCRIPT = "SLURM_Get_Results.py"
@@ -24,40 +28,60 @@ FILE_TRANSFER_SCRIPT = "_SLURM_File_Transfer.py"
 RUN_WF_SCRIPT = "SLURM_Run_Workflow.py"
 RUN_WF_BATCHED_SCRIPT = "SLURM_Run_Workflow_Batched.py"
 LABELS_TO_ROIS_SCRIPT = "Labels2Rois.py"
+IMPORT_RESULTS_SCRIPT = "SLURM_Import_Results.py"
+# Admin script that records a cancel request for a workflow. OMERO.biomero
+# launches it by this name (with the ``cancel_workflow`` params below).
+CANCEL_WORKFLOW_SCRIPT = "SLURM_Cancel_Workflow.py"
+# Name of the workflow task that records one remote shallower (helper) run.
+REMOTE_SHALLOWER_TASK_NAME = "_SLURM_Remote_Shallower"
 
-# Blueprint qualitative color scheme. Keep these values in Python because the
-# OMERO scripts do not load the Blueprint JavaScript package.
-# https://blueprintjs.com/docs/#core/colors.qualitative-color-schemes
-QUALITATIVE_COLOR_SCHEME = (
-    "#147EB3",  # cerulean3
-    "#29A634",  # forest3
-    "#D1980B",  # gold3
-    "#D33D17",  # vermilion3
-    "#9D3F9D",  # violet3
-    "#00A396",  # turquoise3
-    "#DB2C6F",  # rose3
-    "#8EB125",  # lime3
-    "#946638",  # sepia3
-    "#7961DB",  # indigo3
-)
+# Detached runs: a workflow script queues a run for a supervisor by recording a
+# "launcher" task. Only a task of a launching script that carries the marker
+# key in its params is a launcher; the batched script, for instance, also adds
+# one ordinary task per batch under the launching script's name. The other
+# params a launcher carries are named in ``launcher_params`` below.
+LAUNCHER_MARKER = "_biomero_detached_launcher"
+LAUNCHER_TASK_NAMES = (RUN_WF_SCRIPT, RUN_WF_BATCHED_SCRIPT)
+# How long a supervisor's claim on a launcher task stays valid without being
+# renewed. After that, another supervisor may take the run over.
+LAUNCHER_CLAIM_LEASE_SECONDS = 300
+# Status that 2.9 betas wrote on a launcher task to mark it as claimed. It is
+# no longer written (a claim is its own event), but may exist in stored events.
+LEGACY_CLAIMED_STATUS = "CLAIMED"
 
+# Progress shown in the workflow progress view for each phase of a workflow.
+PROGRESS_STARTED = "0%"
+PROGRESS_TRANSFERRING = "5%"
+PROGRESS_CONVERTING = "25%"
+PROGRESS_RUNNING = "50%"
+PROGRESS_RETRIEVING = "90%"
+PROGRESS_POSTPROCESSING = "95%"
+PROGRESS_DONE = "100%"
 
-def resolve_workflow_color(color_override, workflow_id):
-    """Return an explicit color.
+# Prefixes (lowercase) of the tasks BIOMERO itself adds around the user's
+# workflow task. The conversion tasks are named convert_<from>_to_<to>.
+CONVERT_TASK_PREFIX = "convert_"
+INFRASTRUCTURE_TASK_PREFIXES = ("_slurm_", "slurm_", CONVERT_TASK_PREFIX)
 
-    Derive the automatic value deterministically from a workflow UUID.
-    """
-    color = str(color_override or "").strip().upper()
-    if color:
-        if not re.fullmatch(r"#[0-9A-F]{6}", color):
-            raise ValueError(
-                "Workflow color must be empty or use #RRGGBB format"
-            )
-        return color
-    return QUALITATIVE_COLOR_SCHEME[
-        UUID(str(workflow_id)).int % len(QUALITATIVE_COLOR_SCHEME)
-    ]
+# Status and task-name placeholders of the views.
+TASK_STATUS_CREATED = "CREATED"
+TASK_STATUS_UNKNOWN = "UNKNOWN"
+UNKNOWN_TASK_NAME = "unknown"
 
+# Attempts of an operation that hit a database conflict (see
+# biomero.database.retry_on_database_conflict).
+DATABASE_CONFLICT_MAX_RETRIES = 3
+# Attempts for the operations that must not give up early (committing the
+# event store; also the default of retry_on_database_conflict).
+DATABASE_CONFLICT_DEFAULT_RETRIES = 10
+# Attempts of a read (the cancel and claim checks of a workflow) that hit a
+# database error. A read is safe to repeat, so it keeps trying through a
+# short database restart: about 16 seconds with the backoff.
+DATABASE_READ_MAX_RETRIES = 8
+
+# Metadata maintenance requests (see biomero.maintenance).
+MAINTENANCE_SCAN_PAGE_SIZE = 100
+MAINTENANCE_RECENT_REQUESTS = 5
 
 # ------------------------------------------------------------
 # Shared constants used across multiple scripts
@@ -67,10 +91,63 @@ def resolve_workflow_color(color_override, workflow_id):
 CLEANUP = "Cleanup?"
 
 
+# ------------------------------------------------------------
+# SSH recovery and durable remote operations (biomero core)
+# ------------------------------------------------------------
+
+# Seconds an interrupted SSH operation is retried; 0 means no retries.
+DEFAULT_SSH_RECOVERY_TIMEOUT = 900
+# Upper bound for a native connect/read detection limit, so that a silent
+# stall returns control long before the recovery window ends.
+SSH_DETECTION_LIMIT_SECONDS = 30
+# Exponential backoff between attempts, doubling from the first to the cap.
+SSH_RETRY_INITIAL_DELAY_SECONDS = 1
+SSH_RETRY_MAX_DELAY_SECONDS = 30
+# Fraction of the delay added as random jitter so clients do not retry in
+# lock step after a shared outage.
+SSH_RETRY_JITTER_FRACTION = 0.25
+# How often caller heartbeats run while waiting between attempts.
+SSH_HEARTBEAT_INTERVAL_SECONDS = 10
+# Connection-stage timeouts and TCP keepalive applied when connecting.
+SSH_CONNECT_TIMEOUT_SECONDS = 10
+SSH_BANNER_TIMEOUT_SECONDS = 30
+SSH_AUTH_TIMEOUT_SECONDS = 30
+SSH_KEEPALIVE_SECONDS = 15
+TCP_KEEPALIVE_IDLE_SECONDS = 30
+TCP_KEEPALIVE_INTERVAL_SECONDS = 10
+TCP_KEEPALIVE_PROBES = 3
+TCP_USER_TIMEOUT_MILLISECONDS = 30000
+
+# Lock command template: ``{wait_seconds}``, ``{busy_exit_code}`` and
+# ``{lock_file}`` are filled in; the script to run is appended to the result.
+# Overridable through ``slurm_lock_cmd`` / ``BIOMERO_SLURM_LOCK_CMD``.
+DEFAULT_SLURM_LOCK_CMD = "flock -w {wait_seconds} -E {busy_exit_code} {lock_file}"
+LOCK_WAIT_SECONDS = 5
+# Remote exit codes that carry meaning for the recovery protocol. They sit
+# outside the ranges that sbatch, flock, zip and 7z use for their own errors.
+REMOTE_BUSY_EXIT_CODE = 200
+SUBMISSION_REJECTED_EXIT_CODE = 201
+# The shell's answer when a command, such as the lock command, is not found.
+COMMAND_NOT_FOUND_EXIT_CODE = 127
+
+# Remote marker and receipt files, all next to the data they describe.
+SUBMISSION_STATE_DIRECTORY = ".biomero-recovery"
+SUBMISSION_JOB_NAME_PREFIX = "biomero-"
+UNPACKED_MARKER_SUFFIX = ".biomero-unpacked"
+ARCHIVE_READY_SUFFIX = ".biomero-ready"
+ARCHIVE_PARTIAL_SUFFIX = ".biomero-partial"
+ARCHIVE_LOCK_SUFFIX = ".biomero-lock"
+# Files that helper jobs create next to results for locking; never archived.
+LOCK_FILE_PATTERN = f"*{ARCHIVE_LOCK_SUFFIX}"
+SCRIPT_UPDATE_LOCK_SUFFIX = ".biomero-update.lock"
+# Seconds a caller waits for the lock on the canonical shallower manifest.
+MANIFEST_LOCK_WAIT_SECONDS = 30
+TRANSFER_PARTIAL_SUFFIX = ".biomero-partial"
+
+
 class slurm_env:
+    BIOMERO_SSH_RECOVERY_TIMEOUT = "BIOMERO_SSH_RECOVERY_TIMEOUT"
     BIOMERO_REMOTE_SHALLOW_ZARR = "BIOMERO_REMOTE_SHALLOW_ZARR"
-    BIOMERO_REMOTE_SHALLOWER_IMAGE = "BIOMERO_REMOTE_SHALLOWER_IMAGE"
-    BIOMERO_REMOTE_SHALLOWER_VERSION = "BIOMERO_REMOTE_SHALLOWER_VERSION"
     BIOMERO_REMOTE_SHALLOWER_WORKERS = "BIOMERO_REMOTE_SHALLOWER_WORKERS"
     BIOMERO_REMOTE_SHALLOWER_PARTITION = "BIOMERO_REMOTE_SHALLOWER_PARTITION"
     BIOMERO_REMOTE_SHALLOWER_MEM = "BIOMERO_REMOTE_SHALLOWER_MEM"
@@ -95,6 +172,7 @@ class slurm_env:
     BIOMERO_GPU_GPUS = "BIOMERO_GPU_GPUS"
     BIOMERO_DEFAULT_PARTITION = "BIOMERO_DEFAULT_PARTITION"
     BIOMERO_SLURM_ZIP_CMD = "BIOMERO_SLURM_ZIP_CMD"
+    BIOMERO_SLURM_LOCK_CMD = "BIOMERO_SLURM_LOCK_CMD"
     BIOMERO_IMAGE_PULL_VIA_SBATCH = "BIOMERO_IMAGE_PULL_VIA_SBATCH"
     BIOMERO_PULL_CPUS = "BIOMERO_PULL_CPUS"
     BIOMERO_PULL_MEM = "BIOMERO_PULL_MEM"
@@ -108,6 +186,35 @@ class slurm_env:
     GPU_PARTITION = "GPU_PARTITION"
     GPU_GRES = "GPU_GRES"
     GPU_GPUS = "GPU_GPUS"
+
+
+class launcher_params:
+    """Names of the params a detached launcher task carries besides its inputs.
+
+    The workflow scripts (``register_detached_launcher`` in
+    SLURM_Run_Workflow.py and ``register_detached_batches`` in
+    SLURM_Run_Workflow_Batched.py) write them into the params of the launcher
+    task; the detached supervisor (the NL-BIOMERO processor) and the scripts'
+    pipeline read them back. The params are stored in the event store, so the
+    string values are a persisted contract and must not change.
+    """
+
+    # Names of the workflows the user chose to run.
+    WORKFLOWS = "workflows"
+    # Resolved output options, as {option name: selected}.
+    SELECTED_OUTPUT = "selected_output"
+    # ID of the OMERO group the run belongs to.
+    GROUP = "group"
+    # Batched runs only: the item IDs of each batch.
+    BATCHES = "batches"
+    # Batched runs only: the inputs each batch child starts from.
+    BASE_INPUTS = "base_inputs"
+    # Batched runs only: the data type of the items after batching.
+    EFFECTIVE_TYPE = "effective_type"
+    # Resolved output choices (e.g. original_pixels_not_required). The
+    # launcher carries them and SLURM_Run_Workflow.py records the same key on
+    # the Slurm task, which SLURM_Import_Results.py reads.
+    OUTPUT_SETTINGS = "output_settings"
 
 
 class conversion:
@@ -168,6 +275,7 @@ class workflow:
     ROI_COLOR = "6g) ROI color override"
     NO = "--NO THANK YOU--"
     USE_ZARR_FORMAT = "Use_ZARR_Format"
+    SKIP_ORIGINAL_PIXEL_COMPARISON = "Skip_Original_Pixel_Comparison"
 
 
 class results:
@@ -212,6 +320,16 @@ class results:
     PLATE_LABEL_PREVIEW_NAME = "Plate_Label_Preview_Name"
     TEST_WRITE_PERMISSIONS_ONLY = "Test_Write_Permissions_Only"
     WORKFLOW_UUID_OUTPUT = "Workflow_UUID"
+    # Names of the outputs that one script sets and another script reads
+    # (SLURM_Run_Workflow.py reads those of the transfer and result scripts and
+    # forwards some). They are a contract between the scripts: a producer and a
+    # reader must use the same string, so scripts take them from here instead
+    # of defining their own copy.
+    MESSAGE_OUTPUT = "Message"
+    URL_OUTPUT = "URL"
+    FILE_ANNOTATION_OUTPUT = "File_Annotation"
+    RESULTS_PATH_OUTPUT = "Results_Path"
+    CANONICAL_INPUTS_OUTPUT = "Canonical_Inputs"
     OUTPUT_ATTACH_FILE_OUTPUTS = "Output - Attach non-image output files as annotations"
     OUTPUT_ATTACH_FILE_OUTPUTS_TARGET = "File output destination"
     OUTPUT_CREATE_ROIS = "Create_ROIs"
@@ -292,6 +410,42 @@ class file_transfer:
     PARAM_SLOT = "Param_Slot"
     FOLDER = "Folder_Name"
     FORMAT = "Allowed_Formats"
+    # Output: absolute Slurm path of the transferred file. Set by
+    # _SLURM_File_Transfer.py, read by SLURM_Run_Workflow.py.
+    SLURM_PATH_OUTPUT = "Slurm_Path"
+
+
+class metadata_keys:
+    """Keys of the OMERO map annotations that describe a workflow run.
+
+    Core writes them (``biomero.metadata_views``) and so do the scripts that
+    import results (SLURM_Get_Results.py, SLURM_Import_Results.py,
+    SLURM_Init_environment.py); the scripts and OMERO.biomero read them back
+    to find a workflow's annotations. They are stored in OMERO, so the
+    string values must not change.
+    """
+
+    WORKFLOW_ID = "Workflow_ID"
+    JOB_ID = "Job_ID"
+    TASK_ID = "Task_ID"
+    # Written by SLURM_Run_Workflow_Batched.py on the batch supervisor's
+    # annotation (namespace biomero/workflow/batch); read by OMERO.biomero.
+    BATCH_SUPERVISOR_WORKFLOW_ID = "Batch_Supervisor_Workflow_ID"
+
+
+class cancel_workflow:
+    """Params of the cancel script (``CANCEL_WORKFLOW_SCRIPT``).
+
+    SLURM_Cancel_Workflow.py declares them; OMERO.biomero launches the script
+    with them. Its ``Message`` output is ``results.MESSAGE_OUTPUT``.
+    """
+
+    # UUID of the workflow to cancel. Same string as
+    # ``metadata_keys.WORKFLOW_ID``, but a different contract: that one is an
+    # annotation key, this one a script parameter.
+    WORKFLOW_ID = "Workflow_ID"
+    # Optional text recorded as the reason the workflow failed.
+    REASON = "Reason"
 
 
 class workflow_status:
@@ -306,6 +460,17 @@ class workflow_status:
     FAILED = "FAILED"
     RUNNING = "RUNNING"
     JOB_STATUS = "JOB_"
+    # A workflow in one of these states does not run again.
+    FINAL = (DONE, FAILED)
+
+
+class metadata_refresh_status:
+    """Lifecycle states of a metadata maintenance request."""
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    DONE = "DONE"
+    FAILED = "FAILED"
+    ACTIVE = (QUEUED, RUNNING)
 
 
 class schema_formats:
@@ -318,3 +483,57 @@ class schema_formats:
     BILAYERS = "BILAYERS"
     CWL = "CWL"  # Common Workflow Language
     OPENAPI = "OpenAPI"  # OpenAPI format
+
+
+# ------------------------------------------------------------
+# Deprecated: workflow ROI colour (moved to biomero-scripts)
+# ------------------------------------------------------------
+
+# The colour of a workflow's ROIs is decided by SLURM_Run_Workflow.py in
+# biomero-scripts. These names shipped in stable releases (2.8.x), so they stay
+# available, with a DeprecationWarning, until the scripts release that no
+# longer uses them is out; then they will be removed.
+_BLUEPRINT_COLOR_SCHEME = (
+    "#147EB3",  # cerulean3
+    "#29A634",  # forest3
+    "#D1980B",  # gold3
+    "#D33D17",  # vermilion3
+    "#9D3F9D",  # violet3
+    "#00A396",  # turquoise3
+    "#DB2C6F",  # rose3
+    "#8EB125",  # lime3
+    "#946638",  # sepia3
+    "#7961DB",  # indigo3
+)
+
+
+def _resolve_workflow_color(color_override, workflow_id):
+    """Return an explicit color, or one derived from a workflow UUID."""
+    color = str(color_override or "").strip().upper()
+    if color:
+        if not re.fullmatch(r"#[0-9A-F]{6}", color):
+            raise ValueError(
+                "Workflow color must be empty or use #RRGGBB format"
+            )
+        return color
+    return _BLUEPRINT_COLOR_SCHEME[
+        UUID(str(workflow_id)).int % len(_BLUEPRINT_COLOR_SCHEME)
+    ]
+
+
+_DEPRECATED_NAMES = {
+    "QUALITATIVE_COLOR_SCHEME": _BLUEPRINT_COLOR_SCHEME,
+    "resolve_workflow_color": _resolve_workflow_color,
+}
+
+
+def __getattr__(name):
+    """Serve the deprecated colour names, with a DeprecationWarning."""
+    if name in _DEPRECATED_NAMES:
+        warnings.warn(
+            f"biomero.constants.{name} is deprecated: the workflow color is "
+            f"chosen by SLURM_Run_Workflow.py in biomero-scripts. It will be "
+            f"removed after the scripts release that no longer uses it.",
+            DeprecationWarning, stacklevel=2)
+        return _DEPRECATED_NAMES[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

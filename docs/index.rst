@@ -19,6 +19,8 @@ For publication references and guidance on which BIOMERO paper to cite, see
    :maxdepth: 4
 
    readme_link
+   installation
+   web-interface
    components
    citing
 
@@ -41,6 +43,7 @@ For publication references and guidance on which BIOMERO paper to cite, see
    :caption: Configuration
    :maxdepth: 2
 
+   workflows
    slurm-configuration
    configuration-reference
 
@@ -65,6 +68,7 @@ For publication references and guidance on which BIOMERO paper to cite, see
    developer/eventsourcing
    developer/execution-and-storage
    developer/metadata-views
+   developer/testing-and-logging
 
 Indices and tables
 ==================

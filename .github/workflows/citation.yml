@@ -1,0 +1,39 @@
+name: Citation metadata
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - CITATION.cff
+      - codemeta.json
+      - .github/workflows/citation.yml
+  pull_request:
+    paths:
+      - CITATION.cff
+      - codemeta.json
+      - .github/workflows/citation.yml
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install cffconvert
+        run: python -m pip install cffconvert==2.0.0
+      - name: Validate CITATION.cff
+        run: cffconvert --validate
+      - name: Check codemeta.json is generated from CITATION.cff
+        run: |
+          cffconvert --format codemeta --outfile "$RUNNER_TEMP/codemeta.json"
+          diff -u codemeta.json "$RUNNER_TEMP/codemeta.json" || {
+            echo "codemeta.json is out of sync with CITATION.cff."
+            echo "Regenerate it (on Linux/WSL, to keep LF line endings) with:"
+            echo "  cffconvert --format codemeta --outfile codemeta.json"
+            exit 1
+          }

@@ -302,13 +302,13 @@ So, I hope you added some data already; if not, import some images now.
 
 Let's run `slurm/SLURM Run Workflow`:
 
-![Slurm Run Workflow](./images/webclient_run_workflow.PNG?raw=true)
+![Slurm Run Workflow](./images/webclient_run_workflow.PNG)
 
 You can see that this script recognized that we downloaded 3 workflows, and what their parameters are. For more information on this magic, follow the other tutorials.
 
 Let's select `cellpose` and click `use gpu` off (sadly). Tune the other parameters as you like for your images. Also, for output let's select `Import into NEW Dataset` by filling in a dataset name: cellpose_images. Click `Run Script`.
 
-![Slurm Run Cellpose](./images/webclient_run_cellpose.PNG?raw=true)
+![Slurm Run Cellpose](./images/webclient_run_cellpose.PNG)
 
 This will take ages because we did not invest in good compute on the Slurm cluster. It took 12m:30s for 4 small images for me.
 

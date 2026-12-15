@@ -31,11 +31,21 @@ Environment
 Versioning aggregates
 ~~~~~~~~~~~~~~~~~~~~~
 
-When changing aggregate or event schemas, keep backward compatibility with stored events:
+Stored events are never rewritten, and every install keeps the events of the
+release it ran, so a change to events or aggregates must replay all of them.
+Prefer a design that needs no change to stored data. When one is unavoidable:
 
-- Bump ``INITIAL_VERSION`` (or class_version) as appropriate.
-- Add ``upcast_vX_vY(state)`` static methods on Aggregate/Event classes to adapt older event snapshots to the new shape.
-- See the eventsourcing docs for versioning patterns.
+- Never rename or remove an event class, an event attribute, an aggregate
+  class or an aggregate attribute: the stored topic names them.
+- Add new events and new aggregates instead of changing existing ones.
+- Give every new constructor parameter a default, and initialise every new
+  aggregate attribute in ``__init__``, so histories written before it still
+  replay.
+- Use an upcaster (``upcast_vX_vY(state)`` with a bumped ``class_version``, see
+  the eventsourcing documentation) only as a last resort.
+- Keep ``tests/unit/test_replay_histories.py`` green; see
+  `Event history replay`_ below. State in the PR and the release notes what
+  changed and whether a downgrade still works.
 
 
 View side
@@ -49,6 +59,33 @@ Views are updated by ProcessApplications that consume events and persist into BI
 - ``biomero.views.WorkflowAnalytics`` -> ``biomero_task_execution`` (per-task analytics, timings, failures)
 
 These are standard SQLAlchemy models defined in ``biomero.database``. Schema changes are applied via event sourcing system rebuild.
+
+Views run inside the producer's ``save()``, so a view that cannot be updated must not fail the workflow after its event is stored. A database error while looking up or writing a view row (a missing table, a lost connection) is logged as a WARNING with its traceback, the shared session is rolled back, and the view misses that event until it is rebuilt (see below). A write conflict (``IntegrityError`` or a retryable conflict) is still raised so that ``retry_on_database_conflict`` can retry it. The engine uses ``pool_pre_ping`` so that stale pooled connections are replaced at checkout. The tracker's reads in ``is_workflow_finished``, ``is_workflow_cancel_requested`` and ``raise_if_cancel_requested`` are safe to repeat, so they use ``retry_on_database_conflict`` with ``DATABASE_READ_MAX_RETRIES`` and survive a short database restart; the error is raised when the retries are spent, so a cancel is never swallowed. The tracker's write commands keep the shorter conflict retry: replaying a write after a failure inside the same ``save()`` can duplicate events (see biomero#128).
+
+Every process with a ``SlurmClient`` (scripts, batch children, the detached worker) runs its own copy of the views, and the copies share one tracking position per view. A view therefore skips an event whose position another process has already recorded, before handling it or when event sourcing reports the position as recorded while recording it, and logs that at DEBUG. Skipping drops the view's cached state, which it then looks up again (in the tracker or its table). A conflict that the database reports while recording, or one for a position that nobody recorded, is still raised, so that ``retry_on_database_conflict`` rolls the session back. Because a lagging process can still handle an older task event after another process projected the workflow's end, ``WorkflowProgress`` reads the workflow's row with a lock (where the database supports it) and never replaces a ``DONE`` or ``FAILED`` row with a non-final status, whichever event (or replay) would write it.
+
+Workflow phase and progress
+---------------------------
+
+``WorkflowProgress`` derives the workflow status and progress shown to users
+from the task that starts or reports a status, with one table
+(``biomero.views.workflow_phase_for``) used for both ``TaskStarted`` (no task
+status yet) and ``StatusUpdated``:
+
+- ``_SLURM_Image_Transfer.py``: ``TRANSFERRING``, 5%
+- ``convert_*`` and ``SLURM_Remote_Conversion.py``: ``CONVERTING``, 25%
+- ``SLURM_Get_Results.py``: ``RETRIEVING``, 90%; ``POSTPROCESSING``, 95% when
+  that is the reported status
+- ``SLURM_Import_Results.py``: ``IMPORTING`` (or the reported status), 90%;
+  95% for ``POSTPROCESSING``
+- ``SLURM_Run_Workflow.py`` and the batched script: ``RUNNING``, 50%
+- any other task (the user's workflow): ``JOB_`` plus the task status, 50%
+
+The progress of a user's workflow task is interpolated between 50% and 90%.
+Before 2.9, a ``StatusUpdated`` of ``SLURM_Remote_Conversion.py`` was shown as
+``JOB_<status>`` at 50%; it is now ``CONVERTING`` at 25%, as it already was
+when the task started. Only rows computed from new events change; replay the
+projections (see below) to correct older rows.
 
 Rebuilding views (reprojection)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -97,7 +134,11 @@ Metadata maintenance requests
 -----------------------------
 
 ``biomero.maintenance.MetadataRefresh`` stores administrative metadata-refresh
-requests in the same ``WorkflowTracker`` event store, separately from
+requests in the same ``WorkflowTracker`` event store. The class stays in core
+because every projection of that store resolves an event's class from its stored
+topic (the import path of the class); the lifecycle guards, the topics and the
+notification scan live with it, while running a request is the processor's job.
+Requests are kept separate from
 ``WorkflowRun`` and ``Task``. These requests do not create analysis projection
 rows. The aggregate contains plain options, requester IDs, lifecycle status,
 progress counters and a compact final outcome; annotation operations remain in
@@ -106,6 +147,87 @@ and use its aggregate versions for historical replay. The processor discovers
 unfinished requests through topic-filtered notifications and retries interrupted
 idempotent sweeps. See NL-BIOMERO's developer supervisor documentation for the
 execution and recovery policy.
+
+Detached launcher claim and cancellation
+----------------------------------------
+
+A detached run is queued as a *launcher task*: a task of a launching script
+whose params carry ``constants.LAUNCHER_MARKER``; a script adds it with
+``WorkflowTracker.add_launcher_task``. Every reader (views,
+provenance, the supervisor) decides with the one rule
+``biomero.eventsourcing.is_launcher_task``, and finds the task with
+``WorkflowTracker.find_launcher_task(workflow_id)``. The scripts decide what a
+launcher records and how a run resumes; the supervisor decides what to run.
+
+A supervisor takes a launcher with ``WorkflowTracker.claim_launcher_task(task_id,
+owner)``. The claim is a ``Task.LauncherClaimed`` event appended to the task's
+stream, so it is a compare-and-set: when two supervisors read the same
+unclaimed task and both claim it, the event store accepts one and the other
+call returns ``False``. A claim is valid for
+``constants.LAUNCHER_CLAIM_LEASE_SECONDS``; its owner renews it by claiming
+again (the processor renews three times per lease), and a claim that is not
+renewed can be taken over. The lease is judged against each supervisor's own
+clock, so supervisors need clocks that agree to well within the lease; the
+position in the event store, not the clock, is what keeps two claims apart. A
+supervisor that stops cleanly gives its claim up with
+``release_launcher_task``. The claim does not change ``Task.status``. Launchers claimed by 2.9 betas carry the status
+``CLAIMED`` and no owner; they still load, the views still ignore that status,
+and such a launcher is free to claim.
+
+``WorkflowTracker.request_workflow_cancel(workflow_id, reason)`` records a
+``WorkflowRun.CancelRequested`` event. Whoever executes the workflow calls
+``raise_if_cancel_requested`` between its steps; that raises
+``WorkflowCancelled``, upon which the executor cancels the workflow's Slurm jobs
+with ``SlurmClient.cancel_slurm_jobs`` and fails the workflow.
+``WorkflowCancelled`` is a ``WorkflowInterrupted``, the base for "stop now"
+conditions (an executor that lost its claim raises its own subclass): stage
+handlers let any ``WorkflowInterrupted`` pass without failing their task, and
+only a cancel makes the executor fail the workflow. It is deliberately not an
+``InterruptedError``, which is an ``OSError`` that SSH recovery handlers could
+catch.
+
+Resuming reads every task of the workflow once per call, and a run checks for a
+cancel once per poll; both are cheap next to a Slurm poll, but are one read per
+task for a workflow with very many tasks.
+
+Event history replay
+--------------------
+
+Every install keeps the events written by the release it ran, and every later
+release must replay them. This is tested with recorded histories, one per
+release that changed how events are written, so a change that cannot read an
+old history fails in CI instead of in an install.
+
+- ``tests/replay/record_history.py <version>`` installs that release from PyPI
+  into a throwaway virtual environment, runs a scenario with the release's own
+  ``WorkflowTracker`` and SQLite persistence (no Slurm, no OMERO, nothing
+  mocked), and writes ``tests/replay/histories/<version>.json``. The scenario
+  has a completed, a failed and a running workflow, tasks with jobs, status,
+  progress and results, and whatever else that release supports (storage
+  provenance, canonical inputs, a claimed launcher, a cancel request,
+  metadata refresh requests); the script discovers these from the release.
+- A fixture holds the events in log order (originator ID, version, topic and
+  decoded state) and the state the recording release itself sees after
+  replaying them: every aggregate, and the rows of the four view tables.
+- ``tests/unit/test_replay_histories.py`` loads each fixture into a fresh
+  SQLite store and checks, with the current code, that every aggregate
+  replays (at every version) to the recorded state, that the views rebuild
+  with the recorded rows, and that current operations work on old aggregates:
+  completing, failing, cancelling, claiming and extending them.
+- Histories are never edited or re-recorded. A fixture is the proof of what a
+  release wrote; if a test fails, fix the code so the old history replays
+  (new events and attributes only, defaults for new constructor parameters,
+  initialised attributes, an upcaster as a last resort), or plan a migration
+  and state it in the release notes.
+- Each core release records its own history after it is published
+  (``python tests/replay/record_history.py <version>``) and commits the
+  fixture. A release that changes no event class, aggregate, or the
+  persistence libraries it pins, writes the same history as the previous one
+  and needs none: 2.0.0 to 2.6.0 write the same events on eventsourcing 9.3,
+  2.7.0 to 2.8.3 write them on eventsourcing 9.5, so 2.0.0, 2.8.3 and the
+  2.9 prerelease (new events) are recorded. The 2.0.0 and 2.8.3 event streams
+  are identical: they differ only in the library versions that wrote them and
+  in the ``views.py`` of their era.
 
 Inspecting aggregate history
 ----------------------------
@@ -131,7 +253,8 @@ Reading an aggregate does not run or resume it. ``TaskCompleted`` records
 inspect lifecycle events as well as status strings.
 
 When comparing detached and inline runs, account for the additional launcher
-task. ``CLAIMED`` is a coordination state and is not analysis ``RUNNING``.
+task. Its claim (``claimed_by``, ``claimed_at``) is coordination state and is not
+analysis ``RUNNING``; older 2.9 betas stored the claim as the status ``CLAIMED``.
 Remote shallowing adds its own helper task and receipts. These records remain
 in history even when excluded from the searchable metadata view. See
 :doc:`execution-and-storage` and :doc:`metadata-views`.
@@ -139,6 +262,15 @@ in history even when excluded from the searchable metadata view. See
 Gotchas
 -------
 
-- When changing aggregates, add upcasters so old events can still be rehydrated.
+- When changing aggregates, keep old events replaying: add, never rename or remove, give new parameters defaults and initialise new attributes (see `Versioning aggregates`_ and `Event history replay`_). Upcasters are a last resort.
 - Rebuilding views is safe and preferred over complex data migrations.
 - The rebuild process drops tables, so there will be brief downtime during the operation.
+
+View table migrations
+---------------------
+
+Only the BIOMERO view tables are migrated with Alembic (``biomero/migrations``,
+version table ``alembic_version_biomero``). The eventsourcing tables are
+library-managed: do not add Alembic migrations for them. A startup runner
+upgrades the view tables on boot and uses a Postgres advisory lock. To adopt an
+existing schema once, set ``BIOMERO_ALLOW_AUTO_STAMP=1``.

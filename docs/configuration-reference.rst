@@ -38,7 +38,11 @@ Environment Variable Lookup Table
    * - ``BIOMERO_SLURM_CONFIG_FILE``
      - —
      - filesystem path
-     - Enables authoritative-file mode; only this ini file is read instead of merging the default config paths
+     - Enables authoritative-file mode; only this ini file is read instead of merging the default config paths (an ignored explicit config file or a missing authoritative file is logged as a warning)
+   * - ``BIOMERO_SSH_RECOVERY_TIMEOUT``
+     - ``[SLURM] ssh_recovery_timeout``
+     - nonnegative integer seconds
+     - Recovery window for replay-safe SSH operations; default ``900`` allows 15 minutes, including absent/empty configuration. The same code runs for every value: ``0`` means no retries. Runtime; no Slurm Init required. Submission/archive recovery requires the lock command (``slurm_lock_cmd``), ``sacct`` and durable writable HPC storage.
    * - ``BIOMERO_DETACHED_WORKFLOWS``
      - not applicable
      - boolean
@@ -136,6 +140,10 @@ Environment Variable Lookup Table
      - string
      - Overrides the ZIP command used on the cluster; ``zip`` selects Info-ZIP
        and its matching ``unzip`` command, while other values use 7-Zip syntax
+   * - ``BIOMERO_SLURM_LOCK_CMD``
+     - ``slurm_lock_cmd``
+     - string template
+     - Overrides the lock command used on the cluster for submissions, extraction and archive creation; placeholders ``{wait_seconds}``, ``{busy_exit_code}``, ``{lock_file}``
    * - ``BIOMERO_ANALYTICS_REBUILD_START_TIME``
      - ``analytics_rebuild_start_time``
      - string date
@@ -207,6 +215,14 @@ Environment Variable Lookup Table
      - integer or empty
      - unset
      - Relative history window; takes precedence over ``sacct_start_time``
+   * - ``job_status_attempts``
+     - integer
+     - ``5``
+     - How many times the job status check asks ``sacct`` while it returns no rows (a new job can take a while to appear) before failing
+   * - ``job_status_retry_seconds``
+     - integer
+     - ``3``
+     - Seconds to wait between those attempts
    * - ``env_file_submission``
      - boolean
      - ``false``
@@ -268,6 +284,10 @@ Environment Variable Lookup Table
      - ``$(command -v 7z || command -v 7za)``
      - Command used for ZIP creation and extraction on the HPC. Set to ``zip``
        to use the Info-ZIP ``zip``/``unzip`` pair.
+   * - ``slurm_lock_cmd``
+     - string template or empty
+     - ``flock -w {wait_seconds} -E {busy_exit_code} {lock_file}``
+     - Command that locks a file on the HPC before a script that must not run twice at once; checked during Slurm setup (WARNING if missing). See :ref:`ssh-recovery`.
    * - ``analytics_rebuild_start_time``
      - string date or empty
      - unset
@@ -296,8 +316,8 @@ The boolean and integer fallback rules below apply to options resolved by
 contract. ``BIOMERO_SHALLOW_ZARR`` is enabled only by the case-insensitive
 literal value ``true``; an absent or different value leaves the opt-in feature
 disabled. ``BIOMERO_DETACHED_WORKFLOWS`` accepts the case-insensitive values
-``1``, ``true``, ``yes`` and ``on``; it is disabled when absent or set to any
-other value.
+``1``, ``true``, ``yes``, ``y`` and ``on``; it is disabled when absent or set
+to any other value.
 
 Detached worker supervisor
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -311,7 +331,8 @@ Detached worker supervisor
 
 The four detached variable names are centralized in
 ``biomero.constants.slurm_env`` and form one deployment contract. The workflow
-scripts and worker both read ``BIOMERO_DETACHED_WORKFLOWS``. The three
+scripts and worker both read ``BIOMERO_DETACHED_WORKFLOWS``, always through
+``biomero.detached.detached_mode_enabled()``. The three
 supervisor settings are consumed only by deployments that provide a detached
 workflow supervisor, such as the NL-BIOMERO ``biomeroworker`` container; they
 do not configure ``SlurmClient`` and do not need entries in
@@ -417,6 +438,7 @@ If you are looking for a specific name, try searching the docs for any of these 
 * ``BIOMERO_APPTAINER_TMPDIR``
 * ``BIOMERO_APPTAINER_CACHEDIR``
 * ``BIOMERO_SLURM_ZIP_CMD``
+* ``BIOMERO_SLURM_LOCK_CMD``
 * ``BIOMERO_ANALYTICS_REBUILD_START_TIME``
 * ``BIOMERO_ANALYTICS_REBUILD_DAYS_AGO``
 * ``GPU_PARTITION``
@@ -428,10 +450,10 @@ Optional result shallower
 --------------------------
 
 The administrator-only CPU helper runs before result ZIP creation. All options
-are in ``[SLURM]``; environment values override ini values. Shallow Zarr remains
-opt-in; when enabled, remote shallowing is the default. Set
-``remote_shallow_zarr=false`` or ``BIOMERO_REMOTE_SHALLOW_ZARR=false`` to use
-local importer shallowing instead, for example to avoid extra Slurm costs.
+are in ``[SLURM]``; environment values override ini values. Remote shallowing
+is off unless you set ``remote_shallow_zarr=true`` (or
+``BIOMERO_REMOTE_SHALLOW_ZARR=true``); a missing or empty value keeps the local
+importer shallowing. Shallow Zarr itself must be enabled separately.
 The helper requests no GPU; workers
 set CPUs per task. Shallowing and recovery share conversion's resource
 merging: the helper partition overrides ``slurm_default_partition``, which
@@ -452,8 +474,12 @@ task is completed only after its output report has been validated.
 
 Only ``SLURM_Init_environment`` acquires the shallower image. Verify setup with
 ``SLURM_check_setup`` before running workflows. Runtime shallowing validates the
-installed image and raises a setup error if it is missing or invalid; it never
-downloads an image or silently falls back because setup is incomplete.
+installed image. It never downloads an image. When a new shallowing finds the
+helper image not installed, core skips remote shallowing and the importer
+shallows eligible results locally instead; core logs a WARNING asking the
+administrator to run ``SLURM_Init_environment``. A task that
+already started and then finds its image missing raises a setup error instead,
+because its helper job may already have changed the results.
 
 Shallowing and recovery have distinct submission identities. Recorded job
 IDs remain authoritative when resuming older tasks; an unresolved pre-upgrade
@@ -475,14 +501,8 @@ available until those tasks finish. Resource settings remain configurable.
      - Default
      - Environment variable
    * - ``remote_shallow_zarr``
-     - ``true`` (shallow Zarr must be enabled separately)
+     - ``false`` (shallow Zarr must be enabled separately)
      - ``BIOMERO_REMOTE_SHALLOW_ZARR``
-   * - ``remote_shallower_image``
-     - ``cellularimagingcf/biomero-shallower:latest``; prefer an ini pin
-     - ``BIOMERO_REMOTE_SHALLOWER_IMAGE``
-   * - ``remote_shallower_version``
-     - Unset; read the installed image's OCI version label
-     - ``BIOMERO_REMOTE_SHALLOWER_VERSION``
    * - ``remote_shallower_workers``
      - ``1``
      - ``BIOMERO_REMOTE_SHALLOWER_WORKERS``
@@ -496,30 +516,49 @@ available until those tasks finish. Resource settings remain configurable.
      - Unset (inherit global time limit)
      - ``BIOMERO_REMOTE_SHALLOWER_TIME``
 
-Prefer a versioned tag or immutable digest and matching importer/schema/shallower
-versions. Importer enablement, existing shallow capability, and workflow tracking
+Importer enablement, existing shallow capability, and workflow tracking
 are required. Safe failures fall back to full transfer and local import;
 unresolved recovery preserves results and pauses retrieval. These options are
 administrator settings, not scientific workflow parameters. A compatible
 OMERO.biomero admin interface exposes them when shallow storage is enabled;
 environment overrides still take precedence over values saved to the ini file.
 
-Core falls back to our helper's ``:latest`` tag. Prefer an image pin in
-``[SLURM]``; refer to ``resources/slurm-config.ini`` for the maintained
-release selection. When ``remote_shallower_version`` is unset, core reads the
-installed SIF's OCI version label and records it before submitting a new task.
-An explicit value overrides discovery and must match the Python package
-version written into receipts, including any normalized prerelease suffix.
-Existing tasks retain their recorded version for recovery.
-
-An explicit ``:latest`` image tag is accepted, as with configured converters,
-but is not a reproducible release pin. Initialization reuses an already valid
-SIF; it does not refresh that file merely because the registry tag moved.
-Keep any explicit expected tool version consistent with the installed image.
-Initialization acquires the configured or default image. Missing version
-labels require an explicit tool-version setting; receipt validation is not
-disabled. Importer trust configuration must still match the selected image and
-actual tool version.
+The helper image is not a configuration option. The caller names it: core
+installs the image passed as an extra image specification to
+``SlurmClient.setup_container_images(extra_image_specs=...)`` and runs
+the image given to ``SlurmClient.shallow_results_on_slurm(helper_image=...)``.
+The ``SLURM_Init_environment`` script asks the installed biomero-shallower
+package for its own helper image, through
+``biomero.remote_shallower.resolve_helper_image()``, so the image always
+matches that package and receipt validation by the importer. Core imports
+biomero-shallower only inside that function, so core works without it; the
+function logs a WARNING and returns ``None`` if the package is missing or
+names no image. Initialization reuses an already valid SIF; it does not
+refresh that file merely because the registry tag moved. Core reads the
+installed SIF's OCI version label and records it before submitting a new task;
+a missing version label stops the task. Existing tasks retain their recorded
+image and tool version for recovery.
 
 For recovery behavior and component responsibilities, see
 :doc:`developer/execution-and-storage`.
+
+
+SSH Recovery
+------------
+
+``[SLURM] ssh_recovery_timeout`` (environment
+``BIOMERO_SSH_RECOVERY_TIMEOUT``) is the recovery window in seconds per
+interruption, starting at the first failure rather than operation start. Default:
+``900`` (15 minutes), also for absent or empty configuration. The same code runs
+for every value: ``0`` means no retries. This applies to inline and detached
+workflows; expiry remains a terminal failure. The setting lives in ``[SLURM]``
+because it also governs the submission, extraction and archive operations on the
+cluster. For dependencies, submission reconciliation and limits, see
+:ref:`the SSH recovery section <ssh-recovery>` in :doc:`slurm-configuration`.
+
+Native connection/channel and short-read detection normally uses at most 30
+seconds (or the smaller recovery window), separately from the outage budget.
+Caller-specified positive read timeouts are honored until an outage is active.
+Callbacks regain control at bounded-call and retry boundaries, not inside every
+dependency wait. Exec/SFTP acknowledgement waits and DNS remain lower-layer
+limitations; see the linked section for the exact scope.

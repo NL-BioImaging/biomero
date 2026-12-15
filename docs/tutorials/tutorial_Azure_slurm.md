@@ -97,13 +97,13 @@ Apptainer is singularity and will provide the singularity (alias) command.
 <details>
   <summary>Details</summary>
 
-#### A. Create extra subnet on your virtual network
+### A. Create extra subnet on your virtual network
 - Go to your `hpc-slurm-cluster-vnet`
 - Go to `Subnets` Settings 
 - Create a new subnet with `+ Subnet`, named `mysql` (and default settings)
 
 
-#### B. Azure database
+### B. Azure database
 We create a [MySQL Flexible Server](https://portal.azure.com/#create/Microsoft.MySQLFlexibleServer) 
 
 - Server name `slurm-accounting-database` (or whatever is available)
@@ -141,7 +141,7 @@ For this to work, make sure the IPs of the subnets do not overlap, see `A` where
   - First named `hpc`, default settings
   - Remote named `acct`, connecting to the `hpc-slurm-cluster-vnet`.
 
-#### C. Slurm Accounting settings
+### C. Slurm Accounting settings
 
 Ok, now back in CycleCloud, we will set Slurm Accounting:
 1. Edit cluster
@@ -472,9 +472,9 @@ We will do this ad-hoc, by changing the configuration for CellPose in the `slurm
     - So this is not a test of speed (unless you setup a nice Slurm cluster with always-available GPU nodes), but of the BIOMERO automation process.
 
 
-# Extra thoughts
+## Extra thoughts
 
-- Perhaps also make the Cluster have a static IP, instead of changing whenever you terminate it: https://learn.microsoft.com/en-us/azure/cyclecloud/how-to/network-security?view=cyclecloud-8
+- Perhaps also make the Cluster have [a static IP (Azure CycleCloud network security)](https://learn.microsoft.com/en-us/azure/cyclecloud/how-to/network-security?view=cyclecloud-8), instead of changing whenever you terminate it.
 
 
 

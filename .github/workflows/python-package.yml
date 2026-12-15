@@ -7,8 +7,33 @@ on:
   push:
   pull_request:
     branches: [ "main" ]
+  workflow_call:
 
 jobs:
+  postgres-durability:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      BIOMERO_TEST_POSTGRES_URL: postgresql+psycopg2://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --editable .[test]
+      - run: python -m pytest tests/unit/test_projection_event_durability.py -q
+
   build:
 
     runs-on: ${{ matrix.os }}
@@ -34,12 +59,28 @@ jobs:
         flake8 biomero tests --count --select=E9,F63,F7,F82 --show-source --statistics
         # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
         flake8 biomero tests --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+    - name: Annotate lint findings on changed files (pull requests, advisory)
+      # Never fails the build. GitHub shows at most 10 warning annotations per step
+      # (50 per job), so the full list stays in the statistics step above.
+      if: github.event_name == 'pull_request' && runner.os == 'Linux' && matrix.python-version == '3.13'
+      continue-on-error: true
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        git fetch --depth=1 origin "$BASE_SHA"
+        git diff -z --name-only --diff-filter=d "$BASE_SHA" HEAD -- '*.py' |
+          xargs -0 -r flake8 --exit-zero --max-complexity=10 --max-line-length=127 --format='::warning file=%(path)s,line=%(row)d,col=%(col)d::%(code)s %(text)s'
     - name: Test with pytest
       run: |
         python -m pytest tests/unit/ --cov=biomero --cov-report=xml
     - name: Test image pull worker
       if: runner.os == 'Linux' && matrix.python-version == '3.11'
       run: bash tests/integration/test_pull_images.sh
+    - name: Test image pull worker on old bash (CentOS 7, bash 4.2)
+      if: runner.os == 'Linux' && matrix.python-version == '3.11'
+      run: |
+        docker run --rm -v "$PWD:/src:ro" centos:7 \
+          bash -c 'cp -r /src /work && bash /work/tests/integration/test_pull_images.sh'
     - name: Coveralls GitHub Action
       if: matrix.python-version == '3.13' && matrix.os == 'ubuntu-latest'
       continue-on-error: true

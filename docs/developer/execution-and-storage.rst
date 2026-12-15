@@ -26,8 +26,9 @@ inputs remains available when new shallowing is disabled; retain their sources
 and reconstruction dependencies.
 
 ``remote_shallow_zarr`` selects where eligible results are normalized. Its
-default is true, so enabling shallow storage prefers the remote CPU helper.
-Set it to false to normalize locally in the importer. It does not itself
+default is false (a missing or empty value too), so shallow storage normalizes
+locally in the importer. Set it to true to prefer the remote CPU helper; the
+demo deployment does so. It does not itself
 enable shallow storage or detached execution. The scripts enforce importer
 and shallow-storage eligibility; core additionally requires workflow tracking
 and a nonempty canonical-input manifest before submitting the helper.
@@ -47,10 +48,16 @@ Remote result lifecycle
 
 After analysis and before archiving, the result script calls
 ``SlurmClient.shallow_results_on_slurm(data_path, workflow_id,
-canonical_inputs, heartbeat=...)``. Core:
+canonical_inputs, helper_image=..., heartbeat=...)``. The caller names the
+helper image that Slurm Init installed (core does not know the shallower
+package). Core:
 
 1. Locates or creates the ``_SLURM_Remote_Shallower`` task for that result path.
-2. Checks the installed helper image and publishes the canonical manifest.
+2. Checks the installed helper image and publishes the canonical manifest. If a
+   new task finds the image not installed, core skips remote shallowing and the
+   importer shallows eligible results locally instead; core logs a WARNING
+   asking the administrator to run Slurm Init. A task that already started
+   raises instead, because its job may have changed the results.
 3. Submits or adopts a CPU Slurm job and monitors it through ``SlurmJob``.
 4. Validates the report against the canonical inputs, task/job identity,
    container reference and tool version before completing the helper task.
@@ -77,10 +84,13 @@ it does not independently restart an entire pipeline. Slurm jobs may continue
 while the worker is unavailable. Recovery requires the tracking database and
 the corresponding input, output and container files to survive.
 
-Launcher ``CLAIMED`` is coordination state, not an analysis phase or proof
-that a workflow is still running. Workflow completion is recorded separately.
-The supported supervisor topology is one active supervisor per tracking
-database. A local remote-helper submission lock does not make the whole
+A supervisor's claim on the launcher task (a ``LauncherClaimed`` event with an
+owner and a lease) is coordination state, not an analysis phase or proof that a
+workflow is still running; 2.9 betas recorded it as the status ``CLAIMED``.
+Workflow completion is recorded separately. The claim keeps two supervisors from
+running the same workflow, but the supported topology is still one active
+supervisor per tracking database: metadata maintenance requests are not
+claimed, and a local remote-helper submission lock does not make the whole
 pipeline safe for multiple supervisors.
 
 **Remote helper interruption.** Core reuses a validated persisted report or
@@ -92,8 +102,9 @@ Unavailable job status also raises; it is not evidence that recovery is needed.
 If the helper job ends unsuccessfully, core submits or adopts a separate
 ``--recover-only`` job using the recorded helper image. Its transaction
 recovery must complete and the resulting report must validate before the
-caller may archive results. A rejected initial submission can retain full
-results for local import. Missing images, changed or missing submitted
+caller may archive results. A rejected initial submission skips remote
+shallowing, and the importer shallows eligible results locally instead. Missing
+images for a task that already started, changed or missing submitted
 manifests, invalid reports and unresolved recovery stop retrieval. These
 errors do not guarantee automatic retry by the outer pipeline.
 

@@ -40,8 +40,10 @@ extensions = [
     'myst_parser'
 ]
 
+myst_heading_anchors = 4
+
 templates_path = ['_templates']
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+exclude_patterns = ['tutorials/*.md', '_build', 'Thumbs.db', '.DS_Store']
 
 # Add mappings
 intersphinx_mapping = {
@@ -68,6 +70,7 @@ html_search_language = 'en'
 # Fix jQuery not being included - needed for search functionality
 html_js_files = [
     'https://code.jquery.com/jquery-3.6.0.min.js',
+    'external-links.js',
 ]
 
 html_theme_options = {

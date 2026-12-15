@@ -54,7 +54,7 @@ So let's clone this [repository](https://github.com/giovtorres/slurm-docker-clus
 git clone https://github.com/giovtorres/slurm-docker-cluster.git .
 ```
 
-You can build and run these containers as described in their [README](https://github.com/giovtorres/slurm-docker-cluster/blob/master/README.md). Then you can already play around with Slurm that way, so try it out!
+You can build and run these containers as described in their [README](https://github.com/giovtorres/slurm-docker-cluster/blob/main/README.md). Then you can already play around with Slurm that way, so try it out!
 </details>
 
 However, we are missing an ingredient: SSH access!
@@ -81,7 +81,7 @@ We need to setup our library with SSH access between OMERO and Slurm, but this i
 
 Luckily, people have already worked on SSH access into containers too, like [here](https://goteleport.com/blog/shell-access-docker-container-with-ssh-and-docker-exec/). So let's borrow their OpenSSH setup and add it to the _Dockerfile_ of the Slurm Control Daemon (`slurmctld`):
 
-======= 2a. Make a new Dockerfile for the slurmctld =======
+### 2a. Make a new Dockerfile for the slurmctld
 
 We want to combine the 2 Dockerfiles. However, one is `ubuntu` and the other is `rockylinux`. The biggest difference is that `rockylinux` uses the `yum` package manager to install software, instead of `apt`. We will stick to the Slurm image as the base image and just add the OpenSSH on top of it. 
 
@@ -147,9 +147,9 @@ We added the command to start the SSH daemon on the CTLD here, where it is actua
 We also added some quick bugfixes to make the tutorial SSH work.
 If you still run into issues with permissions in `/data`, login as superuser and also apply write access again.
 
-======= 2b. Tell Docker Compose to use the new Dockerfile for `slurmctld` =======
+### 2b. Tell Docker Compose to use the new Dockerfile for `slurmctld`
 
-Currently, [Docker Compose](https://github.com/giovtorres/slurm-docker-cluster/blob/master/docker-compose.yml) will spin up all containers from the same Dockerfile definition.
+Currently, [Docker Compose](https://github.com/giovtorres/slurm-docker-cluster/blob/main/docker-compose.yml) will spin up all containers from the same Dockerfile definition.
 
 So we will change the Dockerfile for the `slurmctld` as defined in the `docker-compose.yml`, by replacing `image` with `build`:
 
@@ -203,11 +203,11 @@ Last login: Tue Aug  8 15:48:31 2023 from 172.21.0.1
 
 Congratulations!
 
-======= 2c. Add SSH config for simple login =======
+### 2c. Add SSH config for simple login
 
 But, we can simplify the SSH, and our library needs a simple way to login.
 
-For this, add [this](../example.config) config file as your `~/.ssh/config`, no extension. See [here](https://www.ssh.com/academy/ssh/config) for more information.
+For this, add [this](https://github.com/NL-BioImaging/biomero/blob/main/resources/example.config) config file as your `~/.ssh/config`, no extension. See [here](https://www.ssh.com/academy/ssh/config) for more information.
 
 Of course, first update the values with those you used to SSH before, e.g.:
 ```ini
@@ -300,7 +300,7 @@ Ok, now we need a OMERO server and a correctly configured OMERO Slurm Client.
 1.  Clone my example NL-BIOMERO locally: `git clone https://github.com/NL-BioImaging/NL-BIOMERO.git`
 2. Fire up the OMERO containers: `docker-compose up -d --build`
 3. Go to OMERO.web (`localhost:4080`), login `root` pw `omero`
-4. Upload some images (to `localhost`) with OMERO.Insight or our BIOMERO.importer (e.g. [Cells.tiff](https://github.com/NL-BioImaging/biomero/blob/main/resources/tutorials/images/Cells.tif)).
+4. Upload some images (to `localhost`) with OMERO.Insight or our BIOMERO.importer (e.g. [Cells.tiff](https://github.com/NL-BioImaging/biomero/blob/main/docs/tutorials/images/Cells.tif)).
 5. In web, run the `biomero/admin/SLURM Init environment` script ([here](https://github.com/NL-BioImaging/biomero-scripts/blob/master/admin/SLURM_Init_environment.py))
 
 <details>
@@ -336,7 +336,7 @@ Ok, so `localhost` works fine from your machine, but we need the OMERO processin
 
 By some smart tricks, we have mounted our `~/.ssh` folder to the worker container, so it knows and can use our SSH settings and config.
 
-However, we need to change the `HostName` to match one that the container can understand. `localhost` works fine from our machine, but not from within a Docker container. Instead, we need to use `host.docker.internal` ([documentation](https://docs.docker.com/desktop/networking/#i-want-to-connect-from-a-container-to-a-service-on-the-host)).
+However, we need to change the `HostName` to match one that the container can understand. `localhost` works fine from our machine, but not from within a Docker container. Instead, we need to use `host.docker.internal` ([documentation](https://docs.docker.com/desktop/features/networking/networking-how-tos/#connect-a-container-to-a-service-on-the-host)).
 
 ```ini
 Host slurm
@@ -366,7 +366,7 @@ exit
 
 ======= slurm-config.ini =======
  
-Let us setup the library's config file [slurm-config.ini](../slurm-config.ini) correctly.
+Let us setup the library's config file [slurm-config.ini](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini) correctly.
 
 Now, the `biomero` library by default expects the `Slurm` ssh connection to be called `localslurm`, but you can adjust it to whatever you named your ssh _Host_ in config, like `slurm`. 
 
@@ -411,7 +411,7 @@ slurm_script_path=/data/my-scratch/slurm-scripts
 
 We have put all the storage paths on `/data/my-scratch/` and named the SSH Host connection `slurm`.
 
-The other values we can keep as [default](../slurm-config.ini), except we don't have a GPU, so let's turn that off for CellPose:
+The other values we can keep as [default](https://github.com/NL-BioImaging/biomero/blob/main/resources/slurm-config.ini), except we don't have a GPU, so let's turn that off for CellPose:
 
 ```ini
 # -------------------------------------
@@ -615,13 +615,13 @@ So, I hope you added some data already; if not, import some images now.
 
 Let's run `slurm/SLURM Run Workflow`:
 
-![Slurm Run Workflow](./images/webclient_run_workflow.PNG?raw=true)
+![Slurm Run Workflow](./images/webclient_run_workflow.PNG)
 
 You can see that this script recognized that we downloaded 3 workflows, and what their parameters are. For more information on this magic, follow the other tutorials.
 
 Let's select `cellpose` and click `use gpu` off (sadly). Tune the other parameters as you like for your images. Also, for output let's select `Import into NEW Dataset` by filling in a dataset name: cellpose_images. Click `Run Script`.
 
-![Slurm Run Cellpose](./images/webclient_run_cellpose.PNG?raw=true)
+![Slurm Run Cellpose](./images/webclient_run_cellpose.PNG)
 
 Result: Job 1 is FAILED.
 Turns out, our Slurm doesn't have the compute nodes to execute this operation.

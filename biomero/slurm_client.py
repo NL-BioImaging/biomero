@@ -2054,9 +2054,9 @@ class SlurmClient(Connection):
         the recorded job or submits through ``submit_job_once``.
 
         ``helper_image`` is the helper image (``repository:tag``) that Slurm
-        Init installed; the caller names it. When it is not installed, the
-        results stay full and a WARNING tells the administrator to run Slurm
-        Init; images are never installed during a workflow.
+        Init installed; the caller names it. When it is not installed, remote
+        shallowing is skipped and a WARNING tells the administrator to run
+        Slurm Init; images are never installed during a workflow.
 
         ``heartbeat`` is a caller-owned no-argument callback invoked during
         job waits.

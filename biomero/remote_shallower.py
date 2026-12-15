@@ -145,7 +145,7 @@ def resolve_helper_image() -> Optional[str]:
         logger.warning(f"Remote shallowing is enabled but the installed "
                        f"biomero-shallower names no helper image "
                        f"({error!r}); the helper image cannot be installed "
-                       "or run and results stay full")
+                       "or run, so remote shallowing is skipped")
         return None
 
 
@@ -795,7 +795,7 @@ def _shallowing_applies(slurm_client: SlurmClient, workflow_id: Any,
         return False
     if not slurm_client.track_workflows:
         logger.warning(f"Remote shallowing skipped for workflow {workflow_id}: "
-                       "track_workflows is disabled; results stay full")
+                       "track_workflows is disabled")
         return False
     return True
 
@@ -956,9 +956,10 @@ def _start_or_resume_helper(
 
     A resumed task keeps the image, version and image path it recorded, so a
     newer helper image does not invalidate historical results. When a new task
-    finds the helper image not installed, it is not started: the caller keeps
-    the full results. A resumed task never falls back, because its helper job
-    may already have changed the results.
+    finds the helper image not installed, it is not started: remote
+    shallowing is skipped and the caller handles the results without it. A
+    resumed task never falls back, because its helper job may already have
+    changed the results.
 
     Args:
         slurm_client (SlurmClient): The Slurm client with the workflow tracker.
@@ -986,8 +987,8 @@ def _start_or_resume_helper(
         missing_message = _helper_image_missing_message(image_specification)
         if existing_task:
             raise RuntimeError(missing_message)
-        logger.warning(f"{missing_message} Workflow {workflow_id} keeps its "
-                       "full results.")
+        logger.warning(f"{missing_message} Skipping remote shallowing for "
+                       f"workflow {workflow_id}.")
         return None
     expected_version = existing_task.task_version if existing_task else None
     installed_version = validate_installed_tool(
@@ -1114,7 +1115,8 @@ def _complete_with_full_results(
         canonical: CanonicalInputManifest) -> ShallowBatchReport:
     """Complete the task with an empty report after a rejected submission.
 
-    The caller then keeps the full results instead of shallow ones.
+    Remote shallowing is skipped: the caller handles the results without
+    remote receipts.
 
     Args:
         slurm_client (SlurmClient): The Slurm client with the workflow tracker.
@@ -1133,7 +1135,7 @@ def _complete_with_full_results(
     slurm_client.workflowTracker.complete_task(
         helper.task_id, json.dumps(batch.to_dict()))
     logger.warning(f"Shallower submission rejected for task {helper.task_id}; "
-                   "retaining full results (empty receipts)")
+                   "remote shallowing skipped (empty receipts)")
     return batch
 
 
@@ -1233,8 +1235,9 @@ def shallow_workflow_results(
 
     Only initialization acquires container images. A rejected shallowing
     submission returns an empty-receipt report, and a helper image that is not
-    installed returns None with a WARNING, so the caller retains the full
-    results. Callers must not archive potentially incomplete output.
+    installed returns None with a WARNING; in both cases remote shallowing is
+    skipped and the caller handles the results without it. Callers must not
+    archive potentially incomplete output.
 
     Args:
         slurm_client (SlurmClient): The Slurm client with the workflow tracker.

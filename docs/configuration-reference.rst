@@ -475,8 +475,9 @@ task is completed only after its output report has been validated.
 Only ``SLURM_Init_environment`` acquires the shallower image. Verify setup with
 ``SLURM_check_setup`` before running workflows. Runtime shallowing validates the
 installed image. It never downloads an image. When a new shallowing finds the
-helper image not installed, the workflow keeps its full results and core logs a
-WARNING asking the administrator to run ``SLURM_Init_environment``. A task that
+helper image not installed, core skips remote shallowing and the importer
+shallows eligible results locally instead; core logs a WARNING asking the
+administrator to run ``SLURM_Init_environment``. A task that
 already started and then finds its image missing raises a setup error instead,
 because its helper job may already have changed the results.
 

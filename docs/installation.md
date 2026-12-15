@@ -48,8 +48,9 @@ For a deployment using shallow Zarr:
 2. Run **Slurm Init** to install the helper image, then **Slurm Check Setup**
    to verify it before submitting an analysis. The image is not configured:
    Slurm Init takes it from the installed `biomero-shallower` package and passes
-   it to core. Workflow execution does not download a missing image; the
-   workflow keeps its full results and logs a warning to run Slurm Init.
+   it to core. Workflow execution does not download a missing image; core skips
+   remote shallowing, the importer shallows eligible results locally instead,
+   and core logs a warning to run Slurm Init.
 
 For deployment settings and resource configuration, see the [remote shallower installation guide](https://nl-bioimaging.github.io/NL-BIOMERO/master/sysadmin/remote-shallower.html#requirements-and-enablement).
 

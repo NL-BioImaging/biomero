@@ -104,7 +104,7 @@ def test_resolve_helper_image_warns_once_and_returns_none(caplog, capabilities):
             caplog.at_level('DEBUG'):
         assert resolve_helper_image() is None
     assert [r.levelname for r in caplog.records] == ['WARNING']
-    assert 'results stay full' in caplog.records[0].getMessage()
+    assert 'remote shallowing is skipped' in caplog.records[0].getMessage()
 
 
 def test_tool_version_is_read_from_installed_image_labels():

@@ -562,13 +562,26 @@ class EngineManager:
             cls._session.remove()
     
     @classmethod
-    @retry_on_database_conflict(
-        max_retries=DATABASE_CONFLICT_DEFAULT_RETRIES)
-    def safe_commit(cls):
+    def safe_commit(cls) -> None:
         """
-        Commits the transaction with automatic retry on conflicts.
+        Commits the current transaction; a failed commit is rolled back and
+        raised.
+
+        The commit is not retried here: the failed commit already rolled the
+        session back, so a second commit would store nothing and report the
+        lost changes as stored. Callers retry the whole operation instead
+        (``retry_on_database_conflict``), which saves its changes again.
+
+        Raises:
+            Exception: The database error of the failed commit.
         """
-        cls.commit()
+        try:
+            cls.commit()
+        except Exception:
+            # The caller (or retry_on_database_conflict) logs the error.
+            logger.debug("Commit failed and was rolled back; raising it so "
+                         "the caller does not take its changes as stored")
+            raise
             
     @classmethod
     def close_engine(cls):

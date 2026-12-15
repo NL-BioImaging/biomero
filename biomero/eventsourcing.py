@@ -931,6 +931,9 @@ class WorkflowTracker(Application):
 
         Raises:
             ValueError: If the task is not a launcher task.
+            Exception: When the claim could not be committed for another
+                reason than a lost race; it is rolled back, so the caller
+                does not hold the claim.
         """
         task: Task = self.repository.get(task_id)
         if not is_launcher_task(task):
@@ -964,6 +967,11 @@ class WorkflowTracker(Application):
         Returns:
             bool: True when the claim was released; False when the owner did
                 not hold it.
+
+        Raises:
+            Exception: When the release could not be committed for another
+                reason than a concurrent change; it is rolled back, so the
+                claim is still held.
         """
         task: Task = self.repository.get(task_id)
         if task.claimed_by != owner:

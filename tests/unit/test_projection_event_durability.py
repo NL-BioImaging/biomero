@@ -9,6 +9,7 @@ from eventsourcing.persistence import IntegrityError as EventSourcingIntegrityEr
 from eventsourcing.persistence import Tracking
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError as SQLAlchemyIntegrityError
+from sqlalchemy.exc import OperationalError as SQLAlchemyOperationalError
 
 from biomero.constants import (IMPORT_RESULTS_SCRIPT, LAUNCHER_MARKER,
                                LEGACY_CLAIMED_STATUS, PROGRESS_DONE,
@@ -103,6 +104,74 @@ def test_cold_analytics_lookup_preserves_task_event(
         assert projected.end_time is not None
     if event_name == 'TaskFailed':
         assert projected.error_type == 'task failed'
+
+
+def fail_next_commit(monkeypatch):
+    """Make the next commit of the shared session fail, as a database can.
+
+    The database refuses the commit with a serialization failure, a conflict
+    that ``retry_on_database_conflict`` retries, and ``EngineManager.commit``
+    rolls the session back, discarding what was saved but not committed.
+
+    Returns:
+        dict: ``{'raised': n}``, the number of failures raised.
+    """
+    session = EngineManager._session
+    commit = session.commit
+    raised = {'raised': 0}
+
+    def commit_or_fail():
+        if raised['raised'] == 0:
+            raised['raised'] += 1
+            raise SQLAlchemyOperationalError(
+                'COMMIT', {}, Exception(
+                    'could not serialize access due to concurrent update'))
+        return commit()
+
+    monkeypatch.setattr(session, 'commit', commit_or_fail)
+    return raised
+
+
+@pytest.mark.parametrize('event_name, write', [
+    ('CancelRequested', lambda tracker, workflow_id, task_id:
+        tracker.request_workflow_cancel(workflow_id, 'user asked')),
+    ('StorageProvenanceRecorded', lambda tracker, workflow_id, task_id:
+        tracker.record_storage_provenance(task_id, 'target', {'size': 1})),
+])
+def test_failed_commit_is_redone_not_reported_as_stored(
+        tracking_database, monkeypatch, event_name, write):
+    """No view commits these events, so the command's own commit stores them."""
+    make_client, observer = tracking_database
+    tracker = make_client(full=False).workflowTracker
+    workflow_id = tracker.initiate_workflow('failed commit', '', 1, 1)
+    task_id = tracker.add_task_to_workflow(workflow_id, 'analysis', 'test', [], {})
+    aggregate_id = task_id if event_name.startswith('Storage') else workflow_id
+
+    raised = fail_next_commit(monkeypatch)
+    write(tracker, workflow_id, task_id)
+
+    assert raised == {'raised': 1}
+    stored = [topic for _, topic in events(observer, aggregate_id)]
+    assert stored.count(event_name) == 1
+
+
+def test_failed_claim_commit_is_raised_not_reported_as_claimed(
+        tracking_database, monkeypatch):
+    make_client, observer = tracking_database
+    tracker = make_client(full=False).workflowTracker
+    workflow_id = tracker.initiate_workflow('failed claim', '', 1, 1)
+    task_id = tracker.add_task_to_workflow(
+        workflow_id, RUN_WF_SCRIPT, 'test', [], {LAUNCHER_MARKER: 'test'})
+
+    fail_next_commit(monkeypatch)
+    with pytest.raises(SQLAlchemyOperationalError):
+        tracker.claim_launcher_task(task_id, 'supervisor')
+
+    assert 'LauncherClaimed' not in [topic for _, topic in events(observer, task_id)]
+    assert tracker.repository.get(task_id).claimed_by is None
+    # The session was rolled back, so the next claim goes through.
+    assert tracker.claim_launcher_task(task_id, 'supervisor')
+    assert tracker.repository.get(task_id).claimed_by == 'supervisor'
 
 
 PROJECTIONS = (JobAccounting, JobProgress, WorkflowProgress, WorkflowAnalytics)

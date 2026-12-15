@@ -205,7 +205,7 @@ def test_runtime_uses_ready_image_without_pulling():
     client._submit_image_pull_array.assert_not_called()
 
 
-def test_missing_image_keeps_full_results_and_warns_to_run_init(caplog):
+def test_missing_image_skips_remote_shallowing_and_warns_to_run_init(caplog):
     client, workflow_id, canonical, _ = client_fixture(jobs=())
     client.workflowTracker.repository.get(workflow_id).tasks = []
     client._submit_image_pull_array = MagicMock(return_value=9)
@@ -216,7 +216,8 @@ def test_missing_image_keeps_full_results_and_warns_to_run_init(caplog):
                 if record.levelname == 'WARNING']
     assert len(warnings) == 1
     assert 'SLURM_Init_environment' in warnings[0]
-    assert 'full results' in warnings[0]
+    assert 'Skipping remote shallowing' in warnings[0]
+    assert 'full results' not in warnings[0]
     client._submit_image_pull_array.assert_not_called()
     client.workflowTracker.add_task_to_workflow.assert_not_called()
     client.run_commands.assert_not_called()
@@ -359,7 +360,7 @@ def test_rejected_submission_completes_task_with_empty_report(caplog):
     client.workflowTracker.add_job_id.assert_not_called()
     warnings = [record.getMessage() for record in caplog.records
                 if record.levelname == 'WARNING']
-    assert any('retaining full results' in message for message in warnings)
+    assert any('remote shallowing skipped' in message for message in warnings)
 
 
 def test_empty_canonical_inputs_skip_at_debug(caplog):

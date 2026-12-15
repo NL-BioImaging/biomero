@@ -54,10 +54,10 @@ package). Core:
 
 1. Locates or creates the ``_SLURM_Remote_Shallower`` task for that result path.
 2. Checks the installed helper image and publishes the canonical manifest. If a
-   new task finds the image not installed, core logs a WARNING asking the
-   administrator to run Slurm Init and the caller keeps the full results; a
-   task that already started raises instead, because its job may have changed
-   the results.
+   new task finds the image not installed, core skips remote shallowing and the
+   importer shallows eligible results locally instead; core logs a WARNING
+   asking the administrator to run Slurm Init. A task that already started
+   raises instead, because its job may have changed the results.
 3. Submits or adopts a CPU Slurm job and monitors it through ``SlurmJob``.
 4. Validates the report against the canonical inputs, task/job identity,
    container reference and tool version before completing the helper task.
@@ -102,8 +102,9 @@ Unavailable job status also raises; it is not evidence that recovery is needed.
 If the helper job ends unsuccessfully, core submits or adopts a separate
 ``--recover-only`` job using the recorded helper image. Its transaction
 recovery must complete and the resulting report must validate before the
-caller may archive results. A rejected initial submission can retain full
-results for local import. Missing images, changed or missing submitted
+caller may archive results. A rejected initial submission skips remote
+shallowing, and the importer shallows eligible results locally instead. Missing
+images for a task that already started, changed or missing submitted
 manifests, invalid reports and unresolved recovery stop retrieval. These
 errors do not guarantee automatic retry by the outer pipeline.
 

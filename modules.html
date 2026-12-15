@@ -113,6 +113,19 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="biomero.html">biomero package</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="biomero.html#module-biomero.slurm_client">biomero.slurm_client module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="biomero.html#biomero.slurm_client.RemoteShallowerSettings"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.RemoteShallowerSettings.remote_shallow_zarr"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallow_zarr</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.RemoteShallowerSettings.remote_shallower_workers"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallower_workers</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.RemoteShallowerSettings.remote_shallower_partition"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallower_partition</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.RemoteShallowerSettings.remote_shallower_mem"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallower_mem</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.RemoteShallowerSettings.remote_shallower_time"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallower_time</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id0"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallow_zarr</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id1"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallower_mem</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id2"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallower_partition</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id3"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallower_time</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id4"><code class="docutils literal notranslate"><span class="pre">RemoteShallowerSettings.remote_shallower_workers</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l3"><a class="reference internal" href="biomero.html#biomero.slurm_client.SlurmClient"><code class="docutils literal notranslate"><span class="pre">SlurmClient</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.SlurmClient.slurm_data_path"><code class="docutils literal notranslate"><span class="pre">SlurmClient.slurm_data_path</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.SlurmClient.slurm_images_path"><code class="docutils literal notranslate"><span class="pre">SlurmClient.slurm_images_path</span></code></a></li>
@@ -228,6 +241,15 @@
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.SlurmJob.wait_for_completion"><code class="docutils literal notranslate"><span class="pre">SlurmJob.wait_for_completion()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="biomero.html#biomero.slurm_client.SshSettings"><code class="docutils literal notranslate"><span class="pre">SshSettings</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.SshSettings.host"><code class="docutils literal notranslate"><span class="pre">SshSettings.host</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.SshSettings.ssh_recovery_timeout"><code class="docutils literal notranslate"><span class="pre">SshSettings.ssh_recovery_timeout</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.slurm_client.SshSettings.inline_ssh_env"><code class="docutils literal notranslate"><span class="pre">SshSettings.inline_ssh_env</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id15"><code class="docutils literal notranslate"><span class="pre">SshSettings.host</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id16"><code class="docutils literal notranslate"><span class="pre">SshSettings.inline_ssh_env</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id17"><code class="docutils literal notranslate"><span class="pre">SshSettings.ssh_recovery_timeout</span></code></a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="biomero.html#module-biomero.eventsourcing">biomero.eventsourcing module</a><ul>
@@ -331,20 +353,20 @@
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.add_result"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.add_result()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.update_task_status"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.update_task_status()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.update_task_progress"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.update_task_progress()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id0"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.add_job_id()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id18"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.add_job_id()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.add_launcher_task"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.add_launcher_task()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id11"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.add_result()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id12"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.add_task_to_workflow()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id19"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.add_result()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id20"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.add_task_to_workflow()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.claim_launcher_task"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.claim_launcher_task()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.commit_open_transaction"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.commit_open_transaction()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id13"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.complete_task()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id14"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.complete_workflow()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id15"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.fail_task()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id16"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.fail_workflow()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id21"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.complete_task()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id22"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.complete_workflow()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id23"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.fail_task()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id24"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.fail_workflow()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.find_launcher_task"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.find_launcher_task()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.get_canonical_input_manifest"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.get_canonical_input_manifest()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.get_canonical_inputs"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.get_canonical_inputs()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id17"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.initiate_workflow()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id25"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.initiate_workflow()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.is_workflow_cancel_requested"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.is_workflow_cancel_requested()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.is_workflow_finished"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.is_workflow_finished()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.iter_workflow_tasks"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.iter_workflow_tasks()</span></code></a></li>
@@ -355,10 +377,10 @@
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.release_database_connections"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.release_database_connections()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.release_launcher_task"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.release_launcher_task()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="biomero.html#biomero.eventsourcing.WorkflowTracker.request_workflow_cancel"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.request_workflow_cancel()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id18"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.start_task()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id19"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.start_workflow()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id20"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.update_task_progress()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="biomero.html#id21"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.update_task_status()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id26"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.start_task()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id27"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.start_workflow()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id28"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.update_task_progress()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="biomero.html#id29"><code class="docutils literal notranslate"><span class="pre">WorkflowTracker.update_task_status()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="biomero.html#biomero.eventsourcing.is_launcher_task"><code class="docutils literal notranslate"><span class="pre">is_launcher_task()</span></code></a></li>

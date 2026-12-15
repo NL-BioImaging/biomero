@@ -117,7 +117,7 @@
 <span class="c1"># WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.</span>
 <span class="c1"># See the License for the specific language governing permissions and</span>
 <span class="c1"># limitations under the License.</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">List</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Tuple</span><span class="p">,</span> <span class="n">Any</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">List</span><span class="p">,</span> <span class="n">NamedTuple</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Tuple</span><span class="p">,</span> <span class="n">Any</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">UUID</span><span class="p">,</span> <span class="n">uuid4</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fabric</span><span class="w"> </span><span class="kn">import</span> <span class="n">Connection</span><span class="p">,</span> <span class="n">Result</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fabric.transfer</span><span class="w"> </span><span class="kn">import</span> <span class="n">Result</span> <span class="k">as</span> <span class="n">TransferResult</span>
@@ -211,6 +211,43 @@
 <span class="c1"># sbatch flags the image pull array sets itself; globals for them are ignored.</span>
 <span class="n">IMAGE_PULL_ARRAY_FLAGS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
     <span class="p">{</span><span class="s2">"array"</span><span class="p">,</span> <span class="s2">"output"</span><span class="p">,</span> <span class="s2">"error"</span><span class="p">,</span> <span class="s2">"job-name"</span><span class="p">,</span> <span class="s2">"export"</span><span class="p">})</span>
+
+
+<div class="viewcode-block" id="SshSettings"><a class="viewcode-back" href="../../biomero.html#biomero.slurm_client.SshSettings">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">SshSettings</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""SSH connection and recovery settings read from the configuration.</span>
+
+<span class="sd">    Attributes:</span>
+<span class="sd">        host (str): The SSH host alias of the Slurm cluster.</span>
+<span class="sd">        ssh_recovery_timeout (int): Window in seconds in which an interrupted</span>
+<span class="sd">            SSH operation is retried.</span>
+<span class="sd">        inline_ssh_env (bool): Whether environment variables are passed</span>
+<span class="sd">            inline in remote commands.</span>
+<span class="sd">    """</span>
+
+    <span class="n">host</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">ssh_recovery_timeout</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">inline_ssh_env</span><span class="p">:</span> <span class="nb">bool</span></div>
+
+
+<div class="viewcode-block" id="RemoteShallowerSettings"><a class="viewcode-back" href="../../biomero.html#biomero.slurm_client.RemoteShallowerSettings">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">RemoteShallowerSettings</span><span class="p">(</span><span class="n">NamedTuple</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Remote shallower helper settings read from the configuration.</span>
+
+<span class="sd">    Attributes:</span>
+<span class="sd">        remote_shallow_zarr (bool): Whether results are shallowed on Slurm.</span>
+<span class="sd">        remote_shallower_workers (int): Worker count of the helper job.</span>
+<span class="sd">        remote_shallower_partition (Optional[str]): Partition of the helper</span>
+<span class="sd">            job, or None for the default.</span>
+<span class="sd">        remote_shallower_mem (Optional[str]): Memory of the helper job, or</span>
+<span class="sd">            None for the default.</span>
+<span class="sd">        remote_shallower_time (Optional[str]): Time limit of the helper job,</span>
+<span class="sd">            or None for the default.</span>
+<span class="sd">    """</span>
+
+    <span class="n">remote_shallow_zarr</span><span class="p">:</span> <span class="nb">bool</span>
+    <span class="n">remote_shallower_workers</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">remote_shallower_partition</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+    <span class="n">remote_shallower_mem</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+    <span class="n">remote_shallower_time</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span></div>
 
 
 <div class="viewcode-block" id="SlurmJob"><a class="viewcode-back" href="../../biomero.html#biomero.slurm_client.SlurmJob">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">SlurmJob</span><span class="p">:</span>
@@ -560,6 +597,8 @@
     <span class="n">_DEFAULT_CONFIG_PATH_3</span> <span class="o">=</span> <span class="s2">"~/slurm-config.ini"</span>
     <span class="n">_DEFAULT_HOST</span> <span class="o">=</span> <span class="s2">"slurm"</span>
     <span class="n">_DEFAULT_INLINE_SSH_ENV</span> <span class="o">=</span> <span class="kc">True</span>
+    <span class="n">_DEFAULT_REMOTE_SHALLOW_ZARR</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">_DEFAULT_REMOTE_SHALLOWER_WORKERS</span> <span class="o">=</span> <span class="mi">1</span>
     <span class="n">_DEFAULT_SLURM_DATA_PATH</span> <span class="o">=</span> <span class="s2">"my-scratch/data"</span>
     <span class="n">_DEFAULT_SLURM_IMAGES_PATH</span> <span class="o">=</span> <span class="s2">"my-scratch/singularity_images/workflows"</span>
     <span class="n">_DEFAULT_SLURM_CONVERTERS_PATH</span> <span class="o">=</span> <span class="s2">"my-scratch/singularity_images/converters"</span>
@@ -912,8 +951,9 @@
                  <span class="n">image_pull_time</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
                  <span class="n">image_pull_concurrency</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
                  <span class="n">image_pull_partition</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-                 <span class="n">remote_shallow_zarr</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-                 <span class="n">remote_shallower_workers</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
+                 <span class="n">remote_shallow_zarr</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="n">_DEFAULT_REMOTE_SHALLOW_ZARR</span><span class="p">,</span>
+                 <span class="n">remote_shallower_workers</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span>
+                 <span class="n">_DEFAULT_REMOTE_SHALLOWER_WORKERS</span><span class="p">,</span>
                  <span class="n">remote_shallower_partition</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
                  <span class="n">remote_shallower_mem</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
                  <span class="n">remote_shallower_time</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2288,6 +2328,107 @@
         <span class="k">if</span> <span class="ow">not</span> <span class="n">r</span><span class="o">.</span><span class="n">ok</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">SSHException</span><span class="p">(</span><span class="n">r</span><span class="p">)</span></div>
 
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_parse_ssh_config</span><span class="p">(</span>
+            <span class="bp">cls</span><span class="p">,</span> <span class="n">configs</span><span class="p">:</span> <span class="n">configparser</span><span class="o">.</span><span class="n">ConfigParser</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">SshSettings</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Parse the SSH connection and recovery settings.</span>
+
+<span class="sd">        ``host`` and ``inline_ssh_env`` are read from ``[SSH]``;</span>
+<span class="sd">        ``ssh_recovery_timeout`` is read from ``[SLURM]`` and can be</span>
+<span class="sd">        overridden by its environment variable.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            configs (configparser.ConfigParser): The loaded configuration.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            SshSettings: The parsed settings, with defaults for missing</span>
+<span class="sd">                options.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="n">SshSettings</span><span class="p">(</span>
+            <span class="n">host</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
+                <span class="n">configs</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"SSH"</span><span class="p">,</span>
+                <span class="n">option</span><span class="o">=</span><span class="s2">"host"</span><span class="p">,</span>
+                <span class="n">default</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_DEFAULT_HOST</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">ssh_recovery_timeout</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
+                <span class="n">configs</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
+                <span class="n">option</span><span class="o">=</span><span class="s2">"ssh_recovery_timeout"</span><span class="p">,</span>
+                <span class="n">default</span><span class="o">=</span><span class="n">DEFAULT_SSH_RECOVERY_TIMEOUT</span><span class="p">,</span>
+                <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"ssh_recovery_timeout"</span><span class="p">)],</span>
+                <span class="n">value_type</span><span class="o">=</span><span class="nb">int</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">inline_ssh_env</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
+                <span class="n">configs</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"SSH"</span><span class="p">,</span>
+                <span class="n">option</span><span class="o">=</span><span class="s2">"inline_ssh_env"</span><span class="p">,</span>
+                <span class="n">default</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_DEFAULT_INLINE_SSH_ENV</span><span class="p">,</span>
+                <span class="n">value_type</span><span class="o">=</span><span class="nb">bool</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">)</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_parse_remote_shallower_config</span><span class="p">(</span>
+            <span class="bp">cls</span><span class="p">,</span> <span class="n">configs</span><span class="p">:</span> <span class="n">configparser</span><span class="o">.</span><span class="n">ConfigParser</span>
+            <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">RemoteShallowerSettings</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Parse the remote shallower helper settings from ``[SLURM]``.</span>
+
+<span class="sd">        Each option can be overridden by its environment variable. Empty</span>
+<span class="sd">        partition, memory and time values mean the Slurm default (None).</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            configs (configparser.ConfigParser): The loaded configuration.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            RemoteShallowerSettings: The parsed settings, with defaults for</span>
+<span class="sd">                missing options.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="n">RemoteShallowerSettings</span><span class="p">(</span>
+            <span class="n">remote_shallow_zarr</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
+                <span class="n">configs</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
+                <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallow_zarr"</span><span class="p">,</span>
+                <span class="n">default</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_DEFAULT_REMOTE_SHALLOW_ZARR</span><span class="p">,</span>
+                <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallow_zarr"</span><span class="p">)],</span>
+                <span class="n">value_type</span><span class="o">=</span><span class="nb">bool</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">remote_shallower_workers</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
+                <span class="n">configs</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
+                <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallower_workers"</span><span class="p">,</span>
+                <span class="n">default</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_DEFAULT_REMOTE_SHALLOWER_WORKERS</span><span class="p">,</span>
+                <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[</span>
+                    <span class="p">(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallower_workers"</span><span class="p">)],</span>
+                <span class="n">value_type</span><span class="o">=</span><span class="nb">int</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">remote_shallower_partition</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
+                <span class="n">configs</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
+                <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallower_partition"</span><span class="p">,</span>
+                <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[</span>
+                    <span class="p">(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallower_partition"</span><span class="p">)],</span>
+                <span class="n">empty_is_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">remote_shallower_mem</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
+                <span class="n">configs</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
+                <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallower_mem"</span><span class="p">,</span>
+                <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallower_mem"</span><span class="p">)],</span>
+                <span class="n">empty_is_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">remote_shallower_time</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
+                <span class="n">configs</span><span class="p">,</span>
+                <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
+                <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallower_time"</span><span class="p">,</span>
+                <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallower_time"</span><span class="p">)],</span>
+                <span class="n">empty_is_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">)</span>
+
 <div class="viewcode-block" id="SlurmClient.from_config"><a class="viewcode-back" href="../../biomero.html#biomero.slurm_client.SlurmClient.from_config">[docs]</a>    <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">from_config</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">configfile</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">''</span><span class="p">,</span>
                     <span class="n">init_slurm</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
@@ -2325,27 +2466,7 @@
 
         <span class="c1"># Read the required parameters from the configuration file,</span>
         <span class="c1"># fallback to defaults</span>
-        <span class="n">host</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
-            <span class="n">configs</span><span class="p">,</span>
-            <span class="n">section</span><span class="o">=</span><span class="s2">"SSH"</span><span class="p">,</span>
-            <span class="n">option</span><span class="o">=</span><span class="s2">"host"</span><span class="p">,</span>
-            <span class="n">default</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_DEFAULT_HOST</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">ssh_recovery_timeout</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
-            <span class="n">configs</span><span class="p">,</span>
-            <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
-            <span class="n">option</span><span class="o">=</span><span class="s2">"ssh_recovery_timeout"</span><span class="p">,</span>
-            <span class="n">default</span><span class="o">=</span><span class="n">DEFAULT_SSH_RECOVERY_TIMEOUT</span><span class="p">,</span>
-            <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"ssh_recovery_timeout"</span><span class="p">)],</span>
-            <span class="n">value_type</span><span class="o">=</span><span class="nb">int</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">inline_ssh_env</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
-            <span class="n">configs</span><span class="p">,</span>
-            <span class="n">section</span><span class="o">=</span><span class="s2">"SSH"</span><span class="p">,</span>
-            <span class="n">option</span><span class="o">=</span><span class="s2">"inline_ssh_env"</span><span class="p">,</span>
-            <span class="n">default</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_DEFAULT_INLINE_SSH_ENV</span><span class="p">,</span>
-            <span class="n">value_type</span><span class="o">=</span><span class="nb">bool</span><span class="p">,</span>
-        <span class="p">)</span>
+        <span class="n">ssh_settings</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_parse_ssh_config</span><span class="p">(</span><span class="n">configs</span><span class="p">)</span>
         <span class="n">slurm_data_path</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
             <span class="n">configs</span><span class="p">,</span>
             <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
@@ -2371,48 +2492,7 @@
             <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
             <span class="n">empty_is_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
         <span class="p">)</span>
-        <span class="n">remote_shallow_zarr</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
-            <span class="n">configs</span><span class="p">,</span>
-            <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
-            <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallow_zarr"</span><span class="p">,</span>
-            <span class="n">default</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
-            <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallow_zarr"</span><span class="p">)],</span>
-            <span class="n">value_type</span><span class="o">=</span><span class="nb">bool</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">remote_shallower_workers</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
-            <span class="n">configs</span><span class="p">,</span>
-            <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
-            <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallower_workers"</span><span class="p">,</span>
-            <span class="n">default</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-            <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[</span>
-                <span class="p">(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallower_workers"</span><span class="p">)],</span>
-            <span class="n">value_type</span><span class="o">=</span><span class="nb">int</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">remote_shallower_partition</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
-            <span class="n">configs</span><span class="p">,</span>
-            <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
-            <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallower_partition"</span><span class="p">,</span>
-            <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-            <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[</span>
-                <span class="p">(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallower_partition"</span><span class="p">)],</span>
-            <span class="n">empty_is_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">remote_shallower_mem</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
-            <span class="n">configs</span><span class="p">,</span>
-            <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
-            <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallower_mem"</span><span class="p">,</span>
-            <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-            <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallower_mem"</span><span class="p">)],</span>
-            <span class="n">empty_is_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="n">remote_shallower_time</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
-            <span class="n">configs</span><span class="p">,</span>
-            <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
-            <span class="n">option</span><span class="o">=</span><span class="s2">"remote_shallower_time"</span><span class="p">,</span>
-            <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-            <span class="n">env_vars</span><span class="o">=</span><span class="bp">cls</span><span class="o">.</span><span class="n">_CONFIG_ENV_VARS</span><span class="p">[(</span><span class="s2">"SLURM"</span><span class="p">,</span> <span class="s2">"remote_shallower_time"</span><span class="p">)],</span>
-            <span class="n">empty_is_none</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-        <span class="p">)</span>
+        <span class="n">shallower_settings</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_parse_remote_shallower_config</span><span class="p">(</span><span class="n">configs</span><span class="p">)</span>
         <span class="n">job_status_attempts</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_get_config_value</span><span class="p">(</span>
             <span class="n">configs</span><span class="p">,</span>
             <span class="n">section</span><span class="o">=</span><span class="s2">"SLURM"</span><span class="p">,</span>
@@ -2714,10 +2794,10 @@
 
         <span class="c1"># Create the SlurmClient object with the parameters read from</span>
         <span class="c1"># the config file</span>
-        <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">host</span><span class="o">=</span><span class="n">host</span><span class="p">,</span>
-                   <span class="n">ssh_recovery_timeout</span><span class="o">=</span><span class="n">ssh_recovery_timeout</span><span class="p">,</span>
+        <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">host</span><span class="o">=</span><span class="n">ssh_settings</span><span class="o">.</span><span class="n">host</span><span class="p">,</span>
+                   <span class="n">ssh_recovery_timeout</span><span class="o">=</span><span class="n">ssh_settings</span><span class="o">.</span><span class="n">ssh_recovery_timeout</span><span class="p">,</span>
                    <span class="n">slurm_lock_cmd</span><span class="o">=</span><span class="n">slurm_lock_cmd</span><span class="p">,</span>
-                   <span class="n">inline_ssh_env</span><span class="o">=</span><span class="n">inline_ssh_env</span><span class="p">,</span>
+                   <span class="n">inline_ssh_env</span><span class="o">=</span><span class="n">ssh_settings</span><span class="o">.</span><span class="n">inline_ssh_env</span><span class="p">,</span>
                    <span class="n">slurm_data_path</span><span class="o">=</span><span class="n">slurm_data_path</span><span class="p">,</span>
                    <span class="n">slurm_images_path</span><span class="o">=</span><span class="n">slurm_images_path</span><span class="p">,</span>
                    <span class="n">slurm_converters_path</span><span class="o">=</span><span class="n">slurm_converters_path</span><span class="p">,</span>
@@ -2739,11 +2819,14 @@
                    <span class="n">sqlalchemy_url</span><span class="o">=</span><span class="n">sqlalchemy_url</span><span class="p">,</span>
                    <span class="n">config_only</span><span class="o">=</span><span class="n">config_only</span><span class="p">,</span>
                    <span class="n">slurm_data_bind_path</span><span class="o">=</span><span class="n">slurm_data_bind_path</span><span class="p">,</span>
-                   <span class="n">remote_shallow_zarr</span><span class="o">=</span><span class="n">remote_shallow_zarr</span><span class="p">,</span>
-                   <span class="n">remote_shallower_workers</span><span class="o">=</span><span class="n">remote_shallower_workers</span><span class="p">,</span>
-                   <span class="n">remote_shallower_partition</span><span class="o">=</span><span class="n">remote_shallower_partition</span><span class="p">,</span>
-                   <span class="n">remote_shallower_mem</span><span class="o">=</span><span class="n">remote_shallower_mem</span><span class="p">,</span>
-                   <span class="n">remote_shallower_time</span><span class="o">=</span><span class="n">remote_shallower_time</span><span class="p">,</span>
+                   <span class="n">remote_shallow_zarr</span><span class="o">=</span><span class="n">shallower_settings</span><span class="o">.</span><span class="n">remote_shallow_zarr</span><span class="p">,</span>
+                   <span class="n">remote_shallower_workers</span><span class="o">=</span><span class="p">(</span>
+                       <span class="n">shallower_settings</span><span class="o">.</span><span class="n">remote_shallower_workers</span><span class="p">),</span>
+                   <span class="n">remote_shallower_partition</span><span class="o">=</span><span class="p">(</span>
+                       <span class="n">shallower_settings</span><span class="o">.</span><span class="n">remote_shallower_partition</span><span class="p">),</span>
+                   <span class="n">remote_shallower_mem</span><span class="o">=</span><span class="n">shallower_settings</span><span class="o">.</span><span class="n">remote_shallower_mem</span><span class="p">,</span>
+                   <span class="n">remote_shallower_time</span><span class="o">=</span><span class="p">(</span>
+                       <span class="n">shallower_settings</span><span class="o">.</span><span class="n">remote_shallower_time</span><span class="p">),</span>
                    <span class="n">job_status_attempts</span><span class="o">=</span><span class="n">job_status_attempts</span><span class="p">,</span>
                    <span class="n">job_status_retry_seconds</span><span class="o">=</span><span class="n">job_status_retry_seconds</span><span class="p">,</span>
                    <span class="n">slurm_conversion_partition</span><span class="o">=</span><span class="n">slurm_conversion_partition</span><span class="p">,</span>

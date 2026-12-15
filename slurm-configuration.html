@@ -510,6 +510,10 @@ compatibility.</p></li>
 that supports <code class="docutils literal notranslate"><span class="pre">-cnewer</span></code> and <code class="docutils literal notranslate"><span class="pre">-print</span> <span class="pre">-quit</span></code> (GNU findutils) on the
 cluster: it uses them to tell a partial filter match from an empty
 extraction.</p></li>
+<li><p>Extraction keeps only TIFF files and Zarr directories. It then checks that
+the top level of the archive holds a nonempty TIFF or a Zarr directory with
+metadata (<code class="docutils literal notranslate"><span class="pre">zarr.json</span></code>, or <code class="docutils literal notranslate"><span class="pre">.zgroup</span></code> and <code class="docutils literal notranslate"><span class="pre">.zattrs</span></code>); otherwise the
+transfer fails instead of starting a workflow without input.</p></li>
 </ul>
 <p>Use this when:</p>
 <ul class="simple">

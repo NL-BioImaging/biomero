@@ -386,6 +386,10 @@ Impact:
   that supports ``-cnewer`` and ``-print -quit`` (GNU findutils) on the
   cluster: it uses them to tell a partial filter match from an empty
   extraction.
+* Extraction keeps only TIFF files and Zarr directories. It then checks that
+  the top level of the archive holds a nonempty TIFF or a Zarr directory with
+  metadata (``zarr.json``, or ``.zgroup`` and ``.zattrs``); otherwise the
+  transfer fails instead of starting a workflow without input.
 
 Use this when:
 

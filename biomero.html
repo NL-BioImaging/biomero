@@ -1079,6 +1079,37 @@ given model.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="biomero.slurm_client.SlurmClient.get_input_validation_command">
+<span class="sig-name descname"><span class="pre">get_input_validation_command</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">zipfile</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="_modules/biomero/slurm_client.html#SlurmClient.get_input_validation_command"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.slurm_client.SlurmClient.get_input_validation_command" title="Permalink to this definition"></a></dt>
+<dd><p>Build a check that extraction left a usable image input.</p>
+<p>Archive tools can exit 0 although their member filters matched
+nothing, so <code class="docutils literal notranslate"><span class="pre">unpack_data</span></code> runs this check after extraction and a
+workflow never starts on an empty input folder. An input is usable
+when the top level of <code class="docutils literal notranslate"><span class="pre">data/in</span></code> (the top level of the archive)
+holds a nonempty TIFF, or a Zarr directory with root metadata
+(<code class="docutils literal notranslate"><span class="pre">zarr.json</span></code> for Zarr v3; <code class="docutils literal notranslate"><span class="pre">.zgroup</span></code> and <code class="docutils literal notranslate"><span class="pre">.zattrs</span></code> for Zarr v2).
+The names come from <code class="docutils literal notranslate"><span class="pre">ZARR_INPUT_PATTERNS</span></code> and
+<code class="docutils literal notranslate"><span class="pre">TIFF_INPUT_PATTERNS</span></code>, which also make up the default extraction
+filter.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>zipfile</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – The name of the extracted archive, without
+extension, as given to <code class="docutils literal notranslate"><span class="pre">unpack_data</span></code>.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><dl class="simple">
+<dt>A shell script that exits 0 at the first usable input and</dt><dd><p>otherwise prints an error and exits 1.</p>
+</dd>
+</dl>
+</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="biomero.slurm_client.SlurmClient.get_job_params">
 <span class="sig-name descname"><span class="pre">get_job_params</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">overrides</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><span class="pre">Dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">excluded</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_params</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Iterable" title="(in Python v3.15)"><span class="pre">Iterable</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.List" title="(in Python v3.15)"><span class="pre">List</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/biomero/slurm_client.html#SlurmClient.get_job_params"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.slurm_client.SlurmClient.get_job_params" title="Permalink to this definition"></a></dt>
 <dd><p>Merge job resources, the default partition and global sbatch flags.</p>
@@ -1310,7 +1341,8 @@ required directories for Slurm jobs.</p>
 Without extension.</p></li>
 <li><p><strong>filter_filetypes</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a><em>, </em><em>optional</em>) – A space-separated string
 containing the file extensions to extract from the zip file.
-E.g. defaults to “<a href="#id5"><span class="problematic" id="id6">*</span></a>.zarr <a href="#id7"><span class="problematic" id="id8">*</span></a>.ome.zarr <a href="#id9"><span class="problematic" id="id10">*</span></a>.tiff <a href="#id11"><span class="problematic" id="id12">*</span></a>.tif”.
+Defaults to <code class="docutils literal notranslate"><span class="pre">DEFAULT_INPUT_FILTER</span></code>
+(”<a href="#id5"><span class="problematic" id="id6">*</span></a>.zarr <a href="#id7"><span class="problematic" id="id8">*</span></a>.ome.zarr <a href="#id9"><span class="problematic" id="id10">*</span></a>.tiff <a href="#id11"><span class="problematic" id="id12">*</span></a>.tif”).
 Setting this argument to <cite>None</cite> will omit the file
 filter and extract all files.</p></li>
 </ul>
@@ -2019,6 +2051,10 @@ to set when running the command. Defaults to None.</p></li>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Result</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>UnexpectedExit</strong> – If the extraction failed or left no usable image
+    input (see <code class="docutils literal notranslate"><span class="pre">get_input_validation_command</span></code>).</p>
 </dd>
 </dl>
 </dd></dl>

@@ -202,6 +202,12 @@
 <span class="c1"># ``stale_if_error`` an expired one is served when GitHub fails (e.g. 429).</span>
 <span class="n">GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS</span> <span class="o">=</span> <span class="mi">24</span> <span class="o">*</span> <span class="mi">60</span> <span class="o">*</span> <span class="mi">60</span>
 <span class="n">GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS</span> <span class="o">=</span> <span class="mi">60</span> <span class="o">*</span> <span class="mi">60</span>
+<span class="c1"># Image inputs that ``unpack_data`` extracts from an input archive and then</span>
+<span class="c1"># requires at the top level of the input folder. ``*.zarr`` also matches</span>
+<span class="c1"># ``*.ome.zarr``.</span>
+<span class="n">ZARR_INPUT_PATTERNS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"*.zarr"</span><span class="p">,</span> <span class="s2">"*.ome.zarr"</span><span class="p">)</span>
+<span class="n">TIFF_INPUT_PATTERNS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"*.tiff"</span><span class="p">,</span> <span class="s2">"*.tif"</span><span class="p">)</span>
+<span class="n">DEFAULT_INPUT_FILTER</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">ZARR_INPUT_PATTERNS</span> <span class="o">+</span> <span class="n">TIFF_INPUT_PATTERNS</span><span class="p">)</span>
 <span class="c1"># Image pulls keep one status folder per submission below this folder of the</span>
 <span class="c1"># Slurm script path, plus a ``latest`` pointer to the newest one.</span>
 <span class="n">IMAGE_PULL_STATUS_DIR</span> <span class="o">=</span> <span class="s2">"image-pulls"</span>
@@ -3323,21 +3329,72 @@
 
 <span class="sd">        Returns:</span>
 <span class="sd">            Result: The result of the command.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            UnexpectedExit: If the extraction failed or left no usable image</span>
+<span class="sd">                input (see ``get_input_validation_command``).</span>
 <span class="sd">        """</span>
         <span class="n">unzip_cmd</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_unzip_command</span><span class="p">(</span><span class="n">zipfile</span><span class="p">)</span>
+        <span class="n">input_validation_cmd</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_input_validation_command</span><span class="p">(</span><span class="n">zipfile</span><span class="p">)</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unpacking </span><span class="si">{</span><span class="n">zipfile</span><span class="si">}</span><span class="s2"> on Slurm"</span><span class="p">)</span>
         <span class="n">zip_file</span> <span class="o">=</span> <span class="n">posixpath</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">slurm_data_path</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">zipfile</span><span class="si">}</span><span class="s2">.zip"</span><span class="p">)</span>
         <span class="n">unpacked_marker</span> <span class="o">=</span> <span class="n">posixpath</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">slurm_data_path</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">zipfile</span><span class="si">}{</span><span class="n">UNPACKED_MARKER_SUFFIX</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="c1"># Extract once: a repeated request after a lost connection must not</span>
         <span class="c1"># race the extraction that may still run. A zip uploaded again</span>
-        <span class="c1"># (newer than the marker) is extracted again.</span>
+        <span class="c1"># (newer than the marker) is extracted again. Archive tools can</span>
+        <span class="c1"># succeed although their filters matched nothing, so the extraction</span>
+        <span class="c1"># counts as done only when the input check passes: a failed check</span>
+        <span class="c1"># writes no marker, and a repeated request extracts again.</span>
         <span class="n">unpack_script</span> <span class="o">=</span> <span class="n">remote_scripts</span><span class="o">.</span><span class="n">run_once_script</span><span class="p">(</span>
-            <span class="n">unzip_cmd</span><span class="p">,</span> <span class="n">unpacked_marker</span><span class="p">,</span> <span class="n">stale_if_newer</span><span class="o">=</span><span class="p">[</span><span class="n">zip_file</span><span class="p">],</span>
+            <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">unzip_cmd</span><span class="si">}</span><span class="s2">) &amp;&amp; (</span><span class="si">{</span><span class="n">input_validation_cmd</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span> <span class="n">unpacked_marker</span><span class="p">,</span>
+            <span class="n">stale_if_newer</span><span class="o">=</span><span class="p">[</span><span class="n">zip_file</span><span class="p">],</span>
             <span class="n">reuse_message</span><span class="o">=</span><span class="s2">"Input already extracted"</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_run_locked</span><span class="p">(</span>
             <span class="n">unpack_script</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">unpacked_marker</span><span class="si">}</span><span class="s2">.lock"</span><span class="p">,</span>
             <span class="sa">f</span><span class="s2">"extract </span><span class="si">{</span><span class="n">zipfile</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">env</span><span class="o">=</span><span class="n">env</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="SlurmClient.get_input_validation_command"><a class="viewcode-back" href="../../biomero.html#biomero.slurm_client.SlurmClient.get_input_validation_command">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_input_validation_command</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">zipfile</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Build a check that extraction left a usable image input.</span>
+
+<span class="sd">        Archive tools can exit 0 although their member filters matched</span>
+<span class="sd">        nothing, so ``unpack_data`` runs this check after extraction and a</span>
+<span class="sd">        workflow never starts on an empty input folder. An input is usable</span>
+<span class="sd">        when the top level of ``data/in`` (the top level of the archive)</span>
+<span class="sd">        holds a nonempty TIFF, or a Zarr directory with root metadata</span>
+<span class="sd">        (``zarr.json`` for Zarr v3; ``.zgroup`` and ``.zattrs`` for Zarr v2).</span>
+<span class="sd">        The names come from ``ZARR_INPUT_PATTERNS`` and</span>
+<span class="sd">        ``TIFF_INPUT_PATTERNS``, which also make up the default extraction</span>
+<span class="sd">        filter.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            zipfile (str): The name of the extracted archive, without</span>
+<span class="sd">                extension, as given to ``unpack_data``.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            str: A shell script that exits 0 at the first usable input and</span>
+<span class="sd">                otherwise prints an error and exits 1.</span>
+<span class="sd">        """</span>
+        <span class="n">input_dir</span> <span class="o">=</span> <span class="n">shlex</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span>
+            <span class="n">posixpath</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">slurm_data_path</span><span class="p">,</span> <span class="n">zipfile</span><span class="p">,</span> <span class="s2">"data"</span><span class="p">,</span> <span class="s2">"in"</span><span class="p">))</span>
+        <span class="n">zarr_inputs</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s1">'"$input_dir"/</span><span class="si">{</span><span class="n">pattern</span><span class="si">}</span><span class="s1">'</span> <span class="k">for</span> <span class="n">pattern</span> <span class="ow">in</span> <span class="n">ZARR_INPUT_PATTERNS</span><span class="p">)</span>
+        <span class="n">tiff_inputs</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s1">'"$input_dir"/</span><span class="si">{</span><span class="n">pattern</span><span class="si">}</span><span class="s1">'</span> <span class="k">for</span> <span class="n">pattern</span> <span class="ow">in</span> <span class="n">TIFF_INPUT_PATTERNS</span><span class="p">)</span>
+        <span class="n">zarr_has_metadata</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="s1">'[ -s "$image/zarr.json" ] || '</span>
+            <span class="s1">'{ [ -s "$image/.zgroup" ] &amp;&amp; [ -s "$image/.zattrs" ]; }'</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"input_dir=</span><span class="si">{</span><span class="n">input_dir</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"for image in </span><span class="si">{</span><span class="n">zarr_inputs</span><span class="si">}</span><span class="s2">; do</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s1">'  if [ -d "$image" ] &amp;&amp; </span><span class="se">{{</span><span class="s1"> </span><span class="si">{</span><span class="n">zarr_has_metadata</span><span class="si">}</span><span class="s1">; </span><span class="se">}}</span><span class="s1">; then exit 0; fi</span><span class="se">\n</span><span class="s1">'</span>
+            <span class="s2">"done</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"for image in </span><span class="si">{</span><span class="n">tiff_inputs</span><span class="si">}</span><span class="s2">; do</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="s1">'  if [ -f "$image" ] &amp;&amp; [ -s "$image" ]; then exit 0; fi</span><span class="se">\n</span><span class="s1">'</span>
+            <span class="s2">"done</span><span class="se">\n</span><span class="s2">"</span>
+            <span class="s1">'echo "No usable image input in $input_dir after extraction: '</span>
+            <span class="s1">'expected a nonempty TIFF or a Zarr directory with metadata" &gt;&amp;2</span><span class="se">\n</span><span class="s1">'</span>
+            <span class="s2">"exit 1"</span><span class="p">)</span></div>
 
 <div class="viewcode-block" id="SlurmClient.generate_slurm_job_for_workflow"><a class="viewcode-back" href="../../biomero.html#biomero.slurm_client.SlurmClient.generate_slurm_job_for_workflow">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">generate_slurm_job_for_workflow</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span>
                                         <span class="n">workflow</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
@@ -5254,8 +5311,22 @@
         <span class="k">return</span> <span class="n">shlex</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">unzip_cmd</span><span class="p">)</span>
 
     <span class="nd">@staticmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_get_infozip_filter_args</span><span class="p">(</span><span class="n">filter_filetypes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Quote member filters and include files inside Zarr directories."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_get_member_filter_args</span><span class="p">(</span><span class="n">filter_filetypes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Build the archive member filters for 7-Zip and Info-ZIP extraction.</span>
+
+<span class="sd">        Each filter is shell-quoted, so the remote shell passes it to the</span>
+<span class="sd">        archive tool instead of expanding it against the files in its working</span>
+<span class="sd">        directory. A Zarr filter becomes ``&lt;name&gt;.zarr/*``, so it selects the</span>
+<span class="sd">        files inside the Zarr directories.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            filter_filetypes (Optional[str]): Space-separated member filters,</span>
+<span class="sd">                or None or empty to extract every member.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            str: The quoted filters, each preceded by a space, or an empty</span>
+<span class="sd">                string.</span>
+<span class="sd">        """</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">filter_filetypes</span><span class="p">:</span>
             <span class="k">return</span> <span class="s2">""</span>
 
@@ -5357,7 +5428,7 @@
         <span class="k">return</span> <span class="n">local_tmp_storage</span><span class="p">,</span> <span class="n">export_file</span><span class="p">,</span> <span class="n">result</span></div>
 
 <div class="viewcode-block" id="SlurmClient.get_unzip_command"><a class="viewcode-back" href="../../biomero.html#biomero.slurm_client.SlurmClient.get_unzip_command">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_unzip_command</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">zipfile</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-                          <span class="n">filter_filetypes</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"*.zarr *.ome.zarr *.tiff *.tif"</span>
+                          <span class="n">filter_filetypes</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">DEFAULT_INPUT_FILTER</span>
                           <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Generate a command string for unzipping a data archive and creating</span>
@@ -5368,7 +5439,8 @@
 <span class="sd">                Without extension.</span>
 <span class="sd">            filter_filetypes (str, optional): A space-separated string</span>
 <span class="sd">                containing the file extensions to extract from the zip file.</span>
-<span class="sd">                E.g. defaults to "*.zarr *.ome.zarr *.tiff *.tif".</span>
+<span class="sd">                Defaults to ``DEFAULT_INPUT_FILTER``</span>
+<span class="sd">                ("*.zarr *.ome.zarr *.tiff *.tif").</span>
 <span class="sd">                Setting this argument to `None` will omit the file</span>
 <span class="sd">                filter and extract all files.</span>
 
@@ -5379,7 +5451,7 @@
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_uses_infozip</span><span class="p">():</span>
             <span class="n">unzip_cmd</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_infozip_unzip_command</span><span class="p">()</span>
-            <span class="n">filter_args</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_infozip_filter_args</span><span class="p">(</span><span class="n">filter_filetypes</span><span class="p">)</span>
+            <span class="n">filter_args</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_member_filter_args</span><span class="p">(</span><span class="n">filter_filetypes</span><span class="p">)</span>
             <span class="n">extract_dir</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">slurm_data_path</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">zipfile</span><span class="si">}</span><span class="s2">/data/in"</span>
             <span class="n">marker_dir</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">slurm_data_path</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">zipfile</span><span class="si">}</span><span class="s2">/data"</span>
             <span class="n">unzip_args</span> <span class="o">=</span> <span class="p">(</span>
@@ -5403,7 +5475,8 @@
             <span class="sa">f</span><span class="s2">" </span><span class="se">\"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">slurm_data_path</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">zipfile</span><span class="si">}</span><span class="s2">/data/gt</span><span class="se">\"</span><span class="s2">;"</span>
             <span class="sa">f</span><span class="s2">" </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">slurm_zip_cmd</span><span class="si">}</span><span class="s2"> x -y"</span>
             <span class="sa">f</span><span class="s2">" -o</span><span class="se">\"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">slurm_data_path</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">zipfile</span><span class="si">}</span><span class="s2">/data/in</span><span class="se">\"</span><span class="s2">"</span>
-            <span class="sa">f</span><span class="s2">" </span><span class="se">\"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">slurm_data_path</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">zipfile</span><span class="si">}</span><span class="s2">.zip</span><span class="se">\"</span><span class="s2"> </span><span class="si">{</span><span class="n">filter_filetypes</span><span class="si">}</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">" </span><span class="se">\"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">slurm_data_path</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">zipfile</span><span class="si">}</span><span class="s2">.zip</span><span class="se">\"</span><span class="s2">"</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_member_filter_args</span><span class="p">(</span><span class="n">filter_filetypes</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>
 
         <span class="k">return</span> <span class="n">unzip_cmd</span></div>

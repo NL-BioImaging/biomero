@@ -174,6 +174,26 @@ def test_failed_claim_commit_is_raised_not_reported_as_claimed(
     assert tracker.repository.get(task_id).claimed_by == 'supervisor'
 
 
+def test_failed_release_commit_is_raised_not_reported_as_released(
+        tracking_database, monkeypatch):
+    make_client, observer = tracking_database
+    tracker = make_client(full=False).workflowTracker
+    workflow_id = tracker.initiate_workflow('failed release', '', 1, 1)
+    task_id = tracker.add_task_to_workflow(
+        workflow_id, RUN_WF_SCRIPT, 'test', [], {LAUNCHER_MARKER: 'test'})
+    assert tracker.claim_launcher_task(task_id, 'supervisor')
+
+    fail_next_commit(monkeypatch)
+    with pytest.raises(SQLAlchemyOperationalError):
+        tracker.release_launcher_task(task_id, 'supervisor')
+
+    assert 'LauncherReleased' not in [topic for _, topic in events(observer, task_id)]
+    assert tracker.repository.get(task_id).claimed_by == 'supervisor'
+    # The session was rolled back, so the next release goes through.
+    assert tracker.release_launcher_task(task_id, 'supervisor')
+    assert tracker.repository.get(task_id).claimed_by is None
+
+
 PROJECTIONS = (JobAccounting, JobProgress, WorkflowProgress, WorkflowAnalytics)
 
 

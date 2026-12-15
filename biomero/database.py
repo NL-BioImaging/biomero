@@ -573,15 +573,10 @@ class EngineManager:
         (``retry_on_database_conflict``), which saves its changes again.
 
         Raises:
-            Exception: The database error of the failed commit.
+            Exception: The database error of the failed commit, for the
+                caller (or retry_on_database_conflict) to log.
         """
-        try:
-            cls.commit()
-        except Exception:
-            # The caller (or retry_on_database_conflict) logs the error.
-            logger.debug("Commit failed and was rolled back; raising it so "
-                         "the caller does not take its changes as stored")
-            raise
+        cls.commit()
             
     @classmethod
     def close_engine(cls):

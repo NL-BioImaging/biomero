@@ -650,6 +650,23 @@ class WorkflowProgress(ViewProjection):
         logger.debug(f"[WFP] Status updated: wf_id={wf_id}, status={wfs.FAILED} -- {domain_event.__dict__}")
         self.update_view_table(wf_id)
 
+    @policy.register(WorkflowRun.CancelRequested)
+    @commit_after_event
+    def _(self, domain_event: WorkflowRun.CancelRequested,
+          process_event: ProcessingEvent) -> None:
+        """Show the workflow as cancelling until its run stops.
+
+        ``keep_stored_status`` keeps a workflow that already ended as it is.
+        """
+        wf_id = domain_event.originator_id
+        if not self.resolve_workflow(wf_id):
+            logger.warning(f"[WFP] CancelRequested event for unknown workflow: wf_id={wf_id}. Skipping status update.")
+            return
+
+        self.workflows[wf_id]["status"] = wfs.CANCELLING
+        logger.debug(f"[WFP] Status updated: wf_id={wf_id}, status={wfs.CANCELLING} -- {domain_event.__dict__}")
+        self.update_view_table(wf_id)
+
     @policy.register(WorkflowRun.TaskAdded)
     @commit_after_event
     def _(self, domain_event: WorkflowRun.TaskAdded,
@@ -793,7 +810,7 @@ class WorkflowProgress(ViewProjection):
             # final state that another process writes meanwhile is not lost.
             existing_row = session.query(WorkflowProgressView).filter_by(
                 workflow_id=wf_id).with_for_update().first()
-            if self.keep_final_row(wf_id, existing_row):
+            if self.keep_stored_status(wf_id, existing_row):
                 return
             session.merge(WorkflowProgressView(
                 workflow_id=wf_id,
@@ -809,14 +826,23 @@ class WorkflowProgress(ViewProjection):
         write_view_row(f"[WFP] workflow progress {wf_id}", write)
         logger.debug(f"[WFP] Wrote wf progress to view table: wf_id={wf_id} wf_info={workflow_info}")
 
-    def keep_final_row(self, wf_id: UUID,
-                       existing_row: Optional[WorkflowProgressView]) -> bool:
-        """Whether to keep a final row rather than write a non-final status.
+    def keep_stored_status(self, wf_id: UUID,
+                           existing_row: Optional[WorkflowProgressView]
+                           ) -> bool:
+        """Decide the status to write from the workflow's stored row.
 
-        A process that lags behind can still handle an older task event after
-        another process projected the workflow's completion or failure. That
-        event must not reopen the workflow in the view; the cached state takes
-        the row's final state over instead.
+        The handlers set the status an event implies; the stored row decides
+        whether it may replace the row's status, for this process and for a
+        process that lags behind another one:
+
+        - a final row is not reopened by a later or older event, such as a
+          task status or a cancel request that comes after the end;
+        - a CANCELLING row is not replaced by a task's phase: the run's last
+          steps (cancelling its Slurm jobs, failing its tasks) still report
+          statuses while it stops;
+        - a CANCELLING workflow that fails is written as CANCELLED.
+
+        A kept row's status and progress replace the cached ones.
 
         Args:
             wf_id (UUID): ID of the workflow.
@@ -824,17 +850,25 @@ class WorkflowProgress(ViewProjection):
                 current row, if any.
 
         Returns:
-            True if the row is final and the cached status is not, so the row
-            is kept.
+            True if the row is kept as it is.
         """
-        workflow_info = self.workflows[wf_id]
-        if (existing_row is None or existing_row.status not in wfs.FINAL
-                or workflow_info["status"] in wfs.FINAL):
+        if existing_row is None:
             return False
-        logger.debug(f"[WFP] Keeping final status {existing_row.status} of "
-                     f"workflow {wf_id}: not replacing it with "
-                     f"{workflow_info['status']} from an older event")
-        workflow_info["status"] = existing_row.status
+        workflow_info = self.workflows[wf_id]
+        stored, cached = existing_row.status, workflow_info["status"]
+        if stored == wfs.CANCELLING and cached == wfs.FAILED:
+            logger.debug(f"[WFP] Workflow {wf_id} was cancelling; writing "
+                         f"its failure as {wfs.CANCELLED}")
+            workflow_info["status"] = wfs.CANCELLED
+            return False
+        reopens_final = stored in wfs.FINAL and cached not in wfs.FINAL
+        hides_cancel = (stored == wfs.CANCELLING
+                        and cached not in wfs.FINAL + (wfs.CANCELLING,))
+        if not (reopens_final or hides_cancel):
+            return False
+        logger.debug(f"[WFP] Keeping status {stored} of workflow {wf_id}: "
+                     f"not replacing it with {cached}")
+        workflow_info["status"] = stored
         workflow_info["progress"] = existing_row.progress
         return True
 

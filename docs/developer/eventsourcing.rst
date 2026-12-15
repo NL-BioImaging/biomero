@@ -62,7 +62,7 @@ These are standard SQLAlchemy models defined in ``biomero.database``. Schema cha
 
 Views run inside the producer's ``save()``, so a view that cannot be updated must not fail the workflow after its event is stored. A database error while looking up or writing a view row (a missing table, a lost connection) is logged as a WARNING with its traceback, the shared session is rolled back, and the view misses that event until it is rebuilt (see below). A write conflict (``IntegrityError`` or a retryable conflict) is still raised so that ``retry_on_database_conflict`` can retry it. The engine uses ``pool_pre_ping`` so that stale pooled connections are replaced at checkout. The tracker's reads in ``is_workflow_finished``, ``is_workflow_cancel_requested`` and ``raise_if_cancel_requested`` are safe to repeat, so they use ``retry_on_database_conflict`` with ``DATABASE_READ_MAX_RETRIES`` and survive a short database restart; the error is raised when the retries are spent, so a cancel is never swallowed. The tracker's write commands keep the shorter conflict retry: replaying a write after a failure inside the same ``save()`` can duplicate events (see biomero#128).
 
-Every process with a ``SlurmClient`` (scripts, batch children, the detached worker) runs its own copy of the views, and the copies share one tracking position per view. A view therefore skips an event whose position another process has already recorded, before handling it or when event sourcing reports the position as recorded while recording it, and logs that at DEBUG. Skipping drops the view's cached state, which it then looks up again (in the tracker or its table). A conflict that the database reports while recording, or one for a position that nobody recorded, is still raised, so that ``retry_on_database_conflict`` rolls the session back. Because a lagging process can still handle an older task event after another process projected the workflow's end, ``WorkflowProgress`` reads the workflow's row with a lock (where the database supports it) and never replaces a ``DONE`` or ``FAILED`` row with a non-final status, whichever event (or replay) would write it.
+Every process with a ``SlurmClient`` (scripts, batch children, the detached worker) runs its own copy of the views, and the copies share one tracking position per view. A view therefore skips an event whose position another process has already recorded, before handling it or when event sourcing reports the position as recorded while recording it, and logs that at DEBUG. Skipping drops the view's cached state, which it then looks up again (in the tracker or its table). A conflict that the database reports while recording, or one for a position that nobody recorded, is still raised, so that ``retry_on_database_conflict`` rolls the session back. Because a lagging process can still handle an older task event after another process projected the workflow's end, ``WorkflowProgress`` reads the workflow's row with a lock (where the database supports it) and never replaces a final row (``DONE``, ``FAILED`` or ``CANCELLED``) with a non-final status, whichever event (or replay) would write it. The same check keeps a ``CANCELLING`` row (see below).
 
 Workflow phase and progress
 ---------------------------
@@ -80,6 +80,16 @@ status yet) and ``StatusUpdated``:
   95% for ``POSTPROCESSING``
 - ``SLURM_Run_Workflow.py`` and the batched script: ``RUNNING``, 50%
 - any other task (the user's workflow): ``JOB_`` plus the task status, 50%
+
+A cancel request (``WorkflowRun.CancelRequested``) shows the workflow as
+``CANCELLING``, keeping its progress. While it is cancelling, task events do not
+change its status, because the run still reports statuses while it stops. If
+the run then fails, the workflow shows ``CANCELLED`` instead of ``FAILED``; if
+it completes anyway, ``DONE``. A cancel request for a workflow that has already
+ended does not change it. ``workflow_status.FINAL`` is ``DONE``, ``FAILED``
+and ``CANCELLED``; ``CANCELLING`` is not final, so the detached supervisor
+still runs the workflow and its cancel. Workflows cancelled under 2.9.0 keep
+their ``FAILED`` row until the views are rebuilt (see below).
 
 The progress of a user's workflow task is interpolated between 50% and 90%.
 Before 2.9, a ``StatusUpdated`` of ``SLURM_Remote_Conversion.py`` was shown as
@@ -178,7 +188,8 @@ and such a launcher is free to claim.
 ``WorkflowRun.CancelRequested`` event. Whoever executes the workflow calls
 ``raise_if_cancel_requested`` between its steps; that raises
 ``WorkflowCancelled``, upon which the executor cancels the workflow's Slurm jobs
-with ``SlurmClient.cancel_slurm_jobs`` and fails the workflow.
+with ``SlurmClient.cancel_slurm_jobs`` and fails the workflow, which the
+progress view then shows as ``CANCELLED`` (see "Workflow phase and progress").
 ``WorkflowCancelled`` is a ``WorkflowInterrupted``, the base for "stop now"
 conditions (an executor that lost its claim raises its own subclass): stage
 handlers let any ``WorkflowInterrupted`` pass without failing their task, and

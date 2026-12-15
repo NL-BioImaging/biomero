@@ -20,6 +20,11 @@ from biomero.eventsourcing import WorkflowTracker
 from biomero.views import (JobAccounting, JobProgress, WorkflowAnalytics,
                            WorkflowProgress)
 
+# The user's workflow task and the Slurm job states it reports.
+USER_TASK_NAME = 'cellpose'
+JOB_STATE_RUNNING = 'RUNNING'
+JOB_STATE_CANCELLED = 'CANCELLED'
+
 
 def events(observer, aggregate_id):
     def identity(value):
@@ -212,6 +217,123 @@ def test_stale_status_does_not_overwrite_a_finished_workflow(tracking_database):
             WorkflowProgressView.workflow_id == workflow_id)).one()
     assert (row.status, row.progress) == (wfs.DONE, PROGRESS_DONE)
     assert cold.wfProgress.workflows[workflow_id]['status'] == wfs.DONE
+
+
+def start_user_task(tracker, workflow_id):
+    """Add and start the user's workflow task; it reports JOB_RUNNING."""
+    task_id = tracker.add_task_to_workflow(
+        workflow_id, USER_TASK_NAME, 'test', [], {})
+    tracker.start_task(task_id)
+    tracker.update_task_status(task_id, JOB_STATE_RUNNING)
+    return task_id
+
+
+def candidate_workflow_ids(observer):
+    """Workflows the detached supervisor would consider: not final."""
+    with observer.connect() as connection:
+        return [row.workflow_id for row in connection.execute(
+            WorkflowProgressView.__table__.select().where(
+                WorkflowProgressView.status.notin_(wfs.FINAL))).all()]
+
+
+def test_cancelled_run_shows_cancelling_then_cancelled(tracking_database):
+    make_client, observer = tracking_database
+    client = make_client()
+    tracker = client.workflowTracker
+    workflow_id = tracker.initiate_workflow('cancelled run', '', 1, 1)
+    task_id = start_user_task(tracker, workflow_id)
+    assert workflow_status(observer, workflow_id) == \
+        wfs.JOB_STATUS + JOB_STATE_RUNNING
+
+    tracker.request_workflow_cancel(workflow_id, 'Cancelled by alice')
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLING
+    assert workflow_id in candidate_workflow_ids(observer)
+    # What the run reports while it stops does not hide the cancel.
+    tracker.update_task_status(task_id, JOB_STATE_CANCELLED)
+    tracker.fail_task(task_id, 'Cancelled by alice')
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLING
+
+    tracker.fail_workflow(workflow_id, 'Cancelled by alice')
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLED
+    assert workflow_id not in candidate_workflow_ids(observer)
+
+    client.initialize_analytics_system(reset_tables=True)
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLED
+
+
+@pytest.mark.parametrize('end, expected_status', [
+    ('complete_workflow', wfs.DONE),
+    ('fail_workflow', wfs.FAILED),
+])
+def test_cancel_request_after_the_end_keeps_the_final_status(
+        tracking_database, end, expected_status):
+    make_client, observer = tracking_database
+    client = make_client()
+    tracker = client.workflowTracker
+    workflow_id = tracker.initiate_workflow('ended run', '', 1, 1)
+    start_user_task(tracker, workflow_id)
+    end_arguments = ('job failed',) if end == 'fail_workflow' else ()
+    getattr(tracker, end)(workflow_id, *end_arguments)
+
+    tracker.request_workflow_cancel(workflow_id, 'too late')
+
+    assert workflow_status(observer, workflow_id) == expected_status
+    client.initialize_analytics_system(reset_tables=True)
+    assert workflow_status(observer, workflow_id) == expected_status
+
+
+def test_run_that_completes_despite_a_cancel_request_is_done(
+        tracking_database):
+    make_client, observer = tracking_database
+    client = make_client()
+    tracker = client.workflowTracker
+    workflow_id = tracker.initiate_workflow('completed anyway', '', 1, 1)
+    start_user_task(tracker, workflow_id)
+    tracker.request_workflow_cancel(workflow_id, 'Cancelled by alice')
+
+    tracker.complete_workflow(workflow_id)
+
+    assert workflow_status(observer, workflow_id) == wfs.DONE
+
+
+def test_restarted_process_keeps_showing_the_cancel(tracking_database):
+    make_client, observer = tracking_database
+    initial = make_client()
+    workflow_id = initial.workflowTracker.initiate_workflow(
+        'cancel across restart', '', 1, 1)
+    task_id = start_user_task(initial.workflowTracker, workflow_id)
+    initial.workflowTracker.request_workflow_cancel(workflow_id, 'by alice')
+    EngineManager.remove_session()
+
+    cold = make_client()
+    assert workflow_id not in cold.wfProgress.workflows
+    cold.workflowTracker.update_task_status(task_id, JOB_STATE_CANCELLED)
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLING
+    cold.workflowTracker.fail_workflow(workflow_id, 'by alice')
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLED
+
+
+def test_process_that_missed_the_cancel_request_keeps_it(tracking_database):
+    make_client, observer = tracking_database
+    client = make_client()
+    tracker = client.workflowTracker
+    workflow_id = tracker.initiate_workflow('missed cancel', '', 1, 1)
+    task_id = start_user_task(tracker, workflow_id)
+    tracker.request_workflow_cancel(workflow_id, 'by alice')
+    # Another process projected the cancel request; this one's cached state
+    # still shows the run's phase.
+    cached = runner_projection(client, WorkflowProgress).workflows[workflow_id]
+    stale_status = wfs.JOB_STATUS + JOB_STATE_RUNNING
+    cached['status'] = stale_status
+
+    tracker.update_task_status(task_id, JOB_STATE_CANCELLED)
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLING
+    assert cached['status'] == wfs.CANCELLING
+
+    cached['status'] = stale_status
+    tracker.fail_workflow(workflow_id, 'by alice')
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLED
+    assert cached['status'] == wfs.CANCELLED
 
 
 def test_tracking_conflict_without_recorded_position_still_raises(

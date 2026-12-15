@@ -91,7 +91,8 @@ which you can also run by hand.
   [requirements](installation.md#slurm-requirements)).
 - **`SLURM_Cancel_Workflow.py`** (Cancel BIOMERO Workflow): requests
   cancellation of a running workflow, including detached ones, and cancels
-  its Slurm jobs. Only the workflow's owner or an administrator can use it.
+  its Slurm jobs. The workflow shows as `CANCELLING` until its run stops, then
+  as `CANCELLED`. Only the workflow's owner or an administrator can use it.
   Batched workflows that run inline (not detached) do not honour the request.
 - **`SLURM_Cownary.py`** (admin only): runs a fixed `lolcow` job to verify SSH,
   Slurm scheduling, shared storage and the container runtime end to end. It

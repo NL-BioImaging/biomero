@@ -1,6 +1,7 @@
 """Metadata views are a versioned rendering of the event store, not the store."""
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from itertools import count
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -488,7 +489,30 @@ def real_tracker(monkeypatch):
     EngineManager.close_engine()
 
 
-def test_legacy_rows_resolve_to_the_version_with_their_timestamp(real_tracker):
+@pytest.fixture
+def event_clock(monkeypatch):
+    """Return a function that pins the event-sourcing clock.
+
+    ``event_clock(step)`` makes each new event timestamp ``step`` seconds
+    later than the previous one; ``step=0`` gives every event the same
+    timestamp.
+    """
+    import eventsourcing.domain as es_domain
+
+    def set_clock(step: float) -> None:
+        base = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        ticks = count()
+        monkeypatch.setattr(
+            es_domain, "datetime_now_with_tzinfo",
+            lambda: base + timedelta(seconds=step * next(ticks)),
+        )
+
+    return set_clock
+
+
+def test_legacy_rows_resolve_to_the_version_with_their_timestamp(
+        real_tracker, event_clock):
+    event_clock(1)
     tracker = real_tracker
     workflow_id = tracker.initiate_workflow("wf", "BIOMERO 2.9.0", 1, 1)
     task_id = tracker.add_task_to_workflow(
@@ -505,6 +529,21 @@ def test_legacy_rows_resolve_to_the_version_with_their_timestamp(real_tracker):
     assert pinned[1].values["Status"] == legacy_rows[1].values["Status"]
     changes = plan_metadata_refresh(tracker, workflow_id, legacy_rows)
     assert changes[1].after.values["Status"] == legacy_rows[1].values["Status"]
+
+
+def test_legacy_rows_with_duplicate_timestamps_raise_ambiguous_error(
+        real_tracker, event_clock):
+    event_clock(0)
+    tracker = real_tracker
+    workflow_id = tracker.initiate_workflow("wf", "BIOMERO 2.9.0", 1, 1)
+    task_id = tracker.add_task_to_workflow(
+        workflow_id, "cisegmentation", "1.0", {"diameter": 5}, {})
+    legacy_rows = render_workflow_metadata(
+        tracker, workflow_id, revision_fields=False)
+    tracker.update_task_status(task_id, "DONE")
+
+    with pytest.raises(ValueError, match="Missing or ambiguous snapshot"):
+        resolve_metadata_versions(tracker, workflow_id, legacy_rows)
 
 
 # ------------------------------------------------------------------ #

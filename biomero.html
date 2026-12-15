@@ -1800,9 +1800,9 @@ Slurm Init script does.</p>
 connection, so every step inside it must be safe to repeat: it adopts
 the recorded job or submits through <code class="docutils literal notranslate"><span class="pre">submit_job_once</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">helper_image</span></code> is the helper image (<code class="docutils literal notranslate"><span class="pre">repository:tag</span></code>) that Slurm
-Init installed; the caller names it. When it is not installed, the
-results stay full and a WARNING tells the administrator to run Slurm
-Init; images are never installed during a workflow.</p>
+Init installed; the caller names it. When it is not installed, remote
+shallowing is skipped and a WARNING tells the administrator to run
+Slurm Init; images are never installed during a workflow.</p>
 <p><code class="docutils literal notranslate"><span class="pre">heartbeat</span></code> is a caller-owned no-argument callback invoked during
 job waits.</p>
 </dd></dl>
@@ -5120,8 +5120,9 @@ development version).</p>
 <dd><p>Shallow the workflow results on the cluster, or resume that work.</p>
 <p>Only initialization acquires container images. A rejected shallowing
 submission returns an empty-receipt report, and a helper image that is not
-installed returns None with a WARNING, so the caller retains the full
-results. Callers must not archive potentially incomplete output.</p>
+installed returns None with a WARNING; in both cases remote shallowing is
+skipped and the caller handles the results without it. Callers must not
+archive potentially incomplete output.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

@@ -2119,9 +2119,9 @@
 <span class="sd">        the recorded job or submits through ``submit_job_once``.</span>
 
 <span class="sd">        ``helper_image`` is the helper image (``repository:tag``) that Slurm</span>
-<span class="sd">        Init installed; the caller names it. When it is not installed, the</span>
-<span class="sd">        results stay full and a WARNING tells the administrator to run Slurm</span>
-<span class="sd">        Init; images are never installed during a workflow.</span>
+<span class="sd">        Init installed; the caller names it. When it is not installed, remote</span>
+<span class="sd">        shallowing is skipped and a WARNING tells the administrator to run</span>
+<span class="sd">        Slurm Init; images are never installed during a workflow.</span>
 
 <span class="sd">        ``heartbeat`` is a caller-owned no-argument callback invoked during</span>
 <span class="sd">        job waits.</span>

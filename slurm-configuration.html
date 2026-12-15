@@ -865,8 +865,9 @@ task is completed only after its output report has been validated.</p>
 acquisition requires <code class="docutils literal notranslate"><span class="pre">IMPORTER_ENABLED=true</span></code>, <code class="docutils literal notranslate"><span class="pre">BIOMERO_SHALLOW_ZARR=true</span></code> and
 the remote preference enabled. Runtime shallowing validates the
 installed image. It never downloads an image. When a new shallowing finds the
-helper image not installed, the workflow keeps its full results and core logs a
-WARNING asking the administrator to run <code class="docutils literal notranslate"><span class="pre">SLURM_Init_environment</span></code>. A task that
+helper image not installed, core skips remote shallowing and the importer
+shallows eligible results locally instead; core logs a WARNING asking the
+administrator to run <code class="docutils literal notranslate"><span class="pre">SLURM_Init_environment</span></code>. A task that
 already started and then finds its image missing raises a setup error instead,
 because its helper job may already have changed the results.</p>
 <p>Shallowing and recovery have distinct submission identities. Recorded job

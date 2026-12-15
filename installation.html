@@ -163,8 +163,9 @@ shallowing runs locally in the importer.</p></li>
 <li><p>Run <strong>Slurm Init</strong> to install the helper image, then <strong>Slurm Check Setup</strong>
 to verify it before submitting an analysis. The image is not configured:
 Slurm Init takes it from the installed <code class="docutils literal notranslate"><span class="pre">biomero-shallower</span></code> package and passes
-it to core. Workflow execution does not download a missing image; the
-workflow keeps its full results and logs a warning to run Slurm Init.</p></li>
+it to core. Workflow execution does not download a missing image; core skips
+remote shallowing, the importer shallows eligible results locally instead,
+and core logs a warning to run Slurm Init.</p></li>
 </ol>
 <p>For deployment settings and resource configuration, see the <a class="reference external" href="https://nl-bioimaging.github.io/NL-BIOMERO/master/sysadmin/remote-shallower.html#requirements-and-enablement">remote shallower installation guide</a>.</p>
 </section>

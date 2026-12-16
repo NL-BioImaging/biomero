@@ -32,9 +32,6 @@ IMPORT_RESULTS_SCRIPT = "SLURM_Import_Results.py"
 # Admin script that records a cancel request for a workflow. OMERO.biomero
 # launches it by this name (with the ``cancel_workflow`` params below).
 CANCEL_WORKFLOW_SCRIPT = "SLURM_Cancel_Workflow.py"
-# Script that reports how busy the Slurm CPU and GPU partitions are.
-# OMERO.biomero launches it by this name and reads its ``queue_load`` output.
-QUEUE_LOAD_SCRIPT = "SLURM_Queue_Load.py"
 # Name of the workflow task that records one remote shallower (helper) run.
 REMOTE_SHALLOWER_TASK_NAME = "_SLURM_Remote_Shallower"
 
@@ -70,6 +67,17 @@ INFRASTRUCTURE_TASK_PREFIXES = ("_slurm_", "slurm_", CONVERT_TASK_PREFIX)
 TASK_STATUS_CREATED = "CREATED"
 TASK_STATUS_UNKNOWN = "UNKNOWN"
 UNKNOWN_TASK_NAME = "unknown"
+
+# Cluster status (reachability, installed workflow versions and queue load),
+# checked by the worker every ``cluster_status_interval`` seconds and stored
+# in the tracking database. Its history is kept this many days by default.
+CLUSTER_STATUS_RETENTION_DAYS_DEFAULT = 30
+# A stored status older than this many intervals is stale: the worker has
+# stopped checking, so readers fall back to their own check.
+CLUSTER_STATUS_STALE_INTERVALS = 3
+# A request to check again is ignored when the stored status is younger than
+# this, so a refresh button cannot make the worker hammer the cluster.
+CLUSTER_STATUS_REFRESH_MIN_AGE_SECONDS = 10
 
 # Attempts of an operation that hit a database conflict (see
 # biomero.database.retry_on_database_conflict).
@@ -186,6 +194,10 @@ class slurm_env:
     BIOMERO_APPTAINER_CACHEDIR = "BIOMERO_APPTAINER_CACHEDIR"
     BIOMERO_ANALYTICS_REBUILD_START_TIME = "BIOMERO_ANALYTICS_REBUILD_START_TIME"
     BIOMERO_ANALYTICS_REBUILD_DAYS_AGO = "BIOMERO_ANALYTICS_REBUILD_DAYS_AGO"
+    BIOMERO_CLUSTER_STATUS_INTERVAL = "BIOMERO_CLUSTER_STATUS_INTERVAL"
+    BIOMERO_CLUSTER_STATUS_RETENTION_DAYS = (
+        "BIOMERO_CLUSTER_STATUS_RETENTION_DAYS"
+    )
     GPU_PARTITION = "GPU_PARTITION"
     GPU_GRES = "GPU_GRES"
     GPU_GPUS = "GPU_GPUS"
@@ -452,16 +464,17 @@ class cancel_workflow:
 
 
 class queue_load:
-    """Output of the queue load script (``QUEUE_LOAD_SCRIPT``).
+    """Keys of the queue load in the stored cluster status.
 
-    ``OUTPUT`` holds a JSON object with one entry per resource below: the
-    fields of ``slurm_client.PartitionLoad``, or null when no partition is
-    known for that resource.
+    The worker stores ``slurm_client.QueueLoad.as_dict()`` in the cluster
+    status record and OMERO.biomero reads it by these keys: ``CPU`` and
+    ``GPU`` hold the fields of a ``PartitionLoad`` (or null when no partition
+    is known), ``GRES`` a list with the fields of a ``GresLoad`` per type.
     """
 
-    OUTPUT = "Queue_Load"
     CPU = "cpu"
     GPU = "gpu"
+    GRES = "gres"
 
 
 class workflow_status:

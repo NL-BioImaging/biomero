@@ -431,6 +431,38 @@ Impact:
 * If the lock command is missing when an operation runs (shell exit code 127),
   the operation stops with an error that names ``slurm_lock_cmd``.
 
+Cluster status
+~~~~~~~~~~~~~~
+
+``cluster_status_interval`` sets how many seconds pass between checks of the
+cluster: whether it answers, which workflow versions are installed, and how
+busy the CPU and GPU partitions are (``SlurmClient.get_queue_load()``). The
+checks run in the NL-BIOMERO worker and are stored in the tracking database,
+with a history kept for ``cluster_status_retention_days`` days. Override them
+with ``BIOMERO_CLUSTER_STATUS_INTERVAL`` and
+``BIOMERO_CLUSTER_STATUS_RETENTION_DAYS``.
+
+Impact:
+
+* Empty, missing or ``0`` turns the checks off (the default); nothing is
+  stored and OMERO.biomero keeps its own status check. ``60`` is a good value.
+* The CPU partition is ``slurm_default_partition`` or the scheduler default;
+  the GPU partition is ``gpu_partition``. Free GPUs are counted per gres type
+  on the nodes of the GPU partition, and the types that ``gpu_gres``,
+  ``gpu_gpus``, global ``sbatch_`` parameters or workflow job parameters
+  request are marked.
+* Waiting jobs count only jobs pending for resources or priority. On clusters
+  that hide other users' jobs (``PrivateData``), they count BIOMERO's own jobs
+  only. The numbers are a hint, not a promise of a start time: limits such as
+  QoS and fair share also keep jobs waiting while nodes are idle.
+* Each check runs one ``sinfo`` and ``squeue`` call of fixed commands on the
+  cluster; the counting happens there, so the output stays small.
+
+What administrators enable and how it shows in the web interface is described
+in the `NL-BIOMERO administrator guide
+<https://nl-bioimaging.github.io/NL-BIOMERO/master/sysadmin/slurm-integration.html#cluster-status>`_. The stored tables
+are described in :doc:`developer/eventsourcing`.
+
 Analytics and Provenance Settings
 ----------------------------------
 
@@ -584,6 +616,8 @@ client-level options introduced, including:
 * ``slurm_zip_cmd``
 * ``analytics_rebuild_start_time``
 * ``analytics_rebuild_days_ago``
+* ``cluster_status_interval``
+* ``cluster_status_retention_days``
 
 
 Troubleshooting

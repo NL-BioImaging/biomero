@@ -16,17 +16,23 @@ from eventsourcing.utils import get_topic, clear_topic_cache
 import logging
 from sqlalchemy import (
     create_engine,
+    Boolean,
     Column,
     Integer,
+    JSON,
     String,
     DateTime,
     event,
     inspect,
 )
-from sqlalchemy.orm import sessionmaker, declarative_base, scoped_session
+from sqlalchemy.orm import Session, sessionmaker, declarative_base, scoped_session
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.exc import DBAPIError, OperationalError, IntegrityError
-from biomero.constants import DATABASE_CONFLICT_DEFAULT_RETRIES, slurm_env
+from biomero.constants import (
+    CLUSTER_STATUS_REFRESH_MIN_AGE_SECONDS, CLUSTER_STATUS_STALE_INTERVALS,
+    DATABASE_CONFLICT_DEFAULT_RETRIES, slurm_env)
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, NamedTuple, Optional
 import os
 import threading
 import time
@@ -305,32 +311,9 @@ class TaskExecution(Base):
         error_type (String, optional): Type of error encountered during
             execution, if any.
 
-        Migration warning:
-            Any schema change (columns, types, constraints, indexes)
-            must be captured in a new Alembic revision and applied to
-            the DB.
-
-                PowerShell (Windows):
-                        $env:SQLALCHEMY_URL = \
-                            'postgresql+psycopg2://USER:PASS@HOST:5432/DB'
-                        cd biomero/biomero
-                        alembic -c migrations/alembic.ini revision \
-                            --autogenerate -m "explain change"
-
-                        Bash (Linux/macOS):
-                                export SQLALCHEMY_URL= \
-                                    postgresql+psycopg2://USER:PASS@HOST:5432/DB
-                        cd biomero/biomero
-                        alembic -c migrations/alembic.ini revision \
-                            --autogenerate -m "explain change"
-
-                Alternatively run upgrade:
-                        alembic -c migrations/alembic.ini upgrade head
-
-                        Notes:
-                                - Version table: alembic_version_biomero
-                                - Only BIOMERO tables are included via env.py
-                                    include_object
+    Note: Schema changes are handled via event sourcing system rebuild.
+    Use SlurmClient.initialize_analytics_system(reset_tables=True) to
+    apply changes.
     """
     __tablename__ = 'biomero_task_execution'
 
@@ -343,7 +326,243 @@ class TaskExecution(Base):
     start_time = Column(DateTime, nullable=False)
     end_time = Column(DateTime, nullable=True)
     error_type = Column(String, nullable=True)
-    
+
+
+class ClusterStatusRecord(Base):
+    """SQLAlchemy model for the 'biomero_cluster_status' table.
+
+    The latest check of the Slurm cluster, in a single row (``id`` 1) that
+    the worker overwrites on every check. It is not built from events, so a
+    view rebuild (``reset_tables``) leaves it alone. Times are UTC without
+    time zone, like the other tables.
+
+    Attributes:
+        id (Integer): Always ``CLUSTER_STATUS_RECORD_ID``.
+        reachable (Boolean): Whether the cluster answered over SSH.
+        checked_at (DateTime): When the check started.
+        workflow_versions (JSON): Installed versions per workflow, newest
+            first; empty when the cluster was not reachable.
+        queue_load (JSON, optional): ``QueueLoad.as_dict()``, or null when it
+            could not be read.
+        refresh_requested_at (DateTime, optional): When a reader last asked
+            for a check before the interval is up. Only readers write it.
+    """
+    __tablename__ = 'biomero_cluster_status'
+
+    id = Column(Integer, primary_key=True)
+    reachable = Column(Boolean, nullable=False)
+    checked_at = Column(DateTime, nullable=False)
+    workflow_versions = Column(JSON, nullable=False)
+    queue_load = Column(JSON, nullable=True)
+    refresh_requested_at = Column(DateTime, nullable=True)
+
+
+class ClusterStatusHistory(Base):
+    """SQLAlchemy model for the 'biomero_cluster_status_history' table.
+
+    One row per cluster check, kept for ``cluster_status_retention_days``,
+    for charts of the queue load over time. The installed versions are left
+    out: they rarely change and are large.
+
+    Attributes:
+        id (Integer): Row number.
+        checked_at (DateTime): When the check started (UTC, indexed).
+        reachable (Boolean): Whether the cluster answered over SSH.
+        queue_load (JSON, optional): ``QueueLoad.as_dict()``, or null.
+    """
+    __tablename__ = 'biomero_cluster_status_history'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    checked_at = Column(DateTime, nullable=False, index=True)
+    reachable = Column(Boolean, nullable=False)
+    queue_load = Column(JSON, nullable=True)
+
+
+# The cluster status table holds a single row with this ID.
+CLUSTER_STATUS_RECORD_ID = 1
+
+
+class ClusterStatus(NamedTuple):
+    """A check of the Slurm cluster, as stored in the tracking database.
+
+    Attributes:
+        reachable (bool): Whether the cluster answered over SSH.
+        checked_at (datetime): When the check started, in UTC.
+        workflow_versions (Dict[str, List[str]]): Installed versions per
+            workflow, newest first.
+        queue_load (Optional[Dict[str, Any]]): ``QueueLoad.as_dict()``, or
+            None when it could not be read.
+        refresh_requested_at (Optional[datetime]): When a reader last asked
+            for an early check, in UTC.
+    """
+
+    reachable: bool
+    checked_at: datetime
+    workflow_versions: Dict[str, List[str]]
+    queue_load: Optional[Dict[str, Any]]
+    refresh_requested_at: Optional[datetime] = None
+
+
+def _utc_now() -> datetime:
+    """Return the current time in UTC, with time zone."""
+    return datetime.now(timezone.utc)
+
+
+def _as_stored_time(moment: datetime) -> datetime:
+    """Return a UTC time as the tables store it: without time zone."""
+    return moment.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _as_utc(stored: Optional[datetime]) -> Optional[datetime]:
+    """Return a stored time (UTC without time zone) with its time zone."""
+    return stored.replace(tzinfo=timezone.utc) if stored else None
+
+
+def read_cluster_status(session: Session) -> Optional[ClusterStatus]:
+    """Read the latest cluster status.
+
+    Readers without the table (a worker of an older release never created
+    it) get None, like readers before the first check.
+
+    Args:
+        session (Session): A session on the tracking database.
+
+    Returns:
+        Optional[ClusterStatus]: The latest status, or None if there is none.
+    """
+    table_name = ClusterStatusRecord.__tablename__
+    if not inspect(session.get_bind()).has_table(table_name):
+        logger.debug(f"No {table_name} table: no cluster status stored yet")
+        return None
+    record = session.get(ClusterStatusRecord, CLUSTER_STATUS_RECORD_ID)
+    if record is None or record.checked_at is None:
+        logger.debug("No cluster status stored yet")
+        return None
+    return ClusterStatus(
+        reachable=record.reachable,
+        checked_at=_as_utc(record.checked_at),
+        workflow_versions=record.workflow_versions or {},
+        queue_load=record.queue_load,
+        refresh_requested_at=_as_utc(record.refresh_requested_at))
+
+
+def store_cluster_status(session: Session, status: ClusterStatus,
+                         retention_days: int) -> None:
+    """Store a cluster check as the latest status and in the history.
+
+    A pending refresh request is kept: a reader may have asked for another
+    check while this one ran. History rows older than ``retention_days`` are
+    removed; with 0 no history is kept.
+
+    Args:
+        session (Session): A session on the tracking database.
+        status (ClusterStatus): The check to store.
+        retention_days (int): How many days of history to keep.
+    """
+    checked_at = _as_stored_time(status.checked_at)
+    record = session.get(ClusterStatusRecord, CLUSTER_STATUS_RECORD_ID)
+    if record is None:
+        record = ClusterStatusRecord(id=CLUSTER_STATUS_RECORD_ID)
+        session.add(record)
+    record.reachable = status.reachable
+    record.checked_at = checked_at
+    record.workflow_versions = status.workflow_versions
+    record.queue_load = status.queue_load
+    if retention_days > 0:
+        session.add(ClusterStatusHistory(
+            checked_at=checked_at, reachable=status.reachable,
+            queue_load=status.queue_load))
+    removed = session.query(ClusterStatusHistory).filter(
+        ClusterStatusHistory.checked_at
+        < checked_at - timedelta(days=max(retention_days, 0))
+    ).delete(synchronize_session=False)
+    session.commit()
+    logger.debug(f"Stored the cluster status of {checked_at:%Y-%m-%d %H:%M:%S} UTC; "
+                 f"removed {removed} history rows older than {retention_days} days")
+
+
+def request_cluster_status_refresh(
+        session: Session,
+        min_age_seconds: int = CLUSTER_STATUS_REFRESH_MIN_AGE_SECONDS) -> bool:
+    """Ask the worker to check the cluster before its interval is up.
+
+    The request is ignored while the stored status is younger than
+    ``min_age_seconds``, so repeated requests cannot hammer the cluster, and
+    when nothing is stored yet (the worker then checks on its own).
+
+    Args:
+        session (Session): A session on the tracking database.
+        min_age_seconds (int): The minimum age of the stored status.
+
+    Returns:
+        bool: True when the request was stored.
+    """
+    status = read_cluster_status(session)
+    if status is None:
+        logger.debug("Ignoring a cluster status refresh request: nothing "
+                     "stored yet, the worker checks on its own")
+        return False
+    now = _utc_now()
+    age_seconds = (now - status.checked_at).total_seconds()
+    if age_seconds < min_age_seconds:
+        logger.debug(f"Ignoring a cluster status refresh request: the status "
+                     f"is only {age_seconds:.0f}s old")
+        return False
+    record = session.get(ClusterStatusRecord, CLUSTER_STATUS_RECORD_ID)
+    record.refresh_requested_at = _as_stored_time(now)
+    session.commit()
+    logger.info(f"Requested a cluster status check; the stored status is "
+                f"{age_seconds:.0f}s old")
+    return True
+
+
+def cluster_status_is_due(status: Optional[ClusterStatus],
+                          interval_seconds: int,
+                          now: Optional[datetime] = None) -> bool:
+    """Whether the worker should check the cluster now.
+
+    Args:
+        status (Optional[ClusterStatus]): The stored status, if any.
+        interval_seconds (int): The configured check interval.
+        now (Optional[datetime]): The current time (UTC); defaults to now.
+
+    Returns:
+        bool: True when nothing is stored, the status is at least one
+        interval old, or a refresh was requested after the last check.
+    """
+    if status is None:
+        return True
+    now = now or _utc_now()
+    if (now - status.checked_at).total_seconds() >= interval_seconds:
+        return True
+    return bool(status.refresh_requested_at
+                and status.refresh_requested_at > status.checked_at)
+
+
+def cluster_status_is_current(status: Optional[ClusterStatus],
+                              interval_seconds: Optional[int],
+                              now: Optional[datetime] = None) -> bool:
+    """Whether a stored status can be shown instead of a reader's own check.
+
+    It cannot when checks are off, nothing is stored, or the status is older
+    than ``CLUSTER_STATUS_STALE_INTERVALS`` intervals (the worker stopped
+    checking).
+
+    Args:
+        status (Optional[ClusterStatus]): The stored status, if any.
+        interval_seconds (Optional[int]): The configured check interval;
+            None or 0 when checks are off.
+        now (Optional[datetime]): The current time (UTC); defaults to now.
+
+    Returns:
+        bool: True when the stored status is recent enough to show.
+    """
+    if not interval_seconds or status is None:
+        return False
+    now = now or _utc_now()
+    age_seconds = (now - status.checked_at).total_seconds()
+    return age_seconds <= CLUSTER_STATUS_STALE_INTERVALS * interval_seconds
+
 
 # Listen for SQLAlchemy actually creating one or more tables via create_all
 @event.listens_for(Base.metadata, "after_create")

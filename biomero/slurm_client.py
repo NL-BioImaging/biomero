@@ -39,7 +39,7 @@ import hashlib
 import json
 import string
 from biomero.constants import (
-    slurm_env, queue_load, TRUTHY_VALUES, LOCK_FILE_PATTERN, COMMAND_NOT_FOUND_EXIT_CODE, DEFAULT_SLURM_LOCK_CMD,
+    slurm_env, queue_load, CLUSTER_STATUS_RETENTION_DAYS_DEFAULT, TRUTHY_VALUES, LOCK_FILE_PATTERN, COMMAND_NOT_FOUND_EXIT_CODE, DEFAULT_SLURM_LOCK_CMD,
     DEFAULT_SSH_RECOVERY_TIMEOUT, LOCK_WAIT_SECONDS, REMOTE_BUSY_EXIT_CODE, SSH_AUTH_TIMEOUT_SECONDS,
     SSH_BANNER_TIMEOUT_SECONDS, SSH_CONNECT_TIMEOUT_SECONDS,
     SSH_KEEPALIVE_SECONDS, SUBMISSION_JOB_NAME_PREFIX,
@@ -54,7 +54,9 @@ from biomero.eventsourcing import (
     WorkflowTracker, NoOpWorkflowTracker, Task, WorkflowRun)
 from biomero.schema_parsers import DescriptorParserFactory
 from biomero.views import JobAccounting, JobProgress, WorkflowAnalytics, WorkflowProgress
-from biomero.database import EngineManager, EngineHolder, JobProgressView, JobView, TaskExecution, WorkflowProgressView
+from biomero.database import (
+    ClusterStatus, EngineManager, EngineHolder, JobProgressView, JobView, TaskExecution, WorkflowProgressView,
+    cluster_status_is_due, read_cluster_status, store_cluster_status)
 from eventsourcing.system import System, SingleThreadedRunner
 from eventsourcing.persistence import IntegrityError as ESIntegrityError
 from sqlalchemy.exc import IntegrityError
@@ -163,8 +165,10 @@ class PartitionLoad(NamedTuple):
         nodes_total (int): All nodes in the partition.
         cpus_idle (int): CPUs that no job uses.
         cpus_total (int): All CPUs in the partition.
-        pending_jobs (int): Jobs of all users waiting for this partition;
-            each task of a job array counts as one job.
+        pending_jobs (int): Jobs of all users waiting for resources or
+            priority in this partition; each task of a job array counts as
+            one job. On a cluster that hides other users' jobs
+            (``PrivateData``), only BIOMERO's own.
     """
 
     partition: str
@@ -174,6 +178,63 @@ class PartitionLoad(NamedTuple):
     cpus_idle: int
     cpus_total: int
     pending_jobs: int
+
+
+class GresLoad(NamedTuple):
+    """Free and total units of one generic resource (gres), such as GPUs.
+
+    Attributes:
+        gres (str): Name and type as in ``sbatch --gres``, for example
+            ``gpu:a100``, or only the name when the cluster gives no type.
+        free (int): Units no job uses, on nodes that accept jobs and have
+            CPUs left (idle or mixed).
+        total (int): All units on the nodes of the partition.
+        requested (bool): Whether BIOMERO's GPU settings or workflow job
+            parameters request this resource.
+    """
+
+    gres: str
+    free: int
+    total: int
+    requested: bool
+
+
+class QueueLoad(NamedTuple):
+    """How busy the cluster is for BIOMERO's CPU and GPU jobs.
+
+    Attributes:
+        cpu (Optional[PartitionLoad]): The CPU partition, or None if unknown.
+        gpu (Optional[PartitionLoad]): The GPU partition, or None when none is
+            configured or it is unknown.
+        gres (List[GresLoad]): Generic resources on the nodes where GPU jobs
+            run, per type.
+    """
+
+    cpu: Optional[PartitionLoad]
+    gpu: Optional[PartitionLoad]
+    gres: List[GresLoad]
+
+    def as_dict(self) -> Dict[str, Any]:
+        """Return the load as plain JSON-ready values, keyed by
+        ``constants.queue_load``."""
+        return {
+            queue_load.CPU: self.cpu._asdict() if self.cpu else None,
+            queue_load.GPU: self.gpu._asdict() if self.gpu else None,
+            queue_load.GRES: [entry._asdict() for entry in self.gres],
+        }
+
+
+class ClusterStatusSettings(NamedTuple):
+    """Cluster status check settings read from the configuration.
+
+    Attributes:
+        interval_seconds (Optional[int]): Seconds between checks, or None when
+            checks are off.
+        retention_days (int): Days of check history to keep; 0 keeps none.
+    """
+
+    interval_seconds: Optional[int]
+    retention_days: int
 
 
 class SlurmJob:
@@ -581,6 +642,10 @@ class SlurmClient(Connection):
             slurm_env.BIOMERO_REMOTE_SHALLOWER_MEM],
         ("SLURM", "remote_shallower_time"): [
             slurm_env.BIOMERO_REMOTE_SHALLOWER_TIME],
+        ("SLURM", "cluster_status_interval"): [
+            slurm_env.BIOMERO_CLUSTER_STATUS_INTERVAL],
+        ("SLURM", "cluster_status_retention_days"): [
+            slurm_env.BIOMERO_CLUSTER_STATUS_RETENTION_DAYS],
     }
     _OUT_SEP = "--split--"
     _VERSION_CMD = "ls -h \"{slurm_images_path}/{image_path}\" | grep -oP '(?<=\\-|\\_)(v.+|latest)(?=.simg|.sif)'"
@@ -596,12 +661,37 @@ class SlurmClient(Connection):
     # One line per partition: name (``*`` marks the scheduler default),
     # availability, nodes and CPUs as allocated/idle/other/total.
     _PARTITION_LOAD_CMD = 'sinfo --noheader --format="%P|%a|%F|%C"'
-    # The partitions of every pending job of all users, comma-separated when a
-    # job may start in several; --array lists each task of a job array.
+    # One line per node and partition with generic resources (GPUs): node,
+    # partition, configured and used gres, state. Wide fields so nothing is
+    # cut off; tr squeezes the padding and grep drops nodes without gres
+    # (its "|| :" keeps a cluster without any from failing the call).
+    _NODE_GRES_CMD = (
+        'sinfo --noheader --Node --Format="NodeHost:200|,Partition:200|,'
+        'Gres:500|,GresUsed:500|,StateCompact:50|"'
+        ' | tr -s " " | grep -v "(null)" || :')
+    # Pending jobs of all users counted per partition list and reason
+    # (``<count> <partitions>|<reason>``); --array lists each task of a job
+    # array. The done mark shows squeue completed, as the pipeline's exit
+    # status is that of uniq.
+    _SQUEUE_DONE_MARK = "squeue-done"
     _PENDING_JOBS_CMD = (
-        'squeue --noheader --array --states=PENDING --format="%P"')
+        '{ squeue --noheader --array --states=PENDING --format="%P|%r"'
+        f' && echo {_SQUEUE_DONE_MARK}; }} | sort | uniq -c')
+    # Pending reasons of jobs that wait in the queue for others (a jam);
+    # jobs that are held or wait for a dependency or a begin time do not.
+    _WAITING_REASONS = ("Resources", "Priority")
     _DEFAULT_PARTITION_MARK = "*"
     _PARTITION_UP = "up"
+    # Node states that leave CPUs for a new job; flags such as "~" (powered
+    # down) and "*" (not responding) follow the state.
+    _NODE_STATES_WITH_ROOM = ("idle", "mix")
+    _NODE_STATE_FLAGS = "*~#!%$@^-+"
+    # One gres entry: name, optional type and unit count (``gpu:a100:4``).
+    _GRES_ENTRY = re.compile(
+        r"^(?P<name>[^:]+)(?::(?P<type>[^:]+))?:(?P<count>\d+)$")
+    # The gres name of ``--gpus`` requests.
+    _GPU_GRES_NAME = "gpu"
+    _ECHO_CMD = 'echo " "'
     _JOB_STATUS_CMD = "sacct -n -o JobId,State,End -X -j {slurm_job_id}"
     # The job's current state at the controller; empty or an error once the
     # job left the queue.
@@ -2871,7 +2961,7 @@ class SlurmClient(Connection):
                 True if the validation is successful,
                 False otherwise.
         """
-        connected = self.run_read_only('echo " "').ok
+        connected = self.run_read_only(self._ECHO_CMD).ok
         if connected and validate_slurm_setup:
             try:
                 self.setup_slurm()
@@ -2880,48 +2970,79 @@ class SlurmClient(Connection):
                 return False
         return connected
 
-    def get_queue_load(self) -> Dict[str, Optional[PartitionLoad]]:
+    def get_queue_load(self) -> "QueueLoad":
         """Report how busy the CPU and GPU partitions of the cluster are.
 
         The CPU partition is ``slurm_default_partition``, or the scheduler's
         default partition when that is unset. The GPU partition is
         ``gpu_partition``; without one, GPU jobs share a partition with CPU
-        jobs and have no queue of their own to report. Per-workflow partition
-        overrides are not considered. Runs sinfo and squeue in one read-only
-        SSH call.
+        jobs and have no queue of their own to report. Generic resources
+        (such as GPUs) are counted on the nodes of the GPU partition, or of
+        the CPU partition without one. Per-workflow partition overrides are
+        not considered. Runs sinfo and squeue in one read-only SSH call of
+        fixed commands, which count on the cluster so the output stays small.
 
         Returns:
-            Dict[str, Optional[PartitionLoad]]: The load per resource, keyed
-                by ``queue_load.CPU`` and ``queue_load.GPU``; None when no
-                partition is configured or the cluster does not know it.
+            QueueLoad: The load per partition, and the generic resources.
 
         Raises:
             SSHException: If squeue failed. When only sinfo fails, no
-                partition is known and both loads are None.
+                partition or resource is known.
         """
-        partition_output, pending_output = self.run_commands_split_out(
-            [self._PARTITION_LOAD_CMD, self._PENDING_JOBS_CMD],
-            read_only=True, log_stdout=False)
-        pending_jobs = self._count_pending_jobs(pending_output)
+        partition_output, node_output, pending_output = (
+            self.run_commands_split_out(
+                [self._PARTITION_LOAD_CMD, self._NODE_GRES_CMD,
+                 self._PENDING_JOBS_CMD],
+                read_only=True, log_stdout=False))
+        pending_jobs = self._count_waiting_jobs(pending_output)
         loads, scheduler_default = self._parse_partition_load(
             partition_output, pending_jobs)
         cpu_partition = self.slurm_default_partition or scheduler_default
+        gres_partition = self.gpu_partition or cpu_partition
         logger.debug(
             f"Queue load: CPU partition {cpu_partition!r}, "
-            f"GPU partition {self.gpu_partition!r}")
-        return {
-            queue_load.CPU: self._partition_load_of(cpu_partition, loads),
-            queue_load.GPU: self._partition_load_of(self.gpu_partition, loads),
-        }
+            f"GPU partition {self.gpu_partition!r}, "
+            f"resources counted in {gres_partition!r}")
+        return QueueLoad(
+            cpu=self._partition_load_of(cpu_partition, loads),
+            gpu=self._partition_load_of(self.gpu_partition, loads),
+            gres=self._count_gres(node_output, gres_partition,
+                                  self._requested_gres()))
 
-    @staticmethod
-    def _count_pending_jobs(pending_output: str) -> Dict[str, int]:
-        """Count pending jobs per partition from squeue's partition lists."""
-        pending_jobs = {}
-        for line in pending_output.split():
-            for partition in line.split(","):
-                pending_jobs[partition] = pending_jobs.get(partition, 0) + 1
-        return pending_jobs
+    @classmethod
+    def _count_waiting_jobs(cls, pending_output: str) -> Dict[str, int]:
+        """Count the jobs that wait for resources or priority, per partition.
+
+        Pending jobs that wait for anything else (held, a dependency, a begin
+        time) are not a traffic jam and are not counted.
+
+        Args:
+            pending_output (str): Output of ``_PENDING_JOBS_CMD``: lines of
+                ``<count> <partitions>|<reason>``, and the done mark.
+
+        Returns:
+            Dict[str, int]: Waiting jobs per partition name.
+
+        Raises:
+            SSHException: If squeue did not complete (no done mark).
+        """
+        waiting_jobs = {}
+        squeue_completed = False
+        for line in pending_output.splitlines():
+            count, _, partitions_and_reason = line.strip().partition(" ")
+            if partitions_and_reason == cls._SQUEUE_DONE_MARK:
+                squeue_completed = True
+                continue
+            partitions, _, reason = partitions_and_reason.rpartition("|")
+            if not count.isdigit() or reason not in cls._WAITING_REASONS:
+                continue
+            for partition in partitions.split(","):
+                waiting_jobs[partition] = (
+                    waiting_jobs.get(partition, 0) + int(count))
+        if not squeue_completed:
+            raise SSHException(
+                f"squeue did not report the pending jobs: {pending_output!r}")
+        return waiting_jobs
 
     @classmethod
     def _parse_partition_load(
@@ -2931,7 +3052,7 @@ class SlurmClient(Connection):
 
         Args:
             partition_output (str): Output of ``_PARTITION_LOAD_CMD``.
-            pending_jobs (Dict[str, int]): Pending jobs per partition.
+            pending_jobs (Dict[str, int]): Waiting jobs per partition.
 
         Returns:
             Tuple[Dict[str, PartitionLoad], Optional[str]]: The load per
@@ -2974,6 +3095,265 @@ class SlurmClient(Connection):
                 "its queue load is not reported")
             return None
         return loads[partition]
+
+    @classmethod
+    def _count_gres(cls, node_output: str, partition: Optional[str],
+                    requested: List[Tuple[str, Optional[str]]]
+                    ) -> List["GresLoad"]:
+        """Count free and total generic resources per type in a partition.
+
+        Units count as free only on nodes that accept jobs and have CPUs left
+        (idle or mixed); a fully allocated, down or drained node has none.
+
+        Args:
+            node_output (str): Output of ``_NODE_GRES_CMD``.
+            partition (Optional[str]): The partition whose nodes count.
+            requested (List[Tuple[str, Optional[str]]]): The resources BIOMERO
+                requests, as (name, type or None for any type).
+
+        Returns:
+            List[GresLoad]: One entry per resource type, sorted by name.
+        """
+        totals, used_counts = {}, {}
+        for line in node_output.splitlines():
+            fields = [field.strip() for field in line.split("|")]
+            if len(fields) < 5:
+                continue
+            _, node_partition, gres, gres_used, state = fields[:5]
+            if node_partition.rstrip(cls._DEFAULT_PARTITION_MARK) != partition:
+                continue
+            node_accepts_jobs = (state.rstrip(cls._NODE_STATE_FLAGS)
+                                 in cls._NODE_STATES_WITH_ROOM)
+            node_used = cls._parse_gres(gres_used)
+            for gres_type, count in cls._parse_gres(gres).items():
+                free = count - node_used.get(gres_type, 0)
+                totals[gres_type] = totals.get(gres_type, 0) + count
+                used_counts[gres_type] = (used_counts.get(gres_type, 0)
+                                          + (count - free if node_accepts_jobs
+                                             else count))
+        return [GresLoad(gres=gres_type,
+                         free=totals[gres_type] - used_counts[gres_type],
+                         total=totals[gres_type],
+                         requested=cls._gres_is_requested(gres_type,
+                                                          requested))
+                for gres_type in sorted(totals)]
+
+    @classmethod
+    def _parse_gres(cls, gres_field: str) -> Dict[str, int]:
+        """Parse a sinfo gres field into units per ``name[:type]``.
+
+        Args:
+            gres_field (str): For example ``gpu:a100:4(S:0-1),gpu:v100:2``.
+
+        Returns:
+            Dict[str, int]: For example ``{"gpu:a100": 4, "gpu:v100": 2}``.
+        """
+        counts = {}
+        # Drop the socket and index details in parentheses first: they may
+        # contain commas themselves.
+        without_details = re.sub(r"\([^)]*\)", "", gres_field)
+        for entry in without_details.split(","):
+            match = cls._GRES_ENTRY.match(entry.strip())
+            if not match:
+                continue
+            gres_type = ":".join(
+                part for part in (match["name"], match["type"]) if part)
+            counts[gres_type] = counts.get(gres_type, 0) + int(match["count"])
+        return counts
+
+    def _requested_gres(self) -> List[Tuple[str, Optional[str]]]:
+        """Return the generic resources the GPU settings and workflows request.
+
+        Reads ``gpu_gres``, ``gpu_gpus``, the global ``sbatch_`` parameters
+        and each workflow's job parameters (``--gres`` and ``--gpus``).
+
+        Returns:
+            List[Tuple[str, Optional[str]]]: (name, type or None for any).
+        """
+        gres_requests = [self.gpu_gres] if self.gpu_gres else []
+        gpus_requests = [self.gpu_gpus] if self.gpu_gpus else []
+        job_params = list(self.slurm_global_job_params)
+        for params in (self.slurm_model_jobs_params or {}).values():
+            job_params.extend(params)
+        for param in job_params:
+            flag, _, value = param.strip().partition("=")
+            if flag == "--gres":
+                gres_requests.append(value)
+            elif flag == "--gpus":
+                gpus_requests.append(value)
+        requested = []
+        for request in gres_requests:
+            for entry in request.split(","):
+                name, _, gres_type = self._strip_gres_count(
+                    entry.strip().removeprefix("gres/")).partition(":")
+                requested.append((name, gres_type or None))
+        for request in gpus_requests:
+            for entry in request.split(","):
+                requested.append(
+                    (self._GPU_GRES_NAME,
+                     self._strip_gres_count(entry.strip()) or None))
+        return requested
+
+    @staticmethod
+    def _strip_gres_count(request: str) -> str:
+        """Drop the unit count from a resource request (``gpu:a100:2``)."""
+        return re.sub(r"(^|:)\d+$", "", request)
+
+    @staticmethod
+    def _gres_is_requested(gres_type: str,
+                           requested: List[Tuple[str, Optional[str]]]
+                           ) -> bool:
+        """Whether a request can use a resource type (``gpu:a100``).
+
+        A request without a type can use every type of its name; a request
+        with a type cannot use units the cluster lists without one.
+        """
+        name, _, node_type = gres_type.partition(":")
+        return any(requested_name == name
+                   and (requested_type is None or requested_type == node_type)
+                   for requested_name, requested_type in requested)
+
+    @classmethod
+    def read_cluster_status_settings(
+            cls, configfile: str = '') -> ClusterStatusSettings:
+        """Read the cluster status settings from the configuration.
+
+        Cheap enough to call on every round of a polling loop, so changes in
+        the admin interface apply without a restart.
+
+        Args:
+            configfile (str): An extra configuration file; see
+                ``load_config``.
+
+        Returns:
+            ClusterStatusSettings: The parsed settings.
+        """
+        return cls._parse_cluster_status_config(cls.load_config(configfile))
+
+    @classmethod
+    def _parse_cluster_status_config(
+            cls, configs: configparser.ConfigParser) -> ClusterStatusSettings:
+        """Parse the cluster status settings from ``[SLURM]``.
+
+        An empty, missing or zero interval turns the checks off. Each option
+        can be overridden by its environment variable.
+
+        Args:
+            configs (configparser.ConfigParser): The loaded configuration.
+
+        Returns:
+            ClusterStatusSettings: The parsed settings.
+        """
+        interval_seconds = cls._get_config_value(
+            configs,
+            section="SLURM",
+            option="cluster_status_interval",
+            default=None,
+            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "cluster_status_interval")],
+            value_type=int,
+            empty_is_none=True,
+        )
+        retention_days = cls._get_config_value(
+            configs,
+            section="SLURM",
+            option="cluster_status_retention_days",
+            default=CLUSTER_STATUS_RETENTION_DAYS_DEFAULT,
+            env_vars=cls._CONFIG_ENV_VARS[
+                ("SLURM", "cluster_status_retention_days")],
+            value_type=int,
+            empty_is_none=True,
+        )
+        return ClusterStatusSettings(
+            interval_seconds=(interval_seconds
+                              if interval_seconds and interval_seconds > 0
+                              else None),
+            retention_days=max(retention_days, 0))
+
+    def refresh_cluster_status_if_due(
+            self, settings: ClusterStatusSettings) -> bool:
+        """Check the cluster and store the result, if a check is due.
+
+        A check is due when nothing is stored, the stored status is one
+        interval old, or a reader requested a refresh after it. The status is
+        stored in the tracking database, with its history (see
+        ``biomero.database.store_cluster_status``).
+
+        Args:
+            settings (ClusterStatusSettings): The cluster status settings,
+                from ``read_cluster_status_settings``.
+
+        Returns:
+            bool: True when the cluster was checked and the result stored.
+        """
+        if not settings.interval_seconds:
+            logger.debug("Cluster status checks are off "
+                         "(no cluster_status_interval)")
+            return False
+        session = EngineManager.get_session()
+        stored_status = read_cluster_status(session)
+        if not cluster_status_is_due(stored_status, settings.interval_seconds):
+            logger.debug("Cluster status is recent; no check due")
+            return False
+        status = self.check_cluster_status()
+        store_cluster_status(session, status, settings.retention_days)
+        self._log_cluster_status(stored_status, status)
+        return True
+
+    def check_cluster_status(self) -> ClusterStatus:
+        """Check whether the cluster answers, its workflows and its queues.
+
+        Never raises for the cluster: an unreachable cluster is reported as
+        such, and versions or queue load that cannot be read are left empty,
+        with a warning.
+
+        Returns:
+            ClusterStatus: The result, timed at the start of the check.
+        """
+        checked_at = datetime.now(timezone.utc)
+        if not self._cluster_answers():
+            return ClusterStatus(reachable=False, checked_at=checked_at,
+                                 workflow_versions={}, queue_load=None)
+        try:
+            workflow_versions, _ = self.get_all_image_versions_and_data_files()
+        except Exception as error:
+            logger.warning(f"Could not list the installed workflow versions: "
+                           f"{error}")
+            workflow_versions = {}
+        try:
+            queue_load_dict = self.get_queue_load().as_dict()
+        except Exception as error:
+            logger.warning(f"Could not read the queue load: {error}")
+            queue_load_dict = None
+        return ClusterStatus(reachable=True, checked_at=checked_at,
+                             workflow_versions=workflow_versions,
+                             queue_load=queue_load_dict)
+
+    def _cluster_answers(self) -> bool:
+        """Run a trivial command once, without waiting for SSH to recover.
+
+        ``validate()`` would retry for the whole SSH recovery window, so an
+        unreachable cluster would only be reported after many minutes.
+        """
+        try:
+            return self.run(self._ECHO_CMD, hide=True, warn=True).ok
+        except Exception as error:
+            logger.warning(f"The Slurm cluster does not answer: {error}")
+            return False
+
+    @staticmethod
+    def _log_cluster_status(previous: Optional[ClusterStatus],
+                            status: ClusterStatus) -> None:
+        """Log a check: at INFO when reachability changed or it was asked for."""
+        reachability = "reachable" if status.reachable else "not reachable"
+        changed = previous is None or previous.reachable != status.reachable
+        requested = bool(previous and previous.refresh_requested_at
+                         and previous.refresh_requested_at
+                         > previous.checked_at)
+        level = logging.INFO if changed or requested else logging.DEBUG
+        logger.log(level, f"Checked the Slurm cluster: {reachability}, "
+                          f"{len(status.workflow_versions)} workflows, queue "
+                          f"load {'read' if status.queue_load else 'unknown'}"
+                          f"{' (requested)' if requested else ''}")
 
     def get_recent_log_command(self, log_file: str, n: int = 10) -> str:
         """

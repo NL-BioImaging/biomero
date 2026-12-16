@@ -1296,6 +1296,11 @@ class SlurmClient(Connection):
 
         self.init_workflows()
 
+        # from_config resolved ini and environment; a directly constructed
+        # client without a URL falls back to the environment variable. Set
+        # for config-only clients too: they can store the cluster status.
+        self.sqlalchemy_url = (
+            sqlalchemy_url or os.getenv(slurm_env.SQLALCHEMY_URL))
         if not config_only:
             self.validate(validate_slurm_setup=init_slurm)
 
@@ -1307,13 +1312,10 @@ class SlurmClient(Connection):
             self.enable_workflow_analytics = enable_workflow_analytics
 
             # Initialize the analytics system
-            # from_config resolved ini and environment; a directly constructed
-            # client without a URL falls back to the environment variable.
-            self.sqlalchemy_url = (
-                sqlalchemy_url or os.getenv(slurm_env.SQLALCHEMY_URL))
             self.initialize_analytics_system(reset_tables=init_slurm)
         else:
-            logger.warning("Setup SlurmClient for config only")
+            # A normal path (OMERO.web, the cluster status monitor).
+            logger.debug("Setup SlurmClient for config only")
 
     def _apptainer_pull_env_prefix(self) -> str:
         """Return shell env assignments for Apptainer/Singularity pull/build commands."""
@@ -3281,8 +3283,11 @@ class SlurmClient(Connection):
 
         A check is due when nothing is stored, the stored status is one
         interval old, or a reader requested a refresh after it. The status is
-        stored in the tracking database, with its history (see
-        ``biomero.database.store_cluster_status``).
+        stored in the tracking database (``sqlalchemy_url``), with its history
+        (see ``biomero.database.store_cluster_status``). Works on a
+        config-only client too, which a long-running caller should use: it
+        is created without contacting the cluster, so an outage is stored as
+        such at the first check.
 
         Args:
             settings (ClusterStatusSettings): The cluster status settings,
@@ -3290,11 +3295,21 @@ class SlurmClient(Connection):
 
         Returns:
             bool: True when the cluster was checked and the result stored.
+
+        Raises:
+            ValueError: If no tracking database is configured.
         """
         if not settings.interval_seconds:
             logger.debug("Cluster status checks are off "
                          "(no cluster_status_interval)")
             return False
+        if not self.sqlalchemy_url:
+            raise ValueError("Storing the cluster status needs the tracking "
+                             "database: set sqlalchemy_url or SQLALCHEMY_URL")
+        # Registers this client as a user of the engine (once; released when
+        # its ``with`` block ends), creating any missing tables.
+        EngineManager.acquire(self._engine_token,
+                              sqlalchemy_url=self.sqlalchemy_url)
         session = EngineManager.get_session()
         try:
             stored_status = read_cluster_status(session)

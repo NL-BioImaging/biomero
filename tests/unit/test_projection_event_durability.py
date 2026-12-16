@@ -2,13 +2,20 @@
 
 import itertools
 import logging
+import threading
+import time
+from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 import pytest
+from biomero_schema.zarr import CanonicalInput, CanonicalZarrSource, PixelIdentity
 from eventsourcing.persistence import IntegrityError as EventSourcingIntegrityError
 from eventsourcing.persistence import Tracking
+from fabric import Result
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError as SQLAlchemyIntegrityError
+from sqlalchemy.exc import OperationalError as SQLAlchemyOperationalError
+from sqlalchemy.orm import Session
 
 from biomero.constants import (IMAGE_IMPORT_SCRIPT, IMPORT_RESULTS_SCRIPT,
                                LAUNCHER_MARKER, LEGACY_CLAIMED_STATUS,
@@ -109,6 +116,366 @@ def test_cold_analytics_lookup_preserves_task_event(
         assert projected.end_time is not None
     if event_name == 'TaskFailed':
         assert projected.error_type == 'task failed'
+
+
+# Database messages of a failed commit: a serialization failure, which
+# ``retry_on_database_conflict`` retries, and a lost connection, which it
+# raises at once.
+CONFLICT_MESSAGE = 'could not serialize access due to concurrent update'
+CONNECTION_LOST_MESSAGE = 'server closed the connection unexpectedly'
+
+
+def stored_topics(observer):
+    """The event names of every stored event, in the order they were stored."""
+    with observer.connect() as connection:
+        return [row.topic.rsplit('.', 1)[-1] for row in connection.execute(text(
+            'SELECT topic FROM workflowtracker_events ORDER BY id'))]
+
+
+def fail_first_commit(monkeypatch, message, armed=lambda: True):
+    """Make the first armed commit of any session fail, as a database can.
+
+    Patches the ``Session`` class, not the scoped session: ``write_view_row``
+    commits the session it was handed, past the scoped registry.
+    ``EngineManager.commit`` rolls the session back, discarding what was
+    saved but not committed.
+
+    Args:
+        message (str): The database's message for the failed commit.
+        armed (Callable): Whether a commit may fail now.
+
+    Returns:
+        dict: ``{'raised': n}``, the number of failures raised.
+    """
+    commit = Session.commit
+    raised = {'raised': 0}
+
+    def commit_or_fail(session):
+        if raised['raised'] == 0 and armed():
+            raised['raised'] += 1
+            raise SQLAlchemyOperationalError('COMMIT', {}, Exception(message))
+        return commit(session)
+
+    monkeypatch.setattr(Session, 'commit', commit_or_fail)
+    return raised
+
+
+def canonical_input():
+    """One canonical input of an image, as the export task records it."""
+    identity = PixelIdentity(
+        node_path='.', role='image', iscc_code='ISCC:KPIXEL',
+        data_code='ISCC:GDATA', instance_code='ISCC:IINSTANCE',
+        tool_version='0.1.0', imagewalk_revision='draft-2026-06',
+        shape=(1, 1, 1, 16, 16), dtype='uint16',
+        axes=('t', 'c', 'z', 'y', 'x'))
+    source = CanonicalZarrSource(
+        storage_root='group-1-data',
+        relative_path='.processed/Image-3207.g1.ome.zarr', node_path='.',
+        source_object_type='Image', source_object_id=3207,
+        source_generation=1, interchange_profile='ngff-0.4-zarr-v2',
+        pixel_identity=identity, pixel_identity_origin='raw',
+        canonical_pixel_verified=True)
+    return CanonicalInput(ordinal=0, selected_object_type='Image',
+                          selected_object_id=3207, source=source)
+
+
+def sbatch_result():
+    """The Fabric result of an ``sbatch`` call, as the tracker stores it."""
+    return Result(connection=None, command='sbatch job.sh', exited=0,
+                  stdout='Submitted batch job 4242\n', stderr='')
+
+
+# Every write command of the tracker that retries on a database conflict:
+# how to call it on a workflow and its task, and the events it stores.
+WRITE_COMMANDS = {
+    'initiate_workflow': (
+        lambda tracker, workflow_id, task_id:
+            tracker.initiate_workflow('another', '', 1, 1),
+        ['WorkflowInitiated']),
+    'add_task_to_workflow': (
+        lambda tracker, workflow_id, task_id: tracker.add_task_to_workflow(
+            workflow_id, USER_TASK_NAME, 'test', [], {}),
+        ['TaskCreated', 'TaskAdded']),
+    'record_canonical_inputs': (
+        lambda tracker, workflow_id, task_id: tracker.record_canonical_inputs(
+            workflow_id, task_id, [canonical_input()]),
+        ['CanonicalInputsRecorded']),
+    'start_workflow': (
+        lambda tracker, workflow_id, task_id:
+            tracker.start_workflow(workflow_id),
+        ['WorkflowStarted']),
+    'complete_workflow': (
+        lambda tracker, workflow_id, task_id:
+            tracker.complete_workflow(workflow_id),
+        ['WorkflowCompleted']),
+    'fail_workflow': (
+        lambda tracker, workflow_id, task_id:
+            tracker.fail_workflow(workflow_id, 'workflow failed'),
+        ['WorkflowFailed']),
+    'request_workflow_cancel': (
+        lambda tracker, workflow_id, task_id:
+            tracker.request_workflow_cancel(workflow_id, 'user asked'),
+        ['CancelRequested']),
+    'start_task': (
+        lambda tracker, workflow_id, task_id: tracker.start_task(task_id),
+        ['TaskStarted']),
+    'complete_task': (
+        lambda tracker, workflow_id, task_id:
+            tracker.complete_task(task_id, 'done'),
+        ['TaskCompleted']),
+    'fail_task': (
+        lambda tracker, workflow_id, task_id:
+            tracker.fail_task(task_id, 'task failed'),
+        ['TaskFailed']),
+    'add_job_id': (
+        lambda tracker, workflow_id, task_id: tracker.add_job_id(task_id, 4242),
+        ['JobIdAdded']),
+    'add_result': (
+        lambda tracker, workflow_id, task_id:
+            tracker.add_result(task_id, sbatch_result()),
+        ['ResultAdded']),
+    'update_task_status': (
+        lambda tracker, workflow_id, task_id:
+            tracker.update_task_status(task_id, JOB_STATE_RUNNING),
+        ['StatusUpdated']),
+    'update_task_progress': (
+        lambda tracker, workflow_id, task_id:
+            tracker.update_task_progress(task_id, '40%'),
+        ['ProgressUpdated']),
+    'record_storage_provenance': (
+        lambda tracker, workflow_id, task_id:
+            tracker.record_storage_provenance(task_id, 'target', {'size': 1}),
+        ['StorageProvenanceRecorded']),
+}
+
+
+def tracker_with_task(make_client):
+    """A tracker with all views, a workflow and its user task."""
+    tracker = make_client(full=True).workflowTracker
+    workflow_id = tracker.initiate_workflow('failed commit', '', 1, 1)
+    task_id = tracker.add_task_to_workflow(
+        workflow_id, USER_TASK_NAME, 'test', [], {})
+    return tracker, workflow_id, task_id
+
+
+@pytest.mark.parametrize('command', sorted(WRITE_COMMANDS))
+def test_command_redoes_a_conflicting_event_commit_and_stores_it_once(
+        tracking_database, monkeypatch, command):
+    make_client, observer = tracking_database
+    tracker, workflow_id, task_id = tracker_with_task(make_client)
+    write, expected_events = WRITE_COMMANDS[command]
+    stored_before = stored_topics(observer)
+
+    raised = fail_first_commit(monkeypatch, CONFLICT_MESSAGE)
+    write(tracker, workflow_id, task_id)
+
+    assert raised == {'raised': 1}
+    assert stored_topics(observer) == stored_before + expected_events
+
+
+@pytest.mark.parametrize('command', sorted(WRITE_COMMANDS))
+def test_command_raises_a_lost_connection_at_the_event_commit_and_stores_nothing(
+        tracking_database, monkeypatch, command):
+    make_client, observer = tracking_database
+    tracker, workflow_id, task_id = tracker_with_task(make_client)
+    write, _ = WRITE_COMMANDS[command]
+    stored_before = stored_topics(observer)
+
+    raised = fail_first_commit(monkeypatch, CONNECTION_LOST_MESSAGE)
+    with pytest.raises(SQLAlchemyOperationalError, match=CONNECTION_LOST_MESSAGE):
+        write(tracker, workflow_id, task_id)
+
+    assert raised == {'raised': 1}
+    assert stored_topics(observer) == stored_before
+
+
+@pytest.mark.parametrize('command', sorted(WRITE_COMMANDS))
+def test_failed_commit_of_view_updates_is_a_warning_not_a_second_event(
+        tracking_database, monkeypatch, caplog, command):
+    """The command's commit after ``save()`` holds only what the views left."""
+    make_client, observer = tracking_database
+    tracker, workflow_id, task_id = tracker_with_task(make_client)
+    write, expected_events = WRITE_COMMANDS[command]
+    stored_before = stored_topics(observer)
+    committing_view_updates = {'now': False}
+    commit_view_updates = WorkflowTracker._commit_view_updates
+
+    def commit_view_updates_and_note():
+        committing_view_updates['now'] = True
+        try:
+            commit_view_updates()
+        finally:
+            committing_view_updates['now'] = False
+
+    monkeypatch.setattr(WorkflowTracker, '_commit_view_updates',
+                        staticmethod(commit_view_updates_and_note))
+    raised = fail_first_commit(monkeypatch, CONFLICT_MESSAGE,
+                               armed=lambda: committing_view_updates['now'])
+    with caplog.at_level(logging.WARNING, logger='biomero.eventsourcing'):
+        write(tracker, workflow_id, task_id)
+
+    assert raised == {'raised': 1}
+    assert stored_topics(observer) == stored_before + expected_events
+    assert [(record.levelname, record.getMessage()) for record in caplog.records
+            if record.name == 'biomero.eventsourcing'] == [(
+                'WARNING', '[WFT] Could not commit the view updates after the '
+                'event was stored; the views miss them until they are rebuilt')]
+
+
+def launcher_task(tracker):
+    """A workflow queued for a detached supervisor: its launcher task."""
+    workflow_id = tracker.initiate_workflow('detached run', '', 1, 1)
+    return tracker.add_task_to_workflow(
+        workflow_id, RUN_WF_SCRIPT, 'test', [], {LAUNCHER_MARKER: 'test'})
+
+
+@pytest.mark.parametrize('message', [CONFLICT_MESSAGE, CONNECTION_LOST_MESSAGE])
+def test_failed_claim_commit_is_raised_not_reported_as_claimed(
+        tracking_database, monkeypatch, message):
+    make_client, observer = tracking_database
+    tracker = make_client(full=True).workflowTracker
+    task_id = launcher_task(tracker)
+
+    fail_first_commit(monkeypatch, message)
+    with pytest.raises(SQLAlchemyOperationalError, match=message):
+        tracker.claim_launcher_task(task_id, 'supervisor')
+
+    assert 'LauncherClaimed' not in stored_topics(observer)
+    assert tracker.repository.get(task_id).claimed_by is None
+    # The session was rolled back, so the next claim goes through.
+    assert tracker.claim_launcher_task(task_id, 'supervisor')
+    assert stored_topics(observer).count('LauncherClaimed') == 1
+
+
+@pytest.mark.parametrize('message', [CONFLICT_MESSAGE, CONNECTION_LOST_MESSAGE])
+def test_failed_release_commit_is_raised_not_reported_as_released(
+        tracking_database, monkeypatch, message):
+    make_client, observer = tracking_database
+    tracker = make_client(full=True).workflowTracker
+    task_id = launcher_task(tracker)
+    assert tracker.claim_launcher_task(task_id, 'supervisor')
+
+    fail_first_commit(monkeypatch, message)
+    with pytest.raises(SQLAlchemyOperationalError, match=message):
+        tracker.release_launcher_task(task_id, 'supervisor')
+
+    assert 'LauncherReleased' not in stored_topics(observer)
+    assert tracker.repository.get(task_id).claimed_by == 'supervisor'
+    # The session was rolled back, so the next release goes through.
+    assert tracker.release_launcher_task(task_id, 'supervisor')
+    assert stored_topics(observer).count('LauncherReleased') == 1
+
+
+# How long the second session may take to queue behind the first one's lock.
+LOCK_WAIT_TIMEOUT_SECONDS = 30
+
+
+def hold_uncommitted(tracker, aggregate):
+    """Store an aggregate's pending events in this thread's session, without
+    committing them, as a concurrent instance does in the middle of its save.
+
+    The event store locks its table on PostgreSQL until the commit.
+    """
+    tracker.events.put(aggregate.collect_events())
+
+
+def start_in_second_session(command):
+    """Run a command in a thread, so in a session (and connection) of its own.
+
+    Returns:
+        tuple: The thread and a dict that receives its ``result`` or ``error``.
+    """
+    outcome = {}
+
+    def run():
+        try:
+            outcome['result'] = command()
+        except Exception as error:  # reported by the test's assertions
+            outcome['error'] = error
+        finally:
+            EngineManager.remove_session()
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread, outcome
+
+
+def wait_until_blocked_on_a_lock(observer, thread):
+    """Whether the thread's session queues for a lock before the timeout."""
+    deadline = time.monotonic() + LOCK_WAIT_TIMEOUT_SECONDS
+    while thread.is_alive() and time.monotonic() < deadline:
+        with observer.connect() as connection:
+            waiting = connection.execute(text(
+                'SELECT count(*) FROM pg_locks WHERE NOT granted')).scalar()
+        if waiting:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def finish_after_first_commit(observer, thread):
+    """Check the second session waits for the first, then let it finish."""
+    blocked = wait_until_blocked_on_a_lock(observer, thread)
+    EngineManager.commit()
+    thread.join(LOCK_WAIT_TIMEOUT_SECONDS)
+    assert blocked
+    assert not thread.is_alive()
+
+
+def require_postgres(observer):
+    if observer.dialect.name != 'postgresql':
+        pytest.skip('two sessions only race on a database server')
+
+
+def notification_ids(observer, topic):
+    """The positions of an event in the global order, by event name."""
+    with observer.connect() as connection:
+        return [row.id for row in connection.execute(text(
+            'SELECT id, topic FROM workflowtracker_events ORDER BY id'))
+            if row.topic.endswith('.' + topic)]
+
+
+def test_instance_saving_another_workflow_waits_for_its_place_in_the_order(
+        tracking_database):
+    """Instances share no workflows, only the one global event order."""
+    make_client, observer = tracking_database
+    require_postgres(observer)
+    tracker, _, task_id = tracker_with_task(make_client)
+    other_workflow_id = tracker.initiate_workflow('other workflow', '', 1, 1)
+    other_task_id = tracker.add_task_to_workflow(
+        other_workflow_id, USER_TASK_NAME, 'test', [], {})
+    task = tracker.repository.get(task_id)
+    task.update_task_status(JOB_STATE_RUNNING)
+    hold_uncommitted(tracker, task)
+
+    thread, outcome = start_in_second_session(
+        lambda: tracker.update_task_progress(other_task_id, '40%'))
+    finish_after_first_commit(observer, thread)
+
+    assert 'error' not in outcome
+    assert [topic for _, topic in events(observer, other_task_id)].count(
+        'ProgressUpdated') == 1
+    # Positions follow the commits: the held event first, then the waiter's.
+    assert notification_ids(observer, 'StatusUpdated')[-1] < \
+        notification_ids(observer, 'ProgressUpdated')[-1]
+
+
+def test_concurrent_claim_loses_to_the_held_claim(tracking_database):
+    make_client, observer = tracking_database
+    require_postgres(observer)
+    tracker = make_client(full=True).workflowTracker
+    task_id = launcher_task(tracker)
+    task = tracker.repository.get(task_id)
+    task.claim_launcher('supervisor-1', datetime.now(timezone.utc))
+    hold_uncommitted(tracker, task)
+
+    thread, outcome = start_in_second_session(
+        lambda: tracker.claim_launcher_task(task_id, 'supervisor-2'))
+    finish_after_first_commit(observer, thread)
+
+    assert outcome == {'result': False}
+    assert stored_topics(observer).count('LauncherClaimed') == 1
+    assert tracker.repository.get(task_id).claimed_by == 'supervisor-1'
 
 
 PROJECTIONS = (JobAccounting, JobProgress, WorkflowProgress, WorkflowAnalytics)

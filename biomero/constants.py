@@ -30,9 +30,9 @@ RUN_WF_BATCHED_SCRIPT = "SLURM_Run_Workflow_Batched.py"
 LABELS_TO_ROIS_SCRIPT = "Labels2Rois.py"
 IMPORT_RESULTS_SCRIPT = "SLURM_Import_Results.py"
 # Script that records a cancel request for a workflow, for people who run it
-# from the script menu (params in ``cancel_workflow`` below). OMERO.biomero
-# does not launch it: every caller that acts for a user, this script
-# included, calls ``WorkflowTracker.request_workflow_cancel_for_user``.
+# from the script menu (params in ``cancel_workflow`` below). Components do
+# not launch it: callers that act for a user, this script included, must use
+# ``WorkflowTracker.request_workflow_cancel_for_user``.
 CANCEL_WORKFLOW_SCRIPT = "SLURM_Cancel_Workflow.py"
 # Longest reason a user may give with a cancel request. Callers check user
 # input against it; ``request_workflow_cancel_for_user`` refuses longer ones.

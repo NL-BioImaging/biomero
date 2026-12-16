@@ -273,6 +273,19 @@ def test_user_cancel_records_who_asked_and_why(tracker, launcher):
     assert (stored.requester, stored.reason) == (OTHER_USER_ID, CANCEL_REASON)
 
 
+@pytest.mark.parametrize("requester_id, requester_is_admin, expected", [
+    (OWNER_ID, False, True), (OTHER_USER_ID, True, True),
+    (OTHER_USER_ID, False, False),
+])
+def test_permission_rule_can_be_asked_without_writing(
+        tracker, launcher, requester_id, requester_is_admin, expected):
+    workflow_id, _ = launcher
+    workflow = tracker.repository.get(workflow_id)
+    assert workflow.may_be_cancelled_by(
+        requester_id, requester_is_admin) is expected
+    assert cancel_events(tracker, workflow_id) == []
+
+
 def test_internal_cancel_records_no_requester(tracker, launcher):
     workflow_id, _ = launcher
     tracker.request_workflow_cancel(workflow_id, "parent cancelled")
@@ -384,14 +397,32 @@ def test_change_between_check_and_write_is_reported_as_it_is_at_the_write(
         stored_requesters
 
 
-@pytest.mark.parametrize("requester_id, requester_is_admin, message", [
-    (OWNER_ID, False, "User 1 (owner) requested cancel"),
-    (OTHER_USER_ID, True, "User 7 (administrator) requested cancel"),
-    (OTHER_USER_ID, False, "User 7 may not cancel"),
+def finish(tracker, workflow_id):
+    tracker.complete_workflow(workflow_id)
+
+
+def cancel_first(tracker, workflow_id):
+    tracker.request_workflow_cancel(workflow_id, "asked before")
+
+
+@pytest.mark.parametrize("prepare, requester_id, requester_is_admin, message", [
+    (None, OWNER_ID, False, "User 1 (owner) requested cancel"),
+    (None, OTHER_USER_ID, True, "User 7 (administrator) requested cancel"),
+    (None, OTHER_USER_ID, False, "User 7 may not cancel"),
+    (finish, OWNER_ID, False, "already finished"),
+    (cancel_first, OWNER_ID, False, "was already requested"),
+    ("unknown", OWNER_ID, False, "which does not exist"),
 ])
 def test_user_cancel_decision_is_logged_at_info(
-        tracker, launcher, caplog, requester_id, requester_is_admin, message):
+        tracker, launcher, caplog, prepare, requester_id, requester_is_admin,
+        message):
+    from uuid import uuid4
     workflow_id, _ = launcher
+    if prepare == "unknown":
+        workflow_id = uuid4()
+    elif prepare is not None:
+        prepare(tracker, workflow_id)
+    caplog.clear()
     with caplog.at_level(logging.DEBUG, logger="biomero.eventsourcing"):
         tracker.request_workflow_cancel_for_user(
             workflow_id, requester_id, requester_is_admin, CANCEL_REASON)

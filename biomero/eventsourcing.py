@@ -251,6 +251,22 @@ class WorkflowRun(Aggregate):
         reason: str
         requester: Optional[int] = None
 
+    def may_be_cancelled_by(self, requester_id: int,
+                            requester_is_admin: bool) -> bool:
+        """
+        Whether a user may cancel this workflow: its own user or an
+        administrator.
+
+        Args:
+            requester_id (int): ID of the user, from the same user IDs as
+                ``user``.
+            requester_is_admin (bool): Whether that user is an administrator.
+
+        Returns:
+            bool: True when the user may cancel it.
+        """
+        return requester_is_admin or self.user == requester_id
+
     @event(CancelRequested)
     def request_cancel(self, reason: str, requester: Optional[int] = None):
         self.cancel_requested = True
@@ -1082,8 +1098,8 @@ class WorkflowTracker(Application):
 
         The one checked entry point for every caller that acts for a user.
         The caller establishes who the user is and whether they are an
-        administrator; this method applies the rule: the workflow's own user
-        or an administrator may cancel it. The checks and the write run in
+        administrator; this method applies the rule
+        (``WorkflowRun.may_be_cancelled_by``). The checks and the write run in
         the same retry, so when the workflow changes in between (it ends, or
         someone else cancels it), the retry reads it again and returns what
         is true at the write. Works on a tracker without views.
@@ -1167,7 +1183,7 @@ class WorkflowTracker(Application):
             logger.info(f"[WFT] User {requester_id} asked to cancel workflow "
                         f"{workflow_id}, which does not exist")
             return outcomes.NOT_FOUND
-        if not (requester_is_admin or workflow.user == requester_id):
+        if not workflow.may_be_cancelled_by(requester_id, requester_is_admin):
             logger.info(f"[WFT] User {requester_id} may not cancel workflow "
                         f"{workflow_id} of user {workflow.user}: neither its "
                         f"owner nor an administrator")

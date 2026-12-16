@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install --editable .[test]
-      - run: python -m pytest tests/unit/test_projection_event_durability.py -q
+      - run: python -m pytest tests/unit/test_projection_event_durability.py tests/unit/test_concurrent_instances.py -q
 
   build:
 

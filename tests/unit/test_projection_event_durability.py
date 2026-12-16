@@ -427,24 +427,37 @@ def require_postgres(observer):
         pytest.skip('two sessions only race on a database server')
 
 
-def test_concurrent_instance_command_waits_and_stores_the_next_version_once(
+def notification_ids(observer, topic):
+    """The positions of an event in the global order, by event name."""
+    with observer.connect() as connection:
+        return [row.id for row in connection.execute(text(
+            'SELECT id, topic FROM workflowtracker_events ORDER BY id'))
+            if row.topic.endswith('.' + topic)]
+
+
+def test_instance_saving_another_workflow_waits_for_its_place_in_the_order(
         tracking_database):
+    """Instances share no workflows, only the one global event order."""
     make_client, observer = tracking_database
     require_postgres(observer)
     tracker, _, task_id = tracker_with_task(make_client)
+    other_workflow_id = tracker.initiate_workflow('other workflow', '', 1, 1)
+    other_task_id = tracker.add_task_to_workflow(
+        other_workflow_id, USER_TASK_NAME, 'test', [], {})
     task = tracker.repository.get(task_id)
     task.update_task_status(JOB_STATE_RUNNING)
     hold_uncommitted(tracker, task)
 
     thread, outcome = start_in_second_session(
-        lambda: tracker.update_task_progress(task_id, '40%'))
+        lambda: tracker.update_task_progress(other_task_id, '40%'))
     finish_after_first_commit(observer, thread)
 
     assert 'error' not in outcome
-    stored = events(observer, task_id)
-    assert stored[-2:] == [(task.version, 'StatusUpdated'),
-                           (task.version + 1, 'ProgressUpdated')]
-    assert [topic for _, topic in stored].count('ProgressUpdated') == 1
+    assert [topic for _, topic in events(observer, other_task_id)].count(
+        'ProgressUpdated') == 1
+    # Positions follow the commits: the held event first, then the waiter's.
+    assert notification_ids(observer, 'StatusUpdated')[-1] < \
+        notification_ids(observer, 'ProgressUpdated')[-1]
 
 
 def test_concurrent_claim_loses_to_the_held_claim(tracking_database):

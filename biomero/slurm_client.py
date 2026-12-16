@@ -59,7 +59,7 @@ from biomero.database import (
     cluster_status_is_due, read_cluster_status, store_cluster_status)
 from eventsourcing.system import System, SingleThreadedRunner
 from eventsourcing.persistence import IntegrityError as ESIntegrityError
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.sql import text
 from datetime import datetime, timedelta, timezone
 
@@ -663,12 +663,14 @@ class SlurmClient(Connection):
     _PARTITION_LOAD_CMD = 'sinfo --noheader --format="%P|%a|%F|%C"'
     # One line per node and partition with generic resources (GPUs): node,
     # partition, configured and used gres, state. Wide fields so nothing is
-    # cut off; tr squeezes the padding and grep drops nodes without gres
-    # (its "|| :" keeps a cluster without any from failing the call).
+    # cut off; tr squeezes the padding and grep drops the nodes whose gres
+    # field (the third) is "(null)" (its "|| :" keeps a cluster without any
+    # from failing the call).
+    _SLURM_NULL = "(null)"
     _NODE_GRES_CMD = (
         'sinfo --noheader --Node --Format="NodeHost:200|,Partition:200|,'
         'Gres:500|,GresUsed:500|,StateCompact:50|"'
-        ' | tr -s " " | grep -v "(null)" || :')
+        f' | tr -s " " | grep -v "^[^|]*|[^|]*|{_SLURM_NULL}" || :')
     # Pending jobs of all users counted per partition list and reason
     # (``<count> <partitions>|<reason>``); --array lists each task of a job
     # array. The done mark shows squeue completed, as the pipeline's exit
@@ -3126,11 +3128,12 @@ class SlurmClient(Connection):
                                  in cls._NODE_STATES_WITH_ROOM)
             node_used = cls._parse_gres(gres_used)
             for gres_type, count in cls._parse_gres(gres).items():
-                free = count - node_used.get(gres_type, 0)
+                # A node without room for a job has no free units either.
+                units_in_use = (node_used.get(gres_type, 0)
+                                if node_accepts_jobs else count)
                 totals[gres_type] = totals.get(gres_type, 0) + count
                 used_counts[gres_type] = (used_counts.get(gres_type, 0)
-                                          + (count - free if node_accepts_jobs
-                                             else count))
+                                          + units_in_use)
         return [GresLoad(gres=gres_type,
                          free=totals[gres_type] - used_counts[gres_type],
                          total=totals[gres_type],
@@ -3149,15 +3152,18 @@ class SlurmClient(Connection):
             Dict[str, int]: For example ``{"gpu:a100": 4, "gpu:v100": 2}``.
         """
         counts = {}
-        # Drop the socket and index details in parentheses first: they may
-        # contain commas themselves.
-        without_details = re.sub(r"\([^)]*\)", "", gres_field)
+        # Drop the socket and index details such as ``(S:0-1)`` first: they
+        # may contain commas themselves. ``(null)`` stays: some Slurm versions
+        # write an untyped gres in use as ``gpu:(null):0``.
+        without_details = re.sub(r"\([^()]*:[^()]*\)", "", gres_field)
         for entry in without_details.split(","):
             match = cls._GRES_ENTRY.match(entry.strip())
             if not match:
                 continue
+            node_type = (None if match["type"] == cls._SLURM_NULL
+                         else match["type"])
             gres_type = ":".join(
-                part for part in (match["name"], match["type"]) if part)
+                part for part in (match["name"], node_type) if part)
             counts[gres_type] = counts.get(gres_type, 0) + int(match["count"])
         return counts
 
@@ -3290,12 +3296,22 @@ class SlurmClient(Connection):
                          "(no cluster_status_interval)")
             return False
         session = EngineManager.get_session()
-        stored_status = read_cluster_status(session)
-        if not cluster_status_is_due(stored_status, settings.interval_seconds):
-            logger.debug("Cluster status is recent; no check due")
-            return False
-        status = self.check_cluster_status()
-        store_cluster_status(session, status, settings.retention_days)
+        try:
+            stored_status = read_cluster_status(session)
+            # End the read transaction: no connection may sit idle in a
+            # transaction during the SSH check or between rounds.
+            session.rollback()
+            if not cluster_status_is_due(stored_status,
+                                         settings.interval_seconds):
+                logger.debug("Cluster status is recent; no check due")
+                return False
+            status = self.check_cluster_status()
+            store_cluster_status(session, status, settings.retention_days)
+        except DBAPIError:
+            # A failed statement leaves this thread's session unusable until
+            # it is rolled back; the caller logs the error and retries.
+            session.rollback()
+            raise
         self._log_cluster_status(stored_status, status)
         return True
 
@@ -3337,19 +3353,27 @@ class SlurmClient(Connection):
         try:
             return self.run(self._ECHO_CMD, hide=True, warn=True).ok
         except Exception as error:
-            logger.warning(f"The Slurm cluster does not answer: {error}")
+            # Repeats every interval during an outage: the change to
+            # unreachable is logged at WARNING by ``_log_cluster_status``.
+            logger.debug(f"The Slurm cluster does not answer: {error}")
             return False
 
     @staticmethod
     def _log_cluster_status(previous: Optional[ClusterStatus],
                             status: ClusterStatus) -> None:
-        """Log a check: at INFO when reachability changed or it was asked for."""
+        """Log a check: WARNING when the cluster became unreachable, INFO when
+        it became reachable or the check was asked for, else DEBUG."""
         reachability = "reachable" if status.reachable else "not reachable"
         changed = previous is None or previous.reachable != status.reachable
         requested = bool(previous and previous.refresh_requested_at
                          and previous.refresh_requested_at
                          > previous.checked_at)
-        level = logging.INFO if changed or requested else logging.DEBUG
+        if changed and not status.reachable:
+            level = logging.WARNING
+        elif changed or requested:
+            level = logging.INFO
+        else:
+            level = logging.DEBUG
         logger.log(level, f"Checked the Slurm cluster: {reachability}, "
                           f"{len(status.workflow_versions)} workflows, queue "
                           f"load {'read' if status.queue_load else 'unknown'}"

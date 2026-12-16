@@ -6199,6 +6199,7 @@ def test_get_queue_load_counts_free_gpus_per_type(queue_load_client):
      {"shard"}),
     ({"gpu_gres": None, "slurm_global_job_params": [" --gres=gpu:v100:1"]},
      {"gpu:v100"}),
+    ({"gpu_gres": "gres/gpu:v100:1"}, {"gpu:v100"}),
     ({"gpu_gres": None}, set()),
 ])
 def test_get_queue_load_marks_the_gres_biomero_requests(
@@ -6209,6 +6210,18 @@ def test_get_queue_load_marks_the_gres_biomero_requests(
     loads = queue_load_client.get_queue_load()
 
     assert {entry.gres for entry in loads.gres if entry.requested} == requested
+
+
+def test_get_queue_load_reads_untyped_gres_in_use_written_as_null(
+        queue_load_client):
+    queue_load_client.mock_read.return_value = SimpleNamespace(
+        ok=True, stdout=queue_load_stdout(
+            nodes="g1 |gpu |gpu:4(S:0-1) |gpu:(null):3(IDX:0-2) |mix |\n"))
+
+    loads = queue_load_client.get_queue_load()
+
+    assert [entry._asdict() for entry in loads.gres] == [
+        {"gres": "gpu", "free": 1, "total": 4, "requested": False}]
 
 
 def test_get_queue_load_without_gres_nodes_reports_no_gres(queue_load_client):

@@ -3,8 +3,11 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import logging
+
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from biomero.constants import (
@@ -246,6 +249,40 @@ def test_a_queue_load_that_cannot_be_read_keeps_the_versions(status_client,
     assert status.reachable is True
     assert status.workflow_versions == VERSIONS
     assert status.queue_load is None
+
+
+def failing_store(session, *args):
+    """Store a row that cannot be flushed: the session needs a rollback."""
+    session.add(ClusterStatusHistory(checked_at=None, reachable=True))
+    session.flush()
+
+
+def test_a_round_after_a_failed_store_works_again(status_client, session):
+    with patch("biomero.slurm_client.store_cluster_status",
+               side_effect=failing_store):
+        with pytest.raises(IntegrityError):
+            status_client.refresh_cluster_status_if_due(ON)
+
+    # Without a rollback, every later round fails with PendingRollbackError.
+    assert status_client.refresh_cluster_status_if_due(ON) is True
+    assert read_cluster_status(session).reachable is True
+
+
+def test_a_cluster_that_became_unreachable_is_logged_as_warning(
+        status_client, session, caplog):
+    store_cluster_status(session, status_at(NOW - timedelta(hours=1)),
+                         retention_days=0)
+
+    def refuse(*args, **kwargs):
+        raise OSError("connection refused")
+    status_client.run = refuse
+
+    with caplog.at_level(logging.DEBUG, logger="biomero.slurm_client"):
+        status_client.refresh_cluster_status_if_due(ON)
+
+    assert [record.levelno for record in caplog.records
+            if "Checked the Slurm cluster" in record.message] == [
+        logging.WARNING]
 
 
 def test_reachability_is_checked_once_without_ssh_recovery(slurm_client):

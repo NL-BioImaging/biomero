@@ -1,0 +1,6 @@
+[flake8]
+# Line length is a review rule, not a lint warning: code stays within 127
+# characters, long strings (f-strings, log messages, URLs) may run past it.
+# See CONTRIBUTING.md (Python) in NL-BIOMERO.
+max-line-length = 127
+extend-ignore = E501

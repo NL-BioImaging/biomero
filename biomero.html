@@ -2579,8 +2579,17 @@ one is about to use.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="biomero.eventsourcing.EngineManager.commit">
-<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">commit</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/biomero/database.html#EngineManager.commit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.eventsourcing.EngineManager.commit" title="Permalink to this definition"></a></dt>
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">commit</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="_modules/biomero/database.html#EngineManager.commit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.eventsourcing.EngineManager.commit" title="Permalink to this definition"></a></dt>
 <dd><p>Commits the current transaction in the scoped session.</p>
+<p>A failed commit is not retried: it rolled the session back, so a
+second commit would store nothing. Callers redo the whole operation.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#Exception" title="(in Python v3.15)"><strong>Exception</strong></a> – The database error of the failed commit, after the
+    rollback, for the caller (or retry_on_database_conflict) to
+    log.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -2660,8 +2669,14 @@ for cleanup on any exit path.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="biomero.eventsourcing.EngineManager.safe_commit">
-<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">safe_commit</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="_modules/biomero/database.html#EngineManager.safe_commit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.eventsourcing.EngineManager.safe_commit" title="Permalink to this definition"></a></dt>
-<dd><p>Commits the transaction with automatic retry on conflicts.</p>
+<em class="property"><span class="pre">classmethod</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">safe_commit</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="_modules/biomero/database.html#EngineManager.safe_commit"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.eventsourcing.EngineManager.safe_commit" title="Permalink to this definition"></a></dt>
+<dd><p>Deprecated alias of <code class="docutils literal notranslate"><span class="pre">commit()</span></code>, kept for existing callers.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#Exception" title="(in Python v3.15)"><strong>Exception</strong></a> – The database error of the failed commit, after the
+    rollback, for the caller to log.</p>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
@@ -3484,7 +3499,12 @@ Defaults to constants.LAUNCHER_CLAIM_LEASE_SECONDS.</p></li>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a></p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the task is not a launcher task.</p>
+<dd class="field-even"><ul class="simple">
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the task is not a launcher task.</p></li>
+<li><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#Exception" title="(in Python v3.15)"><strong>Exception</strong></a> – When the claim could not be committed for another
+    reason than a lost race; it is rolled back, so the caller
+    does not hold the claim.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -3719,6 +3739,11 @@ instead of after the lease has expired.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a></p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#Exception" title="(in Python v3.15)"><strong>Exception</strong></a> – When the release could not be committed for another
+    reason than a concurrent change; it is rolled back, so the
+    claim is still held.</p>
 </dd>
 </dl>
 </dd></dl>

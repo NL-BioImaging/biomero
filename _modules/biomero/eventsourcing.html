@@ -118,8 +118,9 @@
 <span class="c1"># See the License for the specific language governing permissions and</span>
 <span class="c1"># limitations under the License.</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">event</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.application</span><span class="w"> </span><span class="kn">import</span> <span class="n">Application</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.application</span><span class="w"> </span><span class="kn">import</span> <span class="n">Application</span><span class="p">,</span> <span class="n">ProcessingEvent</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.persistence</span><span class="w"> </span><span class="kn">import</span> <span class="n">IntegrityError</span> <span class="k">as</span> <span class="n">EventStoreConflict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.persistence</span><span class="w"> </span><span class="kn">import</span> <span class="n">PersistenceError</span><span class="p">,</span> <span class="n">Recording</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">UUID</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timezone</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">Any</span><span class="p">,</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">List</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Sequence</span><span class="p">,</span>
@@ -127,6 +128,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">copy</span><span class="w"> </span><span class="kn">import</span> <span class="n">deepcopy</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">fabric</span><span class="w"> </span><span class="kn">import</span> <span class="n">Result</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sqlalchemy.exc</span><span class="w"> </span><span class="kn">import</span> <span class="n">SQLAlchemyError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">biomero_schema.zarr</span><span class="w"> </span><span class="kn">import</span> <span class="n">CanonicalInput</span><span class="p">,</span> <span class="n">CanonicalInputManifest</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">biomero</span><span class="w"> </span><span class="kn">import</span> <span class="n">constants</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">biomero.database</span><span class="w"> </span><span class="kn">import</span> <span class="n">EngineManager</span><span class="p">,</span> <span class="n">retry_on_database_conflict</span>
@@ -652,6 +654,49 @@
 <span class="sd">        update_task_progress: Updates the progress of a task.</span>
 <span class="sd">    """</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_record</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">processing_event</span><span class="p">:</span> <span class="n">ProcessingEvent</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="n">Recording</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Records the events and commits them before the views run.</span>
+
+<span class="sd">        ``save()`` records the events, then runs the views, which write</span>
+<span class="sd">        through the same session. Committing here stores the events on their</span>
+<span class="sd">        own, and releases the event store's table lock, before any view ran.</span>
+<span class="sd">        A failed commit is rolled back and raised, so nothing is stored and</span>
+<span class="sd">        the command can redo the whole operation.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            processing_event (ProcessingEvent): The events ``save()``</span>
+<span class="sd">                collected.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            list[Recording]: The recorded events.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            Exception: The database error of the failed commit, after the</span>
+<span class="sd">                rollback.</span>
+<span class="sd">        """</span>
+        <span class="n">recordings</span> <span class="o">=</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">_record</span><span class="p">(</span><span class="n">processing_event</span><span class="p">)</span>
+        <span class="n">EngineManager</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">recordings</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_commit_view_updates</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Commits what the views left in the session after ``save()``, if it</span>
+<span class="sd">        can.</span>
+
+<span class="sd">        The events are already committed (see ``_record``), so a failure here</span>
+<span class="sd">        is logged as a WARNING and not raised: raising would make the</span>
+<span class="sd">        command's retry store its event again. The views miss what was rolled</span>
+<span class="sd">        back until they are rebuilt.</span>
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">EngineManager</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">SQLAlchemyError</span><span class="p">,</span> <span class="n">PersistenceError</span><span class="p">):</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"[WFT] Could not commit the view updates after the "</span>
+                           <span class="s2">"event was stored; the views miss them until they "</span>
+                           <span class="s2">"are rebuilt"</span><span class="p">,</span> <span class="n">exc_info</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
 <div class="viewcode-block" id="WorkflowTracker.initiate_workflow"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.initiate_workflow">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span>
         <span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_DEFAULT_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">initiate_workflow</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span>
@@ -674,7 +719,7 @@
         <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFT] Initiating workflow: name=</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">, description=</span><span class="si">{</span><span class="n">description</span><span class="si">}</span><span class="s2">, user=</span><span class="si">{</span><span class="n">user</span><span class="si">}</span><span class="s2">, group=</span><span class="si">{</span><span class="n">group</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">workflow</span> <span class="o">=</span> <span class="n">WorkflowRun</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">description</span><span class="p">,</span> <span class="n">user</span><span class="p">,</span> <span class="n">group</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">workflow</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">workflow</span><span class="o">.</span><span class="n">id</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.add_task_to_workflow"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.add_task_to_workflow">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
@@ -708,11 +753,10 @@
                     <span class="n">input_data</span><span class="p">,</span>
                     <span class="n">kwargs</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span>
         <span class="n">workflow</span><span class="p">:</span> <span class="n">WorkflowRun</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">workflow_id</span><span class="p">)</span>
         <span class="n">workflow</span><span class="o">.</span><span class="n">add_task</span><span class="p">(</span><span class="n">task</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">workflow</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span>
         <span class="k">return</span> <span class="n">task</span><span class="o">.</span><span class="n">id</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.add_launcher_task"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.add_launcher_task">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">add_launcher_task</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span>
@@ -773,7 +817,7 @@
         <span class="n">wire_inputs</span> <span class="o">=</span> <span class="p">[</span><span class="n">item</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">manifest</span><span class="o">.</span><span class="n">inputs</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">workflow</span><span class="o">.</span><span class="n">record_canonical_inputs</span><span class="p">(</span><span class="n">export_task_id</span><span class="p">,</span> <span class="n">wire_inputs</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">workflow</span><span class="p">)</span>
-            <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.get_canonical_inputs"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.get_canonical_inputs">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_canonical_inputs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workflow_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Returns the canonical input snapshot recorded for a workflow."""</span>
@@ -812,7 +856,7 @@
         <span class="n">workflow</span><span class="p">:</span> <span class="n">WorkflowRun</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">workflow_id</span><span class="p">)</span>
         <span class="n">workflow</span><span class="o">.</span><span class="n">start_workflow</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">workflow</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.complete_workflow"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.complete_workflow">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">complete_workflow</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workflow_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">):</span>
@@ -827,7 +871,7 @@
         <span class="n">workflow</span><span class="p">:</span> <span class="n">WorkflowRun</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">workflow_id</span><span class="p">)</span>
         <span class="n">workflow</span><span class="o">.</span><span class="n">complete_workflow</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">workflow</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.fail_workflow"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.fail_workflow">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">fail_workflow</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workflow_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span> <span class="n">error_message</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
@@ -843,7 +887,7 @@
         <span class="n">workflow</span><span class="p">:</span> <span class="n">WorkflowRun</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">workflow_id</span><span class="p">)</span>
         <span class="n">workflow</span><span class="o">.</span><span class="n">fail_workflow</span><span class="p">(</span><span class="n">error_message</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">workflow</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.start_task"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.start_task">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">start_task</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">):</span>
@@ -858,7 +902,7 @@
         <span class="n">task</span><span class="p">:</span> <span class="n">Task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
         <span class="n">task</span><span class="o">.</span><span class="n">start_task</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.complete_task"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.complete_task">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">complete_task</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
@@ -874,7 +918,7 @@
         <span class="n">task</span><span class="p">:</span> <span class="n">Task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
         <span class="n">task</span><span class="o">.</span><span class="n">complete_task</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.fail_task"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.fail_task">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">fail_task</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span> <span class="n">error_message</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
@@ -890,7 +934,7 @@
         <span class="n">task</span><span class="p">:</span> <span class="n">Task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
         <span class="n">task</span><span class="o">.</span><span class="n">fail_task</span><span class="p">(</span><span class="n">error_message</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.add_job_id"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.add_job_id">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">add_job_id</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task_id</span><span class="p">,</span> <span class="n">slurm_job_id</span><span class="p">):</span>
@@ -906,7 +950,7 @@
         <span class="n">task</span><span class="p">:</span> <span class="n">Task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
         <span class="n">task</span><span class="o">.</span><span class="n">add_job_id</span><span class="p">(</span><span class="n">slurm_job_id</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.record_storage_provenance"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.record_storage_provenance">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">record_storage_provenance</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task_id</span><span class="p">,</span> <span class="n">target_key</span><span class="p">,</span> <span class="n">evidence</span><span class="p">):</span>
@@ -917,7 +961,7 @@
             <span class="k">return</span>
         <span class="n">task</span><span class="o">.</span><span class="n">record_storage_provenance</span><span class="p">(</span><span class="n">target_key</span><span class="p">,</span> <span class="n">deepcopy</span><span class="p">(</span><span class="n">evidence</span><span class="p">))</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.add_result"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.add_result">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">add_result</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task_id</span><span class="p">,</span> <span class="n">result</span><span class="p">):</span>
@@ -933,7 +977,7 @@
         <span class="n">task</span><span class="p">:</span> <span class="n">Task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
         <span class="n">task</span><span class="o">.</span><span class="n">add_result</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.update_task_status"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.update_task_status">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">update_task_status</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task_id</span><span class="p">,</span> <span class="n">status</span><span class="p">):</span>
@@ -949,8 +993,8 @@
         <span class="n">task</span><span class="p">:</span> <span class="n">Task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
         <span class="n">task</span><span class="o">.</span><span class="n">update_task_status</span><span class="p">(</span><span class="n">status</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
-        
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
+
 <div class="viewcode-block" id="WorkflowTracker.update_task_progress"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.update_task_progress">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">update_task_progress</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">task_id</span><span class="p">,</span> <span class="n">progress</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
@@ -965,7 +1009,7 @@
         <span class="n">task</span><span class="p">:</span> <span class="n">Task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
         <span class="n">task</span><span class="o">.</span><span class="n">update_task_progress</span><span class="p">(</span><span class="n">progress</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.iter_workflow_tasks"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.iter_workflow_tasks">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">iter_workflow_tasks</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workflow_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">Task</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""</span>
@@ -1036,6 +1080,9 @@
 
 <span class="sd">        Raises:</span>
 <span class="sd">            ValueError: If the task is not a launcher task.</span>
+<span class="sd">            Exception: When the claim could not be committed for another</span>
+<span class="sd">                reason than a lost race; it is rolled back, so the caller</span>
+<span class="sd">                does not hold the claim.</span>
 <span class="sd">        """</span>
         <span class="n">task</span><span class="p">:</span> <span class="n">Task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">is_launcher_task</span><span class="p">(</span><span class="n">task</span><span class="p">):</span>
@@ -1048,7 +1095,7 @@
         <span class="n">task</span><span class="o">.</span><span class="n">claim_launcher</span><span class="p">(</span><span class="n">owner</span><span class="p">,</span> <span class="n">now</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-            <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span>
         <span class="k">except</span> <span class="n">EventStoreConflict</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_discard_failed_transaction</span><span class="p">()</span>
             <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFT] Lost the claim on launcher </span><span class="si">{</span><span class="n">task_id</span><span class="si">}</span><span class="s2"> to "</span>
@@ -1069,6 +1116,11 @@
 <span class="sd">        Returns:</span>
 <span class="sd">            bool: True when the claim was released; False when the owner did</span>
 <span class="sd">                not hold it.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            Exception: When the release could not be committed for another</span>
+<span class="sd">                reason than a concurrent change; it is rolled back, so the</span>
+<span class="sd">                claim is still held.</span>
 <span class="sd">        """</span>
         <span class="n">task</span><span class="p">:</span> <span class="n">Task</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">task_id</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">task</span><span class="o">.</span><span class="n">claimed_by</span> <span class="o">!=</span> <span class="n">owner</span><span class="p">:</span>
@@ -1078,7 +1130,7 @@
         <span class="n">task</span><span class="o">.</span><span class="n">release_launcher</span><span class="p">()</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">task</span><span class="p">)</span>
-            <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span>
         <span class="k">except</span> <span class="n">EventStoreConflict</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_discard_failed_transaction</span><span class="p">()</span>
             <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFT] Launcher </span><span class="si">{</span><span class="n">task_id</span><span class="si">}</span><span class="s2"> changed while </span><span class="si">{</span><span class="n">owner</span><span class="si">}</span><span class="s2"> "</span>
@@ -1107,7 +1159,7 @@
                      <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">workflow</span><span class="o">.</span><span class="n">request_cancel</span><span class="p">(</span><span class="n">reason</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">workflow</span><span class="p">)</span>
-        <span class="n">EngineManager</span><span class="o">.</span><span class="n">safe_commit</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
 
 <div class="viewcode-block" id="WorkflowTracker.is_workflow_cancel_requested"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.is_workflow_cancel_requested">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span>
         <span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_READ_MAX_RETRIES</span><span class="p">)</span>

@@ -135,6 +135,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">weakref</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
@@ -625,9 +626,17 @@
         <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_session</span><span class="p">()</span></div>
     
 <div class="viewcode-block" id="EngineManager.commit"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.EngineManager.commit">[docs]</a>    <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">commit</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">commit</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Commits the current transaction in the scoped session.</span>
+
+<span class="sd">        A failed commit is not retried: it rolled the session back, so a</span>
+<span class="sd">        second commit would store nothing. Callers redo the whole operation.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            Exception: The database error of the failed commit, after the</span>
+<span class="sd">                rollback, for the caller (or retry_on_database_conflict) to</span>
+<span class="sd">                log.</span>
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_session</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"No database session to commit"</span><span class="p">)</span>
@@ -638,7 +647,7 @@
             <span class="c1"># The caller (or retry_on_database_conflict) logs the error.</span>
             <span class="bp">cls</span><span class="o">.</span><span class="n">rollback</span><span class="p">()</span>
             <span class="k">raise</span></div>
-    
+
 <div class="viewcode-block" id="EngineManager.rollback"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.EngineManager.rollback">[docs]</a>    <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">rollback</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
@@ -654,7 +663,7 @@
             <span class="c1"># for the caller to log.</span>
             <span class="bp">cls</span><span class="o">.</span><span class="n">_session</span><span class="o">.</span><span class="n">remove</span><span class="p">()</span>
             <span class="k">raise</span></div>
-    
+
 <div class="viewcode-block" id="EngineManager.remove_session"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.EngineManager.remove_session">[docs]</a>    <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">remove_session</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
@@ -665,16 +674,21 @@
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_session</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">cls</span><span class="o">.</span><span class="n">_session</span><span class="o">.</span><span class="n">remove</span><span class="p">()</span></div>
-    
+
 <div class="viewcode-block" id="EngineManager.safe_commit"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.EngineManager.safe_commit">[docs]</a>    <span class="nd">@classmethod</span>
-    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span>
-        <span class="n">max_retries</span><span class="o">=</span><span class="n">DATABASE_CONFLICT_DEFAULT_RETRIES</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">safe_commit</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">safe_commit</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Commits the transaction with automatic retry on conflicts.</span>
+<span class="sd">        Deprecated alias of ``commit()``, kept for existing callers.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            Exception: The database error of the failed commit, after the</span>
+<span class="sd">                rollback, for the caller to log.</span>
 <span class="sd">        """</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+            <span class="s2">"EngineManager.safe_commit is deprecated: use EngineManager.commit"</span><span class="p">,</span>
+            <span class="ne">DeprecationWarning</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
         <span class="bp">cls</span><span class="o">.</span><span class="n">commit</span><span class="p">()</span></div>
-            
+
 <div class="viewcode-block" id="EngineManager.close_engine"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.EngineManager.close_engine">[docs]</a>    <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">close_engine</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>

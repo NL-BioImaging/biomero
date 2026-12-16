@@ -4129,29 +4129,6 @@ TaskAdded) has no workflow yet, so it is looked up too.</p>
 <span class="sig-name descname"><span class="pre">cache_names</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Tuple</span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('workflows',</span> <span class="pre">'tasks')</span></em><a class="headerlink" href="#biomero.views.WorkflowProgress.cache_names" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
 
-<dl class="py method">
-<dt class="sig sig-object py" id="biomero.views.WorkflowProgress.keep_final_row">
-<span class="sig-name descname"><span class="pre">keep_final_row</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">wf_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/uuid.html#uuid.UUID" title="(in Python v3.15)"><span class="pre">UUID</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">existing_row</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">WorkflowProgressView</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="_modules/biomero/views.html#WorkflowProgress.keep_final_row"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.views.WorkflowProgress.keep_final_row" title="Permalink to this definition"></a></dt>
-<dd><p>Whether to keep a final row rather than write a non-final status.</p>
-<p>A process that lags behind can still handle an older task event after
-another process projected the workflow’s completion or failure. That
-event must not reopen the workflow in the view; the cached state takes
-the row’s final state over instead.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>wf_id</strong> (<em>UUID</em>) – ID of the workflow.</p></li>
-<li><p><strong>existing_row</strong> (<em>Optional</em><em>[</em><em>WorkflowProgressView</em><em>]</em>) – The workflow’s
-current row, if any.</p></li>
-</ul>
-</dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>True if the row is final and the cached status is not, so the row
-is kept.</p>
-</dd>
-</dl>
-</dd></dl>
-
 <dl class="py attribute">
 <dt class="sig sig-object py" id="biomero.views.WorkflowProgress.name">
 <span class="sig-name descname"><span class="pre">name</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'WorkflowProgress'</span></em><a class="headerlink" href="#biomero.views.WorkflowProgress.name" title="Permalink to this definition"></a></dt>
@@ -4167,6 +4144,8 @@ is kept.</p>
 <dt class="sig sig-object py">
 <span class="sig-name descname"><span class="pre">policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">domain_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#biomero.eventsourcing.WorkflowRun.WorkflowFailed" title="biomero.eventsourcing.WorkflowRun.WorkflowFailed"><span class="pre">WorkflowFailed</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">process_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ProcessingEvent</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span></dt>
 <dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">domain_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#biomero.eventsourcing.WorkflowRun.CancelRequested" title="biomero.eventsourcing.WorkflowRun.CancelRequested"><span class="pre">CancelRequested</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">process_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ProcessingEvent</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span></dt>
+<dt class="sig sig-object py">
 <span class="sig-name descname"><span class="pre">policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">domain_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#biomero.eventsourcing.WorkflowRun.TaskAdded" title="biomero.eventsourcing.WorkflowRun.TaskAdded"><span class="pre">TaskAdded</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">process_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ProcessingEvent</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span></dt>
 <dt class="sig sig-object py">
 <span class="sig-name descname"><span class="pre">policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">domain_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#biomero.eventsourcing.Task.TaskCreated" title="biomero.eventsourcing.Task.TaskCreated"><span class="pre">TaskCreated</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">process_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ProcessingEvent</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span></dt>
@@ -4177,6 +4156,38 @@ is kept.</p>
 <dt class="sig sig-object py">
 <span class="sig-name descname"><span class="pre">policy</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">domain_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#biomero.eventsourcing.Task.ProgressUpdated" title="biomero.eventsourcing.Task.ProgressUpdated"><span class="pre">ProgressUpdated</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">process_event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ProcessingEvent</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span></dt>
 <dd><p>Default policy</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="biomero.views.WorkflowProgress.reconcile_with_stored_row">
+<span class="sig-name descname"><span class="pre">reconcile_with_stored_row</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">wf_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/uuid.html#uuid.UUID" title="(in Python v3.15)"><span class="pre">UUID</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">existing_row</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">WorkflowProgressView</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="_modules/biomero/views.html#WorkflowProgress.reconcile_with_stored_row"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.views.WorkflowProgress.reconcile_with_stored_row" title="Permalink to this definition"></a></dt>
+<dd><p>Reconcile the cached status with the workflow’s stored row.</p>
+<p>The handlers set the status an event implies; the stored row decides
+whether it may replace the row’s status, for this process and for a
+process that lags behind another one:</p>
+<ul class="simple">
+<li><p>a final row is not reopened by a later or older event, such as a
+task status or a cancel request that comes after the end;</p></li>
+<li><p>a CANCELLING row is not replaced by a task’s phase: the run’s last
+steps (cancelling its Slurm jobs, failing its tasks) still report
+statuses while it stops;</p></li>
+<li><p>a CANCELLING workflow that fails is written as CANCELLED.</p></li>
+</ul>
+<p>A kept row’s status and progress replace the cached ones; the
+CANCELLED status replaces the cached FAILED, and is then written.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>wf_id</strong> (<em>UUID</em>) – ID of the workflow.</p></li>
+<li><p><strong>existing_row</strong> (<em>Optional</em><em>[</em><em>WorkflowProgressView</em><em>]</em>) – The workflow’s
+current row, if any.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>True if the row is kept as it is; False if the (possibly
+reconciled) cached state is to be written.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">

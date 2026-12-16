@@ -755,6 +755,23 @@
         <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFP] Status updated: wf_id=</span><span class="si">{</span><span class="n">wf_id</span><span class="si">}</span><span class="s2">, status=</span><span class="si">{</span><span class="n">wfs</span><span class="o">.</span><span class="n">FAILED</span><span class="si">}</span><span class="s2"> -- </span><span class="si">{</span><span class="n">domain_event</span><span class="o">.</span><span class="vm">__dict__</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">update_view_table</span><span class="p">(</span><span class="n">wf_id</span><span class="p">)</span>
 
+    <span class="nd">@policy</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">WorkflowRun</span><span class="o">.</span><span class="n">CancelRequested</span><span class="p">)</span>
+    <span class="nd">@commit_after_event</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">domain_event</span><span class="p">:</span> <span class="n">WorkflowRun</span><span class="o">.</span><span class="n">CancelRequested</span><span class="p">,</span>
+          <span class="n">process_event</span><span class="p">:</span> <span class="n">ProcessingEvent</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Show the workflow as cancelling until its run stops.</span>
+
+<span class="sd">        ``reconcile_with_stored_row`` keeps a workflow that already ended as it is.</span>
+<span class="sd">        """</span>
+        <span class="n">wf_id</span> <span class="o">=</span> <span class="n">domain_event</span><span class="o">.</span><span class="n">originator_id</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">resolve_workflow</span><span class="p">(</span><span class="n">wf_id</span><span class="p">):</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFP] CancelRequested event for unknown workflow: wf_id=</span><span class="si">{</span><span class="n">wf_id</span><span class="si">}</span><span class="s2">. Skipping status update."</span><span class="p">)</span>
+            <span class="k">return</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">workflows</span><span class="p">[</span><span class="n">wf_id</span><span class="p">][</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">=</span> <span class="n">wfs</span><span class="o">.</span><span class="n">CANCELLING</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFP] Status updated: wf_id=</span><span class="si">{</span><span class="n">wf_id</span><span class="si">}</span><span class="s2">, status=</span><span class="si">{</span><span class="n">wfs</span><span class="o">.</span><span class="n">CANCELLING</span><span class="si">}</span><span class="s2"> -- </span><span class="si">{</span><span class="n">domain_event</span><span class="o">.</span><span class="vm">__dict__</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">update_view_table</span><span class="p">(</span><span class="n">wf_id</span><span class="p">)</span>
+
     <span class="nd">@policy</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">WorkflowRun</span><span class="o">.</span><span class="n">TaskAdded</span><span class="p">)</span>
     <span class="nd">@commit_after_event</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">domain_event</span><span class="p">:</span> <span class="n">WorkflowRun</span><span class="o">.</span><span class="n">TaskAdded</span><span class="p">,</span>
@@ -898,7 +915,7 @@
             <span class="c1"># final state that another process writes meanwhile is not lost.</span>
             <span class="n">existing_row</span> <span class="o">=</span> <span class="n">session</span><span class="o">.</span><span class="n">query</span><span class="p">(</span><span class="n">WorkflowProgressView</span><span class="p">)</span><span class="o">.</span><span class="n">filter_by</span><span class="p">(</span>
                 <span class="n">workflow_id</span><span class="o">=</span><span class="n">wf_id</span><span class="p">)</span><span class="o">.</span><span class="n">with_for_update</span><span class="p">()</span><span class="o">.</span><span class="n">first</span><span class="p">()</span>
-            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">keep_final_row</span><span class="p">(</span><span class="n">wf_id</span><span class="p">,</span> <span class="n">existing_row</span><span class="p">):</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">reconcile_with_stored_row</span><span class="p">(</span><span class="n">wf_id</span><span class="p">,</span> <span class="n">existing_row</span><span class="p">):</span>
                 <span class="k">return</span>
             <span class="n">session</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">WorkflowProgressView</span><span class="p">(</span>
                 <span class="n">workflow_id</span><span class="o">=</span><span class="n">wf_id</span><span class="p">,</span>
@@ -914,14 +931,24 @@
         <span class="n">write_view_row</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFP] workflow progress </span><span class="si">{</span><span class="n">wf_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">write</span><span class="p">)</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFP] Wrote wf progress to view table: wf_id=</span><span class="si">{</span><span class="n">wf_id</span><span class="si">}</span><span class="s2"> wf_info=</span><span class="si">{</span><span class="n">workflow_info</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
 
-<div class="viewcode-block" id="WorkflowProgress.keep_final_row"><a class="viewcode-back" href="../../biomero.html#biomero.views.WorkflowProgress.keep_final_row">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">keep_final_row</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">wf_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span>
-                       <span class="n">existing_row</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">WorkflowProgressView</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Whether to keep a final row rather than write a non-final status.</span>
+<div class="viewcode-block" id="WorkflowProgress.reconcile_with_stored_row"><a class="viewcode-back" href="../../biomero.html#biomero.views.WorkflowProgress.reconcile_with_stored_row">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">reconcile_with_stored_row</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">wf_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span>
+                           <span class="n">existing_row</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">WorkflowProgressView</span><span class="p">]</span>
+                           <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Reconcile the cached status with the workflow's stored row.</span>
 
-<span class="sd">        A process that lags behind can still handle an older task event after</span>
-<span class="sd">        another process projected the workflow's completion or failure. That</span>
-<span class="sd">        event must not reopen the workflow in the view; the cached state takes</span>
-<span class="sd">        the row's final state over instead.</span>
+<span class="sd">        The handlers set the status an event implies; the stored row decides</span>
+<span class="sd">        whether it may replace the row's status, for this process and for a</span>
+<span class="sd">        process that lags behind another one:</span>
+
+<span class="sd">        - a final row is not reopened by a later or older event, such as a</span>
+<span class="sd">          task status or a cancel request that comes after the end;</span>
+<span class="sd">        - a CANCELLING row is not replaced by a task's phase: the run's last</span>
+<span class="sd">          steps (cancelling its Slurm jobs, failing its tasks) still report</span>
+<span class="sd">          statuses while it stops;</span>
+<span class="sd">        - a CANCELLING workflow that fails is written as CANCELLED.</span>
+
+<span class="sd">        A kept row's status and progress replace the cached ones; the</span>
+<span class="sd">        CANCELLED status replaces the cached FAILED, and is then written.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            wf_id (UUID): ID of the workflow.</span>
@@ -929,17 +956,26 @@
 <span class="sd">                current row, if any.</span>
 
 <span class="sd">        Returns:</span>
-<span class="sd">            True if the row is final and the cached status is not, so the row</span>
-<span class="sd">            is kept.</span>
+<span class="sd">            True if the row is kept as it is; False if the (possibly</span>
+<span class="sd">            reconciled) cached state is to be written.</span>
 <span class="sd">        """</span>
-        <span class="n">workflow_info</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">workflows</span><span class="p">[</span><span class="n">wf_id</span><span class="p">]</span>
-        <span class="k">if</span> <span class="p">(</span><span class="n">existing_row</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">existing_row</span><span class="o">.</span><span class="n">status</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">wfs</span><span class="o">.</span><span class="n">FINAL</span>
-                <span class="ow">or</span> <span class="n">workflow_info</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="ow">in</span> <span class="n">wfs</span><span class="o">.</span><span class="n">FINAL</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">existing_row</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="kc">False</span>
-        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFP] Keeping final status </span><span class="si">{</span><span class="n">existing_row</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2"> of "</span>
-                     <span class="sa">f</span><span class="s2">"workflow </span><span class="si">{</span><span class="n">wf_id</span><span class="si">}</span><span class="s2">: not replacing it with "</span>
-                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">workflow_info</span><span class="p">[</span><span class="s1">'status'</span><span class="p">]</span><span class="si">}</span><span class="s2"> from an older event"</span><span class="p">)</span>
-        <span class="n">workflow_info</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">=</span> <span class="n">existing_row</span><span class="o">.</span><span class="n">status</span>
+        <span class="n">workflow_info</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">workflows</span><span class="p">[</span><span class="n">wf_id</span><span class="p">]</span>
+        <span class="n">stored</span><span class="p">,</span> <span class="n">cached</span> <span class="o">=</span> <span class="n">existing_row</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">workflow_info</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">stored</span> <span class="o">==</span> <span class="n">wfs</span><span class="o">.</span><span class="n">CANCELLING</span> <span class="ow">and</span> <span class="n">cached</span> <span class="o">==</span> <span class="n">wfs</span><span class="o">.</span><span class="n">FAILED</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFP] Workflow </span><span class="si">{</span><span class="n">wf_id</span><span class="si">}</span><span class="s2"> was cancelling; writing "</span>
+                         <span class="sa">f</span><span class="s2">"its failure as </span><span class="si">{</span><span class="n">wfs</span><span class="o">.</span><span class="n">CANCELLED</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="n">workflow_info</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">=</span> <span class="n">wfs</span><span class="o">.</span><span class="n">CANCELLED</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="n">reopens_final</span> <span class="o">=</span> <span class="n">stored</span> <span class="ow">in</span> <span class="n">wfs</span><span class="o">.</span><span class="n">FINAL</span> <span class="ow">and</span> <span class="n">cached</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">wfs</span><span class="o">.</span><span class="n">FINAL</span>
+        <span class="n">hides_cancel</span> <span class="o">=</span> <span class="p">(</span><span class="n">stored</span> <span class="o">==</span> <span class="n">wfs</span><span class="o">.</span><span class="n">CANCELLING</span>
+                        <span class="ow">and</span> <span class="n">cached</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">wfs</span><span class="o">.</span><span class="n">FINAL</span> <span class="o">+</span> <span class="p">(</span><span class="n">wfs</span><span class="o">.</span><span class="n">CANCELLING</span><span class="p">,))</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">reopens_final</span> <span class="ow">or</span> <span class="n">hides_cancel</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFP] Keeping status </span><span class="si">{</span><span class="n">stored</span><span class="si">}</span><span class="s2"> of workflow </span><span class="si">{</span><span class="n">wf_id</span><span class="si">}</span><span class="s2">: "</span>
+                     <span class="sa">f</span><span class="s2">"not replacing it with </span><span class="si">{</span><span class="n">cached</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">workflow_info</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">=</span> <span class="n">stored</span>
         <span class="n">workflow_info</span><span class="p">[</span><span class="s2">"progress"</span><span class="p">]</span> <span class="o">=</span> <span class="n">existing_row</span><span class="o">.</span><span class="n">progress</span>
         <span class="k">return</span> <span class="kc">True</span></div>
 

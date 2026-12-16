@@ -460,8 +460,12 @@ class workflow_status:
     FAILED = "FAILED"
     RUNNING = "RUNNING"
     JOB_STATUS = "JOB_"
+    # A cancel was requested and the run has not stopped yet.
+    CANCELLING = "CANCELLING"
+    # The run failed after a cancel was requested: it stopped because of it.
+    CANCELLED = "CANCELLED"
     # A workflow in one of these states does not run again.
-    FINAL = (DONE, FAILED)
+    FINAL = (DONE, FAILED, CANCELLED)
 
 
 class metadata_refresh_status:

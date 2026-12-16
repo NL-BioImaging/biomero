@@ -29,9 +29,14 @@ RUN_WF_SCRIPT = "SLURM_Run_Workflow.py"
 RUN_WF_BATCHED_SCRIPT = "SLURM_Run_Workflow_Batched.py"
 LABELS_TO_ROIS_SCRIPT = "Labels2Rois.py"
 IMPORT_RESULTS_SCRIPT = "SLURM_Import_Results.py"
-# Admin script that records a cancel request for a workflow. OMERO.biomero
-# launches it by this name (with the ``cancel_workflow`` params below).
+# Script that records a cancel request for a workflow, for people who run it
+# from the script menu (params in ``cancel_workflow`` below). OMERO.biomero
+# does not launch it: every caller that acts for a user, this script
+# included, calls ``WorkflowTracker.request_workflow_cancel_for_user``.
 CANCEL_WORKFLOW_SCRIPT = "SLURM_Cancel_Workflow.py"
+# Longest reason a user may give with a cancel request. Callers check user
+# input against it; ``request_workflow_cancel_for_user`` refuses longer ones.
+CANCEL_REASON_MAX_LENGTH = 200
 # Name of the workflow task that records one remote shallower (helper) run.
 REMOTE_SHALLOWER_TASK_NAME = "_SLURM_Remote_Shallower"
 
@@ -436,16 +441,36 @@ class metadata_keys:
 class cancel_workflow:
     """Params of the cancel script (``CANCEL_WORKFLOW_SCRIPT``).
 
-    SLURM_Cancel_Workflow.py declares them; OMERO.biomero launches the script
-    with them. Its ``Message`` output is ``results.MESSAGE_OUTPUT``.
+    SLURM_Cancel_Workflow.py declares them, for whoever runs the script. Its
+    ``Message`` output is ``results.MESSAGE_OUTPUT``.
     """
 
     # UUID of the workflow to cancel. Same string as
     # ``metadata_keys.WORKFLOW_ID``, but a different contract: that one is an
     # annotation key, this one a script parameter.
     WORKFLOW_ID = "Workflow_ID"
-    # Optional text recorded as the reason the workflow failed.
+    # Optional text recorded as the reason the workflow failed; at most
+    # ``CANCEL_REASON_MAX_LENGTH`` characters.
     REASON = "Reason"
+
+
+class cancel_outcome:
+    """What ``WorkflowTracker.request_workflow_cancel_for_user`` decided.
+
+    Callers map them to their answer (for example an HTTP status or a script
+    message), so the string values must not change.
+    """
+
+    # The cancel request was recorded now.
+    REQUESTED = "requested"
+    # A cancel was requested before; nothing new recorded.
+    ALREADY_REQUESTED = "already_requested"
+    # The workflow already ended; nothing to cancel.
+    FINISHED = "finished"
+    # The user is neither the workflow's owner nor an administrator.
+    NOT_ALLOWED = "not_allowed"
+    # No workflow has this ID.
+    NOT_FOUND = "not_found"
 
 
 class workflow_status:

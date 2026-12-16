@@ -13,7 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from eventsourcing.domain import Aggregate, event
-from eventsourcing.application import Application, ProcessingEvent
+from eventsourcing.application import (AggregateNotFoundError, Application,
+                                       ProcessingEvent)
 from eventsourcing.persistence import IntegrityError as EventStoreConflict
 from eventsourcing.persistence import PersistenceError, Recording
 from uuid import UUID
@@ -91,6 +92,10 @@ class WorkflowRun(Aggregate):
         user (int): The ID of the user who initiated the workflow.
         group (int): The ID of the group associated with the workflow.
         tasks (list): A list of task UUIDs associated with the workflow.
+        cancel_requested (bool): Whether someone asked to cancel the workflow.
+        cancel_reason (str): Why, as given with that request.
+        cancel_requested_by (int): ID of the user who asked; None for an
+            internal request or one stored without it.
     """
     INITIAL_VERSION = 0
 
@@ -123,6 +128,7 @@ class WorkflowRun(Aggregate):
         self.canonical_inputs_export_task_id = None
         self.cancel_requested = False
         self.cancel_reason = None
+        self.cancel_requested_by = None
         self.finished = False
         # logger.debug(f"Initializing WorkflowRun: name={name}, description={description}, user={user}, group={group}")
 
@@ -237,13 +243,19 @@ class WorkflowRun(Aggregate):
 
         Attributes:
             reason (str): Why the workflow is cancelled, for the record.
+            requester (Optional[int]): ID of the user who asked, when a user
+                asked (see ``WorkflowTracker.request_workflow_cancel_for_user``);
+                None for an internal request, and in events stored before
+                the field existed.
         """
         reason: str
+        requester: Optional[int] = None
 
     @event(CancelRequested)
-    def request_cancel(self, reason: str):
+    def request_cancel(self, reason: str, requester: Optional[int] = None):
         self.cancel_requested = True
         self.cancel_reason = reason
+        self.cancel_requested_by = requester
 
     class WorkflowFailed(Aggregate.Event):
         """
@@ -1041,6 +1053,11 @@ class WorkflowTracker(Application):
         workflow (the inline script or the detached supervisor) reads this
         and stops; asking again changes nothing.
 
+        This is the internal mechanism, for example for a batched parent
+        that passes its cancel on to its batches. It applies no permission
+        rule and records no requester: a cancel that a user asks for goes
+        through ``request_workflow_cancel_for_user``.
+
         Args:
             workflow_id (UUID): The workflow to cancel.
             reason (str): Why, for the record.
@@ -1052,7 +1069,132 @@ class WorkflowTracker(Application):
             return
         logger.debug(f"[WFT] Requesting cancel of workflow {workflow_id}: "
                      f"{reason}")
-        workflow.request_cancel(reason)
+        self._save_cancel_request(workflow, reason)
+
+    @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
+    def request_workflow_cancel_for_user(self, workflow_id: UUID,
+                                         requester_id: int,
+                                         requester_is_admin: bool,
+                                         reason: str) -> str:
+        """
+        Records a cancel request that a user asked for, if that user may
+        cancel the workflow.
+
+        The one checked entry point for every caller that acts for a user.
+        The caller establishes who the user is and whether they are an
+        administrator; this method applies the rule: the workflow's own user
+        or an administrator may cancel it. The checks and the write run in
+        the same retry, so when the workflow changes in between (it ends, or
+        someone else cancels it), the retry reads it again and returns what
+        is true at the write. Works on a tracker without views.
+
+        Args:
+            workflow_id (UUID): The workflow to cancel.
+            requester_id (int): ID of the user who asks, from the same user
+                IDs as the workflow's ``user``.
+            requester_is_admin (bool): Whether that user is an administrator.
+            reason (str): Why, recorded with the request; at most
+                ``constants.CANCEL_REASON_MAX_LENGTH`` characters.
+
+        Returns:
+            str: One of ``constants.cancel_outcome``: ``REQUESTED`` when the
+                request was recorded now; otherwise nothing was recorded:
+                ``NOT_FOUND`` (no such workflow), ``NOT_ALLOWED`` (neither its
+                user nor an administrator; said before anything about the
+                workflow's state), ``FINISHED`` or ``ALREADY_REQUESTED``.
+
+        Raises:
+            ValueError: If the reason is longer than
+                ``constants.CANCEL_REASON_MAX_LENGTH``.
+        """
+        if len(reason) > constants.CANCEL_REASON_MAX_LENGTH:
+            raise ValueError(
+                f"The cancel reason has {len(reason)} characters; at most "
+                f"{constants.CANCEL_REASON_MAX_LENGTH} are allowed")
+        workflow = self._find_workflow(workflow_id)
+        refusal = self._refuse_cancel_for_user(
+            workflow_id, workflow, requester_id, requester_is_admin)
+        if refusal is not None:
+            return refusal
+        self._save_cancel_request(workflow, reason, requester_id)
+        role = "administrator" if requester_is_admin else "owner"
+        logger.info(f"[WFT] User {requester_id} ({role}) requested cancel of "
+                    f"workflow {workflow_id}: {reason}")
+        return constants.cancel_outcome.REQUESTED
+
+    def _find_workflow(self, workflow_id: UUID) -> Optional[WorkflowRun]:
+        """
+        Reads a workflow, if there is one with this ID.
+
+        Args:
+            workflow_id (UUID): The workflow to read.
+
+        Returns:
+            Optional[WorkflowRun]: The workflow; None when no aggregate has
+                this ID or it is not a workflow (for example a task).
+        """
+        try:
+            aggregate = self.repository.get(workflow_id)
+        except AggregateNotFoundError:
+            return None
+        if not isinstance(aggregate, WorkflowRun):
+            return None
+        return aggregate
+
+    @staticmethod
+    def _refuse_cancel_for_user(workflow_id: UUID,
+                                workflow: Optional[WorkflowRun],
+                                requester_id: int,
+                                requester_is_admin: bool) -> Optional[str]:
+        """
+        Decides whether a user's cancel request records nothing, and logs it.
+
+        The permission check comes before the workflow's state, so a user who
+        may not cancel learns nothing about someone else's workflow.
+
+        Args:
+            workflow_id (UUID): The workflow to cancel.
+            workflow (Optional[WorkflowRun]): That workflow; None if not found.
+            requester_id (int): ID of the user who asks.
+            requester_is_admin (bool): Whether that user is an administrator.
+
+        Returns:
+            Optional[str]: The ``constants.cancel_outcome`` that records
+                nothing, or None when the request must be recorded.
+        """
+        outcomes = constants.cancel_outcome
+        if workflow is None:
+            logger.info(f"[WFT] User {requester_id} asked to cancel workflow "
+                        f"{workflow_id}, which does not exist")
+            return outcomes.NOT_FOUND
+        if not (requester_is_admin or workflow.user == requester_id):
+            logger.info(f"[WFT] User {requester_id} may not cancel workflow "
+                        f"{workflow_id} of user {workflow.user}: neither its "
+                        f"owner nor an administrator")
+            return outcomes.NOT_ALLOWED
+        if workflow.finished:
+            logger.info(f"[WFT] Workflow {workflow_id} already finished; not "
+                        f"recording the cancel of user {requester_id}")
+            return outcomes.FINISHED
+        if workflow.cancel_requested:
+            logger.info(f"[WFT] Cancel of workflow {workflow_id} was already "
+                        f"requested; not recording the one of user "
+                        f"{requester_id}")
+            return outcomes.ALREADY_REQUESTED
+        return None
+
+    def _save_cancel_request(self, workflow: WorkflowRun, reason: str,
+                             requester_id: Optional[int] = None) -> None:
+        """
+        Records the cancel request on the workflow and stores it.
+
+        Args:
+            workflow (WorkflowRun): The workflow, as just read.
+            reason (str): Why, for the record.
+            requester_id (Optional[int]): ID of the user who asked; None for
+                an internal request.
+        """
+        workflow.request_cancel(reason, requester_id)
         self.save(workflow)
         self._commit_view_updates()
 

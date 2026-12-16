@@ -198,6 +198,36 @@ only a cancel makes the executor fail the workflow. It is deliberately not an
 ``InterruptedError``, which is an ``OSError`` that SSH recovery handlers could
 catch.
 
+A cancel that a user asks for goes through one checked entry point,
+``WorkflowTracker.request_workflow_cancel_for_user(workflow_id, requester_id,
+requester_is_admin, reason)``. Every caller that acts for a user (OMERO.biomero,
+the cancel script) calls it, so the rule lives in one place: the workflow's own
+user or an administrator may cancel it. Core has no identity system of its
+own: the caller establishes who the user is and whether they are an
+administrator, and passes plain values. The method returns one of
+``constants.cancel_outcome``, which the caller maps to its answer: ``NOT_FOUND``,
+``NOT_ALLOWED`` (decided before the workflow's state, so a refused user learns
+nothing about it), ``FINISHED``, ``ALREADY_REQUESTED`` or ``REQUESTED``. The
+checks and the write run in one ``retry_on_database_conflict``: when the
+workflow changes between the read and the write, the event store refuses the
+write and the retry reads it again, so a workflow that ended in between is
+reported as ``FINISHED``, not as cancelled. A reason longer than
+``constants.CANCEL_REASON_MAX_LENGTH`` raises ``ValueError``. The event records
+the requester (``CancelRequested.requester``, read as the workflow's
+``cancel_requested_by``); internal requests, such as a batched parent passing
+its cancel to its batches, use ``request_workflow_cancel``, which applies no
+rule and records no requester, and events stored before the field existed
+replay with ``None``. User IDs are compared as plain numbers, which holds
+because one tracking database belongs to one deployment.
+
+The method needs only the event store: a tracker without a ``SlurmClient``,
+without views and without table creation can call it, which is how
+OMERO.biomero and the cancel script open their tracker.
+Such a tracker stores the event and projects nothing. The progress view shows
+``CANCELLING`` once a process with views stores its next event (the executor at
+its next step or poll); until then, read ``cancel_requested`` from the workflow
+itself.
+
 Resuming reads every task of the workflow once per call, and a run checks for a
 cancel once per poll; both are cheap next to a Slurm poll, but are one read per
 task for a workflow with very many tasks.

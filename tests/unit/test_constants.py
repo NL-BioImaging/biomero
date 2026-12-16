@@ -140,6 +140,18 @@ def test_file_transfer_output_and_cancel_params_are_a_contract():
     assert constants.cancel_workflow.REASON == "Reason"
 
 
+def test_cancel_outcomes_and_reason_limit_are_a_contract():
+    """Callers map the outcomes to their answers and check the limit."""
+    assert (constants.cancel_outcome.REQUESTED,
+            constants.cancel_outcome.ALREADY_REQUESTED,
+            constants.cancel_outcome.FINISHED,
+            constants.cancel_outcome.NOT_ALLOWED,
+            constants.cancel_outcome.NOT_FOUND) == (
+        "requested", "already_requested", "finished", "not_allowed",
+        "not_found")
+    assert constants.CANCEL_REASON_MAX_LENGTH == 200
+
+
 def test_names_already_shared_stay_pinned():
     """Used by several scripts; scripts take them from here, not literals."""
     assert constants.results.TASK_ID == "Task_ID"

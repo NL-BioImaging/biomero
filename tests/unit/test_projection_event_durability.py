@@ -2,6 +2,7 @@
 
 import itertools
 import logging
+import os
 import threading
 import time
 from datetime import datetime, timezone
@@ -18,13 +19,14 @@ from sqlalchemy.exc import OperationalError as SQLAlchemyOperationalError
 from sqlalchemy.orm import Session
 
 from biomero.constants import (IMAGE_IMPORT_SCRIPT, IMPORT_RESULTS_SCRIPT,
+                               cancel_outcome,
                                LAUNCHER_MARKER, LEGACY_CLAIMED_STATUS,
                                PROGRESS_DONE, PROGRESS_RETRIEVING,
                                PROGRESS_RUNNING, RUN_WF_SCRIPT,
                                workflow_status as wfs)
 from biomero.database import (EngineManager, TaskExecution, WorkflowProgressView,
                               retry_on_database_conflict)
-from biomero.eventsourcing import WorkflowTracker
+from biomero.eventsourcing import WorkflowCancelled, WorkflowTracker
 from biomero.views import (JobAccounting, JobProgress, WorkflowAnalytics,
                            WorkflowProgress)
 
@@ -215,6 +217,11 @@ WRITE_COMMANDS = {
     'request_workflow_cancel': (
         lambda tracker, workflow_id, task_id:
             tracker.request_workflow_cancel(workflow_id, 'user asked'),
+        ['CancelRequested']),
+    'request_workflow_cancel_for_user': (
+        lambda tracker, workflow_id, task_id:
+            tracker.request_workflow_cancel_for_user(
+                workflow_id, 1, False, 'user asked'),
         ['CancelRequested']),
     'start_task': (
         lambda tracker, workflow_id, task_id: tracker.start_task(task_id),
@@ -717,6 +724,54 @@ def test_process_that_missed_the_cancel_request_keeps_it(tracking_database):
     tracker.fail_workflow(workflow_id, 'by alice')
     assert workflow_status(observer, workflow_id) == wfs.CANCELLED
     assert cached['status'] == wfs.CANCELLED
+
+
+def bare_tracker():
+    """A tracker as OMERO.web and the cancel script open it.
+
+    No ``SlurmClient``, so no SSH and no views; its own engine instead of the
+    shared scoped session; and it creates no tables.
+    """
+    return WorkflowTracker(env={
+        'PERSISTENCE_MODULE': 'eventsourcing_sqlalchemy',
+        'SQLALCHEMY_URL': os.environ['SQLALCHEMY_URL'],
+        'SQLALCHEMY_SCOPED_SESSION_TOPIC': '',
+        'CREATE_TABLE': 'no', 'WORKFLOWTRACKER_CREATE_TABLE': 'no',
+    })
+
+
+def test_cancel_from_a_bare_tracker_is_projected_by_a_full_instance(
+        tracking_database):
+    make_client, observer = tracking_database
+    initial = make_client()
+    workflow_id = initial.workflowTracker.initiate_workflow(
+        'cancel from web', '', 1, 1)
+    task_id = start_user_task(initial.workflowTracker, workflow_id)
+    EngineManager.remove_session()
+
+    web = bare_tracker()
+    try:
+        outcome = web.request_workflow_cancel_for_user(
+            workflow_id, 1, False, 'Wrong channel selected')
+    finally:
+        web.close()
+        web.factory.datastore.engine.dispose()
+
+    assert outcome == cancel_outcome.REQUESTED
+    # Without views the bare tracker only stored the event.
+    assert workflow_status(observer, workflow_id) == \
+        wfs.JOB_STATUS + JOB_STATE_RUNNING
+    executor = make_client()
+    with pytest.raises(WorkflowCancelled, match='Wrong channel selected'):
+        executor.workflowTracker.raise_if_cancel_requested(workflow_id)
+    # The full instance's next save projects the stored request.
+    executor.workflowTracker.update_task_status(task_id, JOB_STATE_CANCELLED)
+    assert workflow_row(observer, workflow_id) == (wfs.CANCELLING,
+                                                   PROGRESS_RUNNING)
+    executor.workflowTracker.fail_workflow(workflow_id, 'Wrong channel selected')
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLED
+    assert executor.workflowTracker.repository.get(
+        workflow_id).cancel_requested_by == 1
 
 
 def test_tracking_conflict_without_recorded_position_still_raises(

@@ -4,6 +4,7 @@ import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
+from sqlalchemy import text
 
 from biomero.database import EngineHolder, EngineManager
 from biomero.slurm_client import SlurmClient
@@ -110,6 +111,21 @@ def test_a_holder_that_is_never_released_does_not_keep_the_engine(
     EngineManager.acquire(closer, real_engine)
     EngineManager.release(closer)
     assert not _engine_is_open()
+
+
+def test_safe_commit_is_a_deprecated_alias_of_commit(real_engine):
+    EngineManager.create_scoped_session(real_engine)
+    session = EngineManager.get_session()
+    session.execute(text("CREATE TABLE note (value TEXT)"))
+    session.execute(text("INSERT INTO note VALUES ('kept')"))
+
+    with pytest.deprecated_call():
+        EngineManager.safe_commit()
+
+    EngineManager.remove_session()
+    stored = EngineManager.get_session().execute(
+        text("SELECT value FROM note")).scalars().all()
+    assert stored == ["kept"]
 
 
 # ---------------------------------------------------------------------------

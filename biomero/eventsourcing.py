@@ -13,8 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from eventsourcing.domain import Aggregate, event
-from eventsourcing.application import Application
+from eventsourcing.application import Application, ProcessingEvent
 from eventsourcing.persistence import IntegrityError as EventStoreConflict
+from eventsourcing.persistence import PersistenceError, Recording
 from uuid import UUID
 from datetime import datetime, timezone
 from typing import (Any, Dict, Iterator, List, Mapping, Optional, Sequence,
@@ -22,6 +23,7 @@ from typing import (Any, Dict, Iterator, List, Mapping, Optional, Sequence,
 from copy import deepcopy
 from fabric import Result
 import logging
+from sqlalchemy.exc import SQLAlchemyError
 from biomero_schema.zarr import CanonicalInput, CanonicalInputManifest
 from biomero import constants
 from biomero.database import EngineManager, retry_on_database_conflict
@@ -547,6 +549,49 @@ class WorkflowTracker(Application):
         update_task_progress: Updates the progress of a task.
     """
 
+    def _record(self, processing_event: ProcessingEvent) -> List[Recording]:
+        """
+        Records the events and commits them before the views run.
+
+        ``save()`` records the events, then runs the views, which write
+        through the same session. Committing here stores the events on their
+        own, and releases the event store's table lock, before any view ran.
+        A failed commit is rolled back and raised, so nothing is stored and
+        the command can redo the whole operation.
+
+        Args:
+            processing_event (ProcessingEvent): The events ``save()``
+                collected.
+
+        Returns:
+            list[Recording]: The recorded events.
+
+        Raises:
+            Exception: The database error of the failed commit, after the
+                rollback.
+        """
+        recordings = super()._record(processing_event)
+        EngineManager.commit()
+        return recordings
+
+    @staticmethod
+    def _commit_view_updates() -> None:
+        """
+        Commits what the views left in the session after ``save()``, if it
+        can.
+
+        The events are already committed (see ``_record``), so a failure here
+        is logged as a WARNING and not raised: raising would make the
+        command's retry store its event again. The views miss what was rolled
+        back until they are rebuilt.
+        """
+        try:
+            EngineManager.commit()
+        except (SQLAlchemyError, PersistenceError):
+            logger.warning("[WFT] Could not commit the view updates after the "
+                           "event was stored; the views miss them until they "
+                           "are rebuilt", exc_info=True)
+
     @retry_on_database_conflict(
         max_retries=constants.DATABASE_CONFLICT_DEFAULT_RETRIES)
     def initiate_workflow(self,
@@ -569,7 +614,7 @@ class WorkflowTracker(Application):
         logger.debug(f"[WFT] Initiating workflow: name={name}, description={description}, user={user}, group={group}")
         workflow = WorkflowRun(name, description, user, group)
         self.save(workflow)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
         return workflow.id
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
@@ -603,11 +648,10 @@ class WorkflowTracker(Application):
                     input_data,
                     kwargs)
         self.save(task)
-        EngineManager.safe_commit()
         workflow: WorkflowRun = self.repository.get(workflow_id)
         workflow.add_task(task.id)
         self.save(workflow)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
         return task.id
 
     def add_launcher_task(self,
@@ -668,7 +712,7 @@ class WorkflowTracker(Application):
         wire_inputs = [item.to_dict() for item in manifest.inputs]
         if workflow.record_canonical_inputs(export_task_id, wire_inputs):
             self.save(workflow)
-            EngineManager.safe_commit()
+            self._commit_view_updates()
 
     def get_canonical_inputs(self, workflow_id: UUID) -> Dict[str, Any]:
         """Returns the canonical input snapshot recorded for a workflow."""
@@ -707,7 +751,7 @@ class WorkflowTracker(Application):
         workflow: WorkflowRun = self.repository.get(workflow_id)
         workflow.start_workflow()
         self.save(workflow)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def complete_workflow(self, workflow_id: UUID):
@@ -722,7 +766,7 @@ class WorkflowTracker(Application):
         workflow: WorkflowRun = self.repository.get(workflow_id)
         workflow.complete_workflow()
         self.save(workflow)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def fail_workflow(self, workflow_id: UUID, error_message: str):
@@ -738,7 +782,7 @@ class WorkflowTracker(Application):
         workflow: WorkflowRun = self.repository.get(workflow_id)
         workflow.fail_workflow(error_message)
         self.save(workflow)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def start_task(self, task_id: UUID):
@@ -753,7 +797,7 @@ class WorkflowTracker(Application):
         task: Task = self.repository.get(task_id)
         task.start_task()
         self.save(task)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def complete_task(self, task_id: UUID, message: str):
@@ -769,7 +813,7 @@ class WorkflowTracker(Application):
         task: Task = self.repository.get(task_id)
         task.complete_task(message)
         self.save(task)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def fail_task(self, task_id: UUID, error_message: str):
@@ -785,7 +829,7 @@ class WorkflowTracker(Application):
         task: Task = self.repository.get(task_id)
         task.fail_task(error_message)
         self.save(task)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def add_job_id(self, task_id, slurm_job_id):
@@ -801,7 +845,7 @@ class WorkflowTracker(Application):
         task: Task = self.repository.get(task_id)
         task.add_job_id(slurm_job_id)
         self.save(task)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def record_storage_provenance(self, task_id, target_key, evidence):
@@ -812,7 +856,7 @@ class WorkflowTracker(Application):
             return
         task.record_storage_provenance(target_key, deepcopy(evidence))
         self.save(task)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def add_result(self, task_id, result):
@@ -828,7 +872,7 @@ class WorkflowTracker(Application):
         task: Task = self.repository.get(task_id)
         task.add_result(result)
         self.save(task)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def update_task_status(self, task_id, status):
@@ -844,8 +888,8 @@ class WorkflowTracker(Application):
         task: Task = self.repository.get(task_id)
         task.update_task_status(status)
         self.save(task)
-        EngineManager.safe_commit()
-        
+        self._commit_view_updates()
+
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def update_task_progress(self, task_id, progress):
         """
@@ -860,7 +904,7 @@ class WorkflowTracker(Application):
         task: Task = self.repository.get(task_id)
         task.update_task_progress(progress)
         self.save(task)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     def iter_workflow_tasks(self, workflow_id: UUID) -> Iterator[Task]:
         """
@@ -931,6 +975,9 @@ class WorkflowTracker(Application):
 
         Raises:
             ValueError: If the task is not a launcher task.
+            Exception: When the claim could not be committed for another
+                reason than a lost race; it is rolled back, so the caller
+                does not hold the claim.
         """
         task: Task = self.repository.get(task_id)
         if not is_launcher_task(task):
@@ -943,7 +990,7 @@ class WorkflowTracker(Application):
         task.claim_launcher(owner, now)
         try:
             self.save(task)
-            EngineManager.safe_commit()
+            self._commit_view_updates()
         except EventStoreConflict:
             self._discard_failed_transaction()
             logger.info(f"[WFT] Lost the claim on launcher {task_id} to "
@@ -964,6 +1011,11 @@ class WorkflowTracker(Application):
         Returns:
             bool: True when the claim was released; False when the owner did
                 not hold it.
+
+        Raises:
+            Exception: When the release could not be committed for another
+                reason than a concurrent change; it is rolled back, so the
+                claim is still held.
         """
         task: Task = self.repository.get(task_id)
         if task.claimed_by != owner:
@@ -973,7 +1025,7 @@ class WorkflowTracker(Application):
         task.release_launcher()
         try:
             self.save(task)
-            EngineManager.safe_commit()
+            self._commit_view_updates()
         except EventStoreConflict:
             self._discard_failed_transaction()
             logger.info(f"[WFT] Launcher {task_id} changed while {owner} "
@@ -1002,7 +1054,7 @@ class WorkflowTracker(Application):
                      f"{reason}")
         workflow.request_cancel(reason)
         self.save(workflow)
-        EngineManager.safe_commit()
+        self._commit_view_updates()
 
     @retry_on_database_conflict(
         max_retries=constants.DATABASE_READ_MAX_RETRIES)

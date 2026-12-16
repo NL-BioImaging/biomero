@@ -437,6 +437,25 @@ def test_old_workflow_accepts_a_cancel_request(replayed):
     assert tracker.is_workflow_finished(running)
 
 
+def test_old_workflow_shows_cancelling_then_cancelled(replayed):
+    rebuild_views(replayed)
+    tracker = replayed["tracker"]
+    running = workflow_id(replayed, WF_RUNNING)
+
+    tracker.request_workflow_cancel(running, CANCEL_REASON)
+    assert workflow_view_status(running) == wfs.CANCELLING
+    tracker.fail_workflow(running, CANCEL_REASON)
+    assert workflow_view_status(running) == wfs.CANCELLED
+
+    rebuild_views(replayed)
+    assert workflow_view_status(running) == wfs.CANCELLED
+    # The old workflows that ended without a cancel keep their status.
+    assert workflow_view_status(workflow_id(replayed, WF_FAILED)) == \
+        wfs.FAILED
+    assert workflow_view_status(workflow_id(replayed, WF_COMPLETED)) == \
+        wfs.DONE
+
+
 def test_old_task_cannot_be_claimed_as_launcher(replayed):
     tracker = replayed["tracker"]
     with pytest.raises(ValueError, match="not a launcher"):

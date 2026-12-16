@@ -30,6 +30,7 @@ from biomero.constants import DATABASE_CONFLICT_DEFAULT_RETRIES, slurm_env
 import os
 import threading
 import time
+import warnings
 import random
 import weakref
 from contextlib import contextmanager
@@ -520,9 +521,17 @@ class EngineManager:
         return cls._session()
     
     @classmethod
-    def commit(cls):
+    def commit(cls) -> None:
         """
         Commits the current transaction in the scoped session.
+
+        A failed commit is not retried: it rolled the session back, so a
+        second commit would store nothing. Callers redo the whole operation.
+
+        Raises:
+            Exception: The database error of the failed commit, after the
+                rollback, for the caller (or retry_on_database_conflict) to
+                log.
         """
         if cls._session is None:
             logger.debug("No database session to commit")
@@ -533,7 +542,7 @@ class EngineManager:
             # The caller (or retry_on_database_conflict) logs the error.
             cls.rollback()
             raise
-    
+
     @classmethod
     def rollback(cls):
         """
@@ -549,7 +558,7 @@ class EngineManager:
             # for the caller to log.
             cls._session.remove()
             raise
-    
+
     @classmethod
     def remove_session(cls):
         """
@@ -560,16 +569,21 @@ class EngineManager:
         """
         if cls._session is not None:
             cls._session.remove()
-    
+
     @classmethod
-    @retry_on_database_conflict(
-        max_retries=DATABASE_CONFLICT_DEFAULT_RETRIES)
-    def safe_commit(cls):
+    def safe_commit(cls) -> None:
         """
-        Commits the transaction with automatic retry on conflicts.
+        Deprecated alias of ``commit()``, kept for existing callers.
+
+        Raises:
+            Exception: The database error of the failed commit, after the
+                rollback, for the caller to log.
         """
+        warnings.warn(
+            "EngineManager.safe_commit is deprecated: use EngineManager.commit",
+            DeprecationWarning, stacklevel=2)
         cls.commit()
-            
+
     @classmethod
     def close_engine(cls):
         """

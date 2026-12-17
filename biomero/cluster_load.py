@@ -1,0 +1,50 @@
+"""Slurm resources of a job, as plain values.
+
+Pure helpers: no SSH connection and no database, so they also work for a
+configuration-only client. Everything that needs the connection stays in
+``SlurmClient``.
+"""
+from typing import List, NamedTuple, Optional
+
+
+class JobResources(NamedTuple):
+    """The resources one ``sbatch`` line asks for, as configured.
+
+    Attributes:
+        partition: Value of ``--partition``. None means the line has no
+            such flag, so the scheduler's own default applies.
+        gres: Value of ``--gres``, as configured (may be a list).
+        gpus: Value of ``--gpus``.
+        requests_gpu: True when ``gres`` names a ``gpu`` or ``gpus`` is set.
+    """
+
+    partition: Optional[str]
+    gres: Optional[str]
+    gpus: Optional[str]
+    requests_gpu: bool
+
+
+def flag_value(params: List[str], flag: str) -> Optional[str]:
+    """Return the value of ``--flag=value`` in ``params``, if present."""
+    prefix = f"--{flag}="
+    return next(
+        (param[len(prefix):] for param in params
+         if param.startswith(prefix)), None)
+
+
+def resources_from_job_params(params: List[str]) -> JobResources:
+    """Derive the job resources from a list of ``--flag=value`` parameters.
+
+    Args:
+        params (List[str]): The sbatch flags of one job.
+
+    Returns:
+        JobResources: Partition, gres and gpus, and whether a GPU is asked.
+    """
+    partition = flag_value(params, "partition")
+    gres = flag_value(params, "gres")
+    gpus = flag_value(params, "gpus")
+    gres_names = [entry.strip().removeprefix("gres/").split(":")[0]
+                  for entry in (gres or "").split(",")]
+    return JobResources(partition, gres, gpus,
+                        bool(gpus) or "gpu" in gres_names)

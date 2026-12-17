@@ -50,7 +50,8 @@ from biomero.constants import (
     TCP_USER_TIMEOUT_MILLISECONDS, TRANSFER_PARTIAL_SUFFIX,
     UNPACKED_MARKER_SUFFIX)
 from biomero import ssh_recovery, remote_scripts
-from biomero.cluster_load import JobResources, flag_value, resources_from_job_params
+from biomero.cluster_load import (
+    JobResources, flag_value, resources_from_job_params)
 from biomero.eventsourcing import (
     WorkflowTracker, NoOpWorkflowTracker, Task, WorkflowRun)
 from biomero.schema_parsers import DescriptorParserFactory
@@ -1258,8 +1259,6 @@ class SlurmClient(Connection):
                 logger.debug(f"Job param {param} from global sbatch settings")
         return params
 
-    _flag_value = staticmethod(flag_value)
-
     def get_shallower_job_params(self):
         """Single-process CPU helper resources, also used for recovery jobs.
 
@@ -1347,7 +1346,7 @@ class SlurmClient(Connection):
         }, excluded=IMAGE_PULL_ARRAY_FLAGS)
         # Without a CPU allocation SquashFS is limited to one process.
         squashfs_processes = (
-            self._flag_value(resource_params, "cpus-per-task") or "1")
+            flag_value(resource_params, "cpus-per-task") or "1")
         logger.info(f"Image pull job resources: {resource_params}, "
                     f"{squashfs_processes} SquashFS process(es)")
         array_params = [

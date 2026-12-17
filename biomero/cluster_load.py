@@ -15,7 +15,8 @@ class JobResources(NamedTuple):
             such flag, so the scheduler's own default applies.
         gres: Value of ``--gres``, as configured (may be a list).
         gpus: Value of ``--gpus``.
-        requests_gpu: True when ``gres`` names a ``gpu`` or ``gpus`` is set.
+        requests_gpu: True when ``gres`` names a ``gpu`` or ``gpus`` is set;
+            other GPU flags (such as ``gpus-per-node``) are not looked at.
     """
 
     partition: Optional[str]

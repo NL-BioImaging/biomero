@@ -116,6 +116,12 @@ def test_submission_flags_are_unchanged(make_client, args, flags, gpu_flag):
     assert client.get_workflow_job_params("wf", use_gpu) == flags
 
 
+def legacy_wants_gpu(client, use_gpu_value):
+    if use_gpu_value is None:
+        return client.slurm_model_use_gpu.get("wf", False)
+    return str(use_gpu_value).lower() in TRUTHY_VALUES
+
+
 def legacy_flags(client, workflow, use_gpu_value):
     """Verbatim copy of the flag logic of get_workflow_command() before the
     extraction, as the reference for the grid below."""
@@ -153,7 +159,10 @@ def test_submission_flags_match_the_old_logic_on_the_whole_grid(make_client):
     for inject, use_gpu, wf, gp, gg, gn, dflt, glob, cfg in GRID:
         make_client(inject, wf, gp, gg, gn, dflt, glob, cfg, client=client)
         expected = legacy_flags(client, "wf", use_gpu)
-        got, _ = submitted_flags(client, use_gpu)
+        got, env = submitted_flags(client, use_gpu)
+        assert env.get("GPU_FLAG") == (
+            ("--nv" if legacy_wants_gpu(client, use_gpu) else "")
+            if inject else None)
         assert got == expected, (inject, use_gpu, wf, gp, gg, gn, dflt, glob)
         count += 1
     assert count == 2 * 5 * 5 * 2 * 2 * 2 * 2 * 2 * 2
@@ -203,7 +212,7 @@ def test_run_choice_is_ignored_without_inject_gpu_flag(make_client):
     assert client.get_workflow_resources("wf", False).requests_gpu
 
 
-def test_global_and_default_partition_without_a_flag_leave_it_unset(
+def test_no_flag_leaves_the_partition_unset_and_global_flags_fill_in(
         make_client):
     client = make_client(True)
 
@@ -211,3 +220,23 @@ def test_global_and_default_partition_without_a_flag_leave_it_unset(
     assert make_client(True, global_params=GLOBAL
                        ).get_workflow_resources("wf") == JobResources(
         "globpart", "gpu:glob:1", None, True)
+
+
+@pytest.mark.parametrize("inject,use_gpu,config_use_gpu,gpu_set,warns", [
+    (True, True, False, False, True),
+    (True, False, True, False, False),
+    (True, True, False, True, False),
+    (False, False, True, False, True),
+    (False, True, False, False, False),
+    (False, False, True, True, False),
+])
+def test_missing_gpu_defaults_warn_only_when_they_would_apply(
+        make_client, caplog, inject, use_gpu, config_use_gpu, gpu_set, warns):
+    client = make_client(inject, gpu_partition="gpupart" if gpu_set else None,
+                         config_use_gpu=config_use_gpu)
+
+    with caplog.at_level("WARNING", logger="biomero.slurm_client"):
+        submitted_flags(client, use_gpu)
+
+    assert any("requested GPU defaults" in r.message
+               for r in caplog.records) is warns

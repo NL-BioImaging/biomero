@@ -304,8 +304,6 @@ Default GPU fallback settings
 * **Static path** (``inject_gpu_flag=false``, ``<name>_use_gpu=true`` in ``[WORKFLOWS]``): BIOMERO always adds these params for that workflow.  The caller cannot override it at submission time.
 * **Dynamic path** (``inject_gpu_flag=true``): BIOMERO adds these params only when ``use_gpu`` resolves to true — either because the caller passed ``use_gpu=true``, or because ``<name>_use_gpu=true`` is set in ``[WORKFLOWS]`` and no explicit ``use_gpu`` argument was given.
 
-To see what a workflow's CPU and GPU runs request, call ``SlurmClient.get_workflow_resources(workflow, use_gpu)``; it needs no SSH connection and resolves the same ``sbatch`` flags as a submission (including a per-workflow ``_job_gres`` or ``_job_partition``, which also applies to CPU runs, the default partition and the global ``sbatch_*`` flags).  The ``SLURM_check_setup`` script and the OMERO.biomero admin panel show it per workflow.
-
 ``gpu_gres`` and ``gpu_gpus`` are mutually exclusive.  Set one or the other:
 
 * ``gpu_gres`` — BIOMERO appends ``--gres=<value>`` to GPU workflow submissions.

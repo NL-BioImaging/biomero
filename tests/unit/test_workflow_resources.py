@@ -44,10 +44,10 @@ def make_client(monkeypatch):
              gpu_gres=None, gpu_gpus=None, default_partition=None,
              global_params=(), config_use_gpu=False, client=None):
         if client is None:
-            with patch('biomero.slurm_client.Connection.create_session'), \
-                    patch('biomero.slurm_client.Connection.open'), \
-                    patch('biomero.slurm_client.Connection.put'), \
-                    patch('biomero.slurm_client.SlurmClient.run'):
+            with patch("biomero.slurm_client.Connection.create_session"), \
+                    patch("biomero.slurm_client.Connection.open"), \
+                    patch("biomero.slurm_client.Connection.put"), \
+                    patch("biomero.slurm_client.SlurmClient.run"):
                 client = SlurmClient("localhost", 8022, "slurm",
                                      remote_shallow_zarr=False,
                                      ssh_recovery_timeout=0)
@@ -72,7 +72,16 @@ def make_client(monkeypatch):
     return make
 
 
-def submitted_flags(client, use_gpu):
+def submitted_flags(client: SlurmClient, use_gpu) -> tuple:
+    """The sbatch flags and environment of a submitted run.
+
+    Args:
+        client (SlurmClient): The client built by ``make_client``.
+        use_gpu: The run's CPU/GPU choice; None leaves it out.
+
+    Returns:
+        tuple: The ``--flag=value`` list and the sbatch environment.
+    """
     kwargs = {} if use_gpu is None else {"use_gpu": use_gpu}
     cmd, env = client.get_workflow_command("wf", "1.0", "run1", **kwargs)
     return re.findall(r" (--[^ ]+)", cmd.split(" --output=")[0]), env
@@ -130,13 +139,14 @@ def test_submission_flags_are_unchanged(make_client, args, flags, gpu_flag):
     assert client.get_workflow_job_params("wf", use_gpu) == flags
 
 
-def legacy_wants_gpu(client, use_gpu_value):
+def legacy_wants_gpu(client: SlurmClient, use_gpu_value) -> bool:
+    """Whether the old logic took the run as a GPU run."""
     if use_gpu_value is None:
         return client.slurm_model_use_gpu.get("wf", False)
     return str(use_gpu_value).lower() in TRUTHY_VALUES
 
 
-def legacy_flags(client, workflow, use_gpu_value):
+def legacy_flags(client: SlurmClient, workflow: str, use_gpu_value) -> list:
     """Verbatim copy of the flag logic of get_workflow_command() before the
     extraction, as the reference for the grid below."""
     job_params = list(client.slurm_model_jobs_params[workflow])
@@ -160,17 +170,19 @@ def legacy_flags(client, workflow, use_gpu_value):
     return client.get_job_params(base_params=job_params)
 
 
-GRID = itertools.product(
-    [True, False], [None, True, False, "True", "no"], list(WORKFLOW_PARAMS),
-    [None, "gpupart"], [None, "gpu:a100:1"], [None, "a100:1"],
-    [None, "defpart"], [(), tuple(GLOBAL)], [False, True])
+def settings_grid():
+    """Every combination of the settings, as a fresh iterator."""
+    return itertools.product(
+        [True, False], [None, True, False, "True", "no"], list(WORKFLOW_PARAMS),
+        [None, "gpupart"], [None, "gpu:a100:1"], [None, "a100:1"],
+        [None, "defpart"], [(), tuple(GLOBAL)], [False, True])
 
 
 def test_submission_flags_match_the_old_logic_on_the_whole_grid(make_client):
     """Every combination of the settings gives the old flag list."""
     count = 0
     client = make_client(True)
-    for inject, use_gpu, wf, gp, gg, gn, dflt, glob, cfg in GRID:
+    for inject, use_gpu, wf, gp, gg, gn, dflt, glob, cfg in settings_grid():
         make_client(inject, wf, gp, gg, gn, dflt, glob, cfg, client=client)
         expected = legacy_flags(client, "wf", use_gpu)
         got, env = submitted_flags(client, use_gpu)
@@ -190,6 +202,8 @@ def test_submission_flags_match_the_old_logic_on_the_whole_grid(make_client):
     (["--gres=gres/gpu:2,shard:1"],
      JobResources(None, "gres/gpu:2,shard:1", None, True)),
     (["--gres=mps:100"], JobResources(None, "mps:100", None, False)),
+    (["--gres=gpu"], JobResources(None, "gpu", None, True)),
+    (["--gpus-per-node=2"], JobResources(None, None, None, False)),
     (["--gpus=a100:1"], JobResources(None, None, "a100:1", True)),
 ])
 def test_resources_from_job_params(params, expected):

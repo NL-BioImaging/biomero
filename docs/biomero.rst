@@ -69,7 +69,7 @@ biomero.remote\_scripts module
    :members:
 
 biomero.cluster\_load module
------------------------------
+----------------------------
 
 .. automodule:: biomero.cluster_load
    :members:

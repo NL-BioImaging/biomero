@@ -20,6 +20,12 @@ configuration-only client. Everything that needs the connection stays in
 """
 from typing import List, NamedTuple, Optional
 
+PARTITION_FLAG = "partition"
+GRES_FLAG = "gres"
+GPUS_FLAG = "gpus"
+GRES_PREFIX = "gres/"
+GPU_GRES_NAME = "gpu"
+
 
 class JobResources(NamedTuple):
     """The resources one ``sbatch`` line asks for, as configured.
@@ -64,10 +70,10 @@ def resources_from_job_params(params: List[str]) -> JobResources:
     Returns:
         JobResources: Partition, gres and gpus, and whether a GPU is asked.
     """
-    partition = flag_value(params, "partition")
-    gres = flag_value(params, "gres")
-    gpus = flag_value(params, "gpus")
-    gres_names = [entry.strip().removeprefix("gres/").split(":")[0]
+    partition = flag_value(params, PARTITION_FLAG)
+    gres = flag_value(params, GRES_FLAG)
+    gpus = flag_value(params, GPUS_FLAG)
+    gres_names = [entry.strip().removeprefix(GRES_PREFIX).split(":")[0]
                   for entry in (gres or "").split(",")]
     return JobResources(partition, gres, gpus,
-                        bool(gpus) or "gpu" in gres_names)
+                        bool(gpus) or GPU_GRES_NAME in gres_names)

@@ -51,7 +51,8 @@ from biomero.constants import (
     UNPACKED_MARKER_SUFFIX)
 from biomero import ssh_recovery, remote_scripts
 from biomero.cluster_load import (
-    JobResources, flag_value, resources_from_job_params)
+    GPUS_FLAG, GRES_FLAG, PARTITION_FLAG, JobResources, flag_value,
+    resources_from_job_params)
 from biomero.eventsourcing import (
     WorkflowTracker, NoOpWorkflowTracker, Task, WorkflowRun)
 from biomero.schema_parsers import DescriptorParserFactory
@@ -4803,6 +4804,9 @@ class SlurmClient(Connection):
 
         Returns:
             List[str]: The sbatch parameters, without time, mail and job name.
+
+        Raises:
+            KeyError: If the workflow is not configured.
         """
         job_params = list(self.slurm_model_jobs_params[workflow.lower()])
         gpu_defaults_apply = self._gpu_defaults_apply(workflow, use_gpu)
@@ -4811,9 +4815,9 @@ class SlurmClient(Connection):
                      f"(inject_gpu_flag={self.inject_gpu_flag}, "
                      f"use_gpu={use_gpu})")
         if gpu_defaults_apply:
-            for flag, value in (("partition", self.gpu_partition),
-                                ("gres", self.gpu_gres),
-                                ("gpus", self.gpu_gpus)):
+            for flag, value in ((PARTITION_FLAG, self.gpu_partition),
+                                (GRES_FLAG, self.gpu_gres),
+                                (GPUS_FLAG, self.gpu_gpus)):
                 if value and not any(
                         p.startswith(f" --{flag}=") for p in job_params):
                     job_params.append(f" --{flag}={value}")
@@ -4834,9 +4838,16 @@ class SlurmClient(Connection):
 
         Returns:
             JobResources: Derived from :meth:`get_workflow_job_params`.
+
+        Raises:
+            KeyError: If the workflow is not configured.
         """
-        return resources_from_job_params(
+        resources = resources_from_job_params(
             self.get_workflow_job_params(workflow, use_gpu))
+        logger.debug(f"Workflow {workflow} (use_gpu={use_gpu}) resources: "
+                     f"{resources}; requests a GPU: "
+                     f"{resources.requests_gpu}")
+        return resources
 
     def get_workflow_command(self,
                              workflow: str,
@@ -4893,9 +4904,7 @@ class SlurmClient(Connection):
                 and not (self.gpu_partition or self.gpu_gres
                          or self.gpu_gpus)):
             logger.warning(
-                "Workflow %s requested GPU defaults but no generic gpu_partition, gpu_gres, or gpu_gpus is configured.",
-                workflow,
-            )
+                f"Workflow {workflow} requested GPU defaults but no generic gpu_partition, gpu_gres, or gpu_gpus is configured.")
         if self.slurm_data_bind_path:
             sbatch_env["APPTAINER_BINDPATH"] = f"\"{self.slurm_data_bind_path}\""
         job_params = [f" {param}" for param in

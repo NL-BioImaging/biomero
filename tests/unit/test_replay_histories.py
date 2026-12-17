@@ -35,7 +35,7 @@ from uuid import UUID
 import pytest
 from eventsourcing.persistence import StoredEvent
 
-from biomero import SlurmClient
+from biomero import SlurmClient, constants
 from biomero.constants import workflow_status as wfs
 from biomero.database import (
     EngineManager,
@@ -454,6 +454,59 @@ def test_old_workflow_shows_cancelling_then_cancelled(replayed):
         wfs.FAILED
     assert workflow_view_status(workflow_id(replayed, WF_COMPLETED)) == \
         wfs.DONE
+
+
+def store_cancel_request_without_requester(replayed: Dict,
+                                           workflow: UUID) -> None:
+    """Append a cancel request as releases before the requester field stored
+    it: with its reason only."""
+    tracker = replayed["tracker"]
+    version = tracker.repository.get(workflow).version + 1
+    state = {"timestamp": {"_type_": "datetime_iso",
+                           "_data_": datetime.now().astimezone().isoformat()},
+             "reason": CANCEL_REASON}
+    tracker.recorder.insert_events([StoredEvent(
+        originator_id=workflow, originator_version=version,
+        topic="biomero.eventsourcing:WorkflowRun.CancelRequested",
+        state=json.dumps(state).encode("utf-8"))])
+
+
+def test_cancel_request_stored_without_requester_replays(replayed):
+    tracker = replayed["tracker"]
+    running = workflow_id(replayed, WF_RUNNING)
+    store_cancel_request_without_requester(replayed, running)
+
+    workflow = tracker.repository.get(running)
+    assert (workflow.cancel_requested, workflow.cancel_reason,
+            workflow.cancel_requested_by) == (True, CANCEL_REASON, None)
+    stored = tracker.recorder.select_events(running, desc=True, limit=1)[0]
+    assert tracker.mapper.to_domain_event(stored).requester is None
+    assert tracker.request_workflow_cancel_for_user(
+        running, workflow.user, may_cancel_others=False,
+        reason=CANCEL_REASON) == \
+        constants.cancel_outcome.ALREADY_REQUESTED
+    rebuild_views(replayed)
+    assert workflow_view_status(running) == wfs.CANCELLING
+
+
+def test_old_workflow_accepts_a_cancel_request_of_its_user(replayed):
+    tracker = replayed["tracker"]
+    running = workflow_id(replayed, WF_RUNNING)
+    owner = tracker.repository.get(running).user
+
+    assert tracker.request_workflow_cancel_for_user(
+        running, owner + 1, may_cancel_others=False,
+        reason=CANCEL_REASON) == \
+        constants.cancel_outcome.NOT_ALLOWED
+    assert tracker.request_workflow_cancel_for_user(
+        running, owner, may_cancel_others=False,
+        reason=CANCEL_REASON) == \
+        constants.cancel_outcome.REQUESTED
+    assert tracker.repository.get(running).cancel_requested_by == owner
+    assert tracker.request_workflow_cancel_for_user(
+        workflow_id(replayed, WF_COMPLETED), owner, may_cancel_others=True,
+        reason=CANCEL_REASON) == \
+        constants.cancel_outcome.FINISHED
 
 
 def test_old_task_cannot_be_claimed_as_launcher(replayed):

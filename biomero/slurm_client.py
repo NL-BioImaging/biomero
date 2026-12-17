@@ -50,6 +50,9 @@ from biomero.constants import (
     TCP_USER_TIMEOUT_MILLISECONDS, TRANSFER_PARTIAL_SUFFIX,
     UNPACKED_MARKER_SUFFIX)
 from biomero import ssh_recovery, remote_scripts
+from biomero.cluster_load import (
+    GPUS_FLAG, GRES_FLAG, PARTITION_FLAG, JobResources, flag_value,
+    resources_from_job_params)
 from biomero.eventsourcing import (
     WorkflowTracker, NoOpWorkflowTracker, Task, WorkflowRun)
 from biomero.schema_parsers import DescriptorParserFactory
@@ -1257,14 +1260,6 @@ class SlurmClient(Connection):
                 logger.debug(f"Job param {param} from global sbatch settings")
         return params
 
-    @staticmethod
-    def _flag_value(params: List[str], flag: str) -> Optional[str]:
-        """Return the value of ``--flag=value`` in ``params``, if present."""
-        prefix = f'--{flag}='
-        return next(
-            (param[len(prefix):] for param in params
-             if param.startswith(prefix)), None)
-
     def get_shallower_job_params(self):
         """Single-process CPU helper resources, also used for recovery jobs.
 
@@ -1352,7 +1347,7 @@ class SlurmClient(Connection):
         }, excluded=IMAGE_PULL_ARRAY_FLAGS)
         # Without a CPU allocation SquashFS is limited to one process.
         squashfs_processes = (
-            self._flag_value(resource_params, "cpus-per-task") or "1")
+            flag_value(resource_params, "cpus-per-task") or "1")
         logger.info(f"Image pull job resources: {resource_params}, "
                     f"{squashfs_processes} SquashFS process(es)")
         array_params = [
@@ -4761,6 +4756,99 @@ class SlurmClient(Connection):
         s.mount('http://github.com/', HTTPAdapter(max_retries=retry_strategy))
         return s
 
+    def _wants_gpu(self, workflow: str, use_gpu: Optional[Any] = None) -> bool:
+        """Resolve a run's CPU/GPU choice; None follows the workflow's default.
+
+        Args:
+            workflow (str): The name of the workflow.
+            use_gpu (Optional[Any]): The run's CPU/GPU choice, or None.
+
+        Returns:
+            bool: True when the run uses a GPU.
+        """
+        if use_gpu is None:
+            return self.slurm_model_use_gpu.get(workflow.lower(), False)
+        return str(use_gpu).lower() in TRUTHY_VALUES
+
+    def _gpu_defaults_apply(self, workflow: str,
+                            use_gpu: Optional[Any] = None) -> bool:
+        """Whether the generic gpu_* settings go on this run's sbatch line.
+
+        With ``inject_gpu_flag`` that is the run's choice; without it the
+        workflow's configured default, whatever the run chose.
+
+        Args:
+            workflow (str): The name of the workflow.
+            use_gpu (Optional[Any]): The run's CPU/GPU choice, or None.
+
+        Returns:
+            bool: True when the gpu_* settings are added to the sbatch line.
+        """
+        if self.inject_gpu_flag:
+            return self._wants_gpu(workflow, use_gpu)
+        return self.slurm_model_use_gpu.get(workflow.lower(), False)
+
+    def get_workflow_job_params(self, workflow: str,
+                                use_gpu: Optional[Any] = None) -> List[str]:
+        """The ``--flag=value`` list that ``sbatch`` gets for a workflow run.
+
+        Per-workflow parameters come first, then the generic GPU defaults when
+        the run asks for them (the run's choice with ``inject_gpu_flag``, else
+        the workflow's configured default), then the default partition and the
+        global ``sbatch_*`` flags for what is still unset.
+
+        Args:
+            workflow (str): The name of the workflow.
+            use_gpu (Optional[Any]): The run's CPU/GPU choice; None follows
+                the workflow's configured default.
+
+        Returns:
+            List[str]: The sbatch parameters, without time, mail and job name.
+
+        Raises:
+            KeyError: If the workflow is not configured.
+        """
+        job_params = list(self.slurm_model_jobs_params[workflow.lower()])
+        gpu_defaults_apply = self._gpu_defaults_apply(workflow, use_gpu)
+        logger.debug(f"Workflow {workflow}: generic gpu_* settings "
+                     f"{'apply' if gpu_defaults_apply else 'do not apply'} "
+                     f"(inject_gpu_flag={self.inject_gpu_flag}, "
+                     f"use_gpu={use_gpu})")
+        if gpu_defaults_apply:
+            for flag, value in ((PARTITION_FLAG, self.gpu_partition),
+                                (GRES_FLAG, self.gpu_gres),
+                                (GPUS_FLAG, self.gpu_gpus)):
+                if value and not any(
+                        p.startswith(f" --{flag}=") for p in job_params):
+                    job_params.append(f" --{flag}={value}")
+        # Per-workflow and GPU params win; the default partition and the
+        # global sbatch params only fill what they did not set.
+        job_params = self.get_job_params(base_params=job_params)
+        logger.debug(f"Workflow {workflow} sbatch parameters: {job_params}")
+        return job_params
+
+    def get_workflow_resources(self, workflow: str,
+                               use_gpu: Optional[Any] = None) -> JobResources:
+        """The configured resources of a workflow run, without a connection.
+
+        Args:
+            workflow (str): The name of the workflow.
+            use_gpu (Optional[Any]): The run's CPU/GPU choice; None follows
+                the workflow's configured default.
+
+        Returns:
+            JobResources: Derived from :meth:`get_workflow_job_params`.
+
+        Raises:
+            KeyError: If the workflow is not configured.
+        """
+        resources = resources_from_job_params(
+            self.get_workflow_job_params(workflow, use_gpu))
+        logger.debug(f"Workflow {workflow} (use_gpu={use_gpu}) resources: "
+                     f"{resources}; requests a GPU: "
+                     f"{resources.requests_gpu}")
+        return resources
+
     def get_workflow_command(self,
                              workflow: str,
                              workflow_version: str,
@@ -4796,7 +4884,6 @@ class SlurmClient(Connection):
         """
         model_path = self.slurm_model_paths[workflow.lower()]
         job_script = self.slurm_model_jobs[workflow.lower()]
-        job_params = list(self.slurm_model_jobs_params[workflow.lower()])
 
         # grab only the image name, not the group/creator
         image = self.slurm_model_images[workflow.lower()].split("/")[1]
@@ -4809,59 +4896,19 @@ class SlurmClient(Connection):
             "SCRIPT_PATH": f"\"{self.slurm_script_path}\"",
         }
 
-        config_use_gpu = self.slurm_model_use_gpu.get(workflow.lower(), False)
-        use_gpu_value = kwargs.get("use_gpu")
-        if use_gpu_value is None:
-            use_gpu = config_use_gpu
-        else:
-            use_gpu = str(use_gpu_value).lower() in TRUTHY_VALUES
-
+        use_gpu = kwargs.get("use_gpu")
         if self.inject_gpu_flag:
-            if use_gpu:
-                if self.gpu_partition and not any(
-                    p.startswith(" --partition=") for p in job_params
-                ):
-                    job_params.append(f" --partition={self.gpu_partition}")
-                if self.gpu_gres and not any(
-                    p.startswith(" --gres=") for p in job_params
-                ):
-                    job_params.append(f" --gres={self.gpu_gres}")
-                if self.gpu_gpus and not any(
-                    p.startswith(" --gpus=") for p in job_params
-                ):
-                    job_params.append(f" --gpus={self.gpu_gpus}")
-                if not self.gpu_partition and not self.gpu_gres and not self.gpu_gpus:
-                    logger.warning(
-                        "Workflow %s requested GPU defaults but no generic gpu_partition, gpu_gres, or gpu_gpus is configured.",
-                        workflow,
-                    )
-                sbatch_env["GPU_FLAG"] = "--nv"
-            else:
-                sbatch_env["GPU_FLAG"] = ""
-        elif config_use_gpu:
-            if self.gpu_partition and not any(
-                p.startswith(" --partition=") for p in job_params
-            ):
-                job_params.append(f" --partition={self.gpu_partition}")
-            if self.gpu_gres and not any(
-                p.startswith(" --gres=") for p in job_params
-            ):
-                job_params.append(f" --gres={self.gpu_gres}")
-            if self.gpu_gpus and not any(
-                p.startswith(" --gpus=") for p in job_params
-            ):
-                job_params.append(f" --gpus={self.gpu_gpus}")
-            if not self.gpu_partition and not self.gpu_gres and not self.gpu_gpus:
-                logger.warning(
-                    "Workflow %s requested GPU defaults but no generic gpu_partition, gpu_gres, or gpu_gpus is configured.",
-                    workflow,
-                )
+            sbatch_env["GPU_FLAG"] = (
+                "--nv" if self._wants_gpu(workflow, use_gpu) else "")
+        if (self._gpu_defaults_apply(workflow, use_gpu)
+                and not (self.gpu_partition or self.gpu_gres
+                         or self.gpu_gpus)):
+            logger.warning(
+                f"Workflow {workflow} requested GPU defaults but no generic gpu_partition, gpu_gres, or gpu_gpus is configured.")
         if self.slurm_data_bind_path:
             sbatch_env["APPTAINER_BINDPATH"] = f"\"{self.slurm_data_bind_path}\""
-        # Per-workflow and GPU params win; the default partition and the
-        # global sbatch params only fill what they did not set.
-        job_params = [f" {param}"
-                      for param in self.get_job_params(base_params=job_params)]
+        job_params = [f" {param}" for param in
+                      self.get_workflow_job_params(workflow, use_gpu)]
         workflow_env = self.workflow_params_to_envvars(**kwargs)
         env = {**sbatch_env, **workflow_env}
 

@@ -4756,7 +4756,15 @@ class SlurmClient(Connection):
         return s
 
     def _wants_gpu(self, workflow: str, use_gpu: Optional[Any] = None) -> bool:
-        """Resolve a run's CPU/GPU choice; None follows the workflow's default."""
+        """Resolve a run's CPU/GPU choice; None follows the workflow's default.
+
+        Args:
+            workflow (str): The name of the workflow.
+            use_gpu (Optional[Any]): The run's CPU/GPU choice, or None.
+
+        Returns:
+            bool: True when the run uses a GPU.
+        """
         if use_gpu is None:
             return self.slurm_model_use_gpu.get(workflow.lower(), False)
         return str(use_gpu).lower() in TRUTHY_VALUES
@@ -4767,6 +4775,13 @@ class SlurmClient(Connection):
 
         With ``inject_gpu_flag`` that is the run's choice; without it the
         workflow's configured default, whatever the run chose.
+
+        Args:
+            workflow (str): The name of the workflow.
+            use_gpu (Optional[Any]): The run's CPU/GPU choice, or None.
+
+        Returns:
+            bool: True when the gpu_* settings are added to the sbatch line.
         """
         if self.inject_gpu_flag:
             return self._wants_gpu(workflow, use_gpu)
@@ -4790,7 +4805,12 @@ class SlurmClient(Connection):
             List[str]: The sbatch parameters, without time, mail and job name.
         """
         job_params = list(self.slurm_model_jobs_params[workflow.lower()])
-        if self._gpu_defaults_apply(workflow, use_gpu):
+        gpu_defaults_apply = self._gpu_defaults_apply(workflow, use_gpu)
+        logger.debug(f"Workflow {workflow}: generic gpu_* settings "
+                     f"{'apply' if gpu_defaults_apply else 'do not apply'} "
+                     f"(inject_gpu_flag={self.inject_gpu_flag}, "
+                     f"use_gpu={use_gpu})")
+        if gpu_defaults_apply:
             for flag, value in (("partition", self.gpu_partition),
                                 ("gres", self.gpu_gres),
                                 ("gpus", self.gpu_gpus)):
@@ -4799,7 +4819,9 @@ class SlurmClient(Connection):
                     job_params.append(f" --{flag}={value}")
         # Per-workflow and GPU params win; the default partition and the
         # global sbatch params only fill what they did not set.
-        return self.get_job_params(base_params=job_params)
+        job_params = self.get_job_params(base_params=job_params)
+        logger.debug(f"Workflow {workflow} sbatch parameters: {job_params}")
+        return job_params
 
     def get_workflow_resources(self, workflow: str,
                                use_gpu: Optional[Any] = None) -> JobResources:

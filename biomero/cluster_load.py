@@ -40,7 +40,15 @@ class JobResources(NamedTuple):
 
 
 def flag_value(params: List[str], flag: str) -> Optional[str]:
-    """Return the value of ``--flag=value`` in ``params``, if present."""
+    """Return the value of ``--flag=value`` in ``params``, if present.
+
+    Args:
+        params (List[str]): The sbatch flags of one job.
+        flag (str): The flag name, without the leading dashes.
+
+    Returns:
+        Optional[str]: The flag's value, or None when the flag is absent.
+    """
     prefix = f"--{flag}="
     return next(
         (param[len(prefix):] for param in params

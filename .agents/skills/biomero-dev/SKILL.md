@@ -241,6 +241,16 @@ Read only the relevant reference before acting:
   OMERO.biomero admin UI (`SettingsForm.js`) when the setting is editable there.
   See [references/docs.md](references/docs.md) for the full cross-surface
   checklist.
+- **Tracking database tables.** Core has no migration tool: `create_all`
+  creates missing tables and never alters existing ones. Every core table is
+  one of two kinds: a view rebuilt from events (change it only through a
+  rebuild, `reset_tables`), or a cache with fixed columns and a versioned
+  payload that is safe to drop (test: drop it on a running stack and nothing is
+  missed). Any other table is durable: it needs a migration tool and the
+  maintainer's decision at preview time. Adding a durable table is the hard
+  step; after that, adding is easy, while changing or removing columns needs a
+  migration, so avoid those where you can. BIOMERO.importer is different: it
+  uses Alembic, and every column change there needs a revision.
 
 ## Release notes
 

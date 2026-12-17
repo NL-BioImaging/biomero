@@ -198,6 +198,33 @@ only a cancel makes the executor fail the workflow. It is deliberately not an
 ``InterruptedError``, which is an ``OSError`` that SSH recovery handlers could
 catch.
 
+Callers that cancel a workflow for a user must use
+``WorkflowTracker.request_workflow_cancel_for_user``, so the rule lives in one
+place: the workflow's own user, or a requester the caller marks as allowed to
+cancel for others, may cancel it
+(``WorkflowRun.may_be_cancelled_by``, also usable to ask "may this user
+cancel?" without writing). The caller establishes who the user is and passes
+plain values; user IDs compare as plain numbers because one tracking database
+belongs to one deployment. The method returns one of
+``constants.cancel_outcome``; its docstring lists them.
+
+The checks and the write run in one ``retry_on_database_conflict``. When the
+workflow changes between the read and the write, the event store refuses the
+write and the retry reads it again, so a workflow that ended in between is
+reported as finished, not as cancelled.
+
+``CancelRequested.requester`` records who asked (the workflow's
+``cancel_requested_by``). Internal requests, such as a batched parent passing
+its cancel on, use ``request_workflow_cancel``, which applies no rule and
+records no requester; events stored before the field existed replay with
+``None``.
+
+The method needs only the event store: it works on a tracker without a
+``SlurmClient``, views or table creation. Such a tracker projects nothing, so
+the progress view shows ``CANCELLING`` only once a process with views stores
+its next event (the executor at its next step or poll); until then, read
+``cancel_requested`` from the workflow itself.
+
 Resuming reads every task of the workflow once per call, and a run checks for a
 cancel once per poll; both are cheap next to a Slurm poll, but are one read per
 task for a workflow with very many tasks.

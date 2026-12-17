@@ -305,6 +305,29 @@ handlers let any <code class="docutils literal notranslate"><span class="pre">Wo
 only a cancel makes the executor fail the workflow. It is deliberately not an
 <code class="docutils literal notranslate"><span class="pre">InterruptedError</span></code>, which is an <code class="docutils literal notranslate"><span class="pre">OSError</span></code> that SSH recovery handlers could
 catch.</p>
+<p>Callers that cancel a workflow for a user must use
+<code class="docutils literal notranslate"><span class="pre">WorkflowTracker.request_workflow_cancel_for_user</span></code>, so the rule lives in one
+place: the workflow’s own user, or a requester the caller marks as allowed to
+cancel for others, may cancel it
+(<code class="docutils literal notranslate"><span class="pre">WorkflowRun.may_be_cancelled_by</span></code>, also usable to ask “may this user
+cancel?” without writing). The caller establishes who the user is and passes
+plain values; user IDs compare as plain numbers because one tracking database
+belongs to one deployment. The method returns one of
+<code class="docutils literal notranslate"><span class="pre">constants.cancel_outcome</span></code>; its docstring lists them.</p>
+<p>The checks and the write run in one <code class="docutils literal notranslate"><span class="pre">retry_on_database_conflict</span></code>. When the
+workflow changes between the read and the write, the event store refuses the
+write and the retry reads it again, so a workflow that ended in between is
+reported as finished, not as cancelled.</p>
+<p><code class="docutils literal notranslate"><span class="pre">CancelRequested.requester</span></code> records who asked (the workflow’s
+<code class="docutils literal notranslate"><span class="pre">cancel_requested_by</span></code>). Internal requests, such as a batched parent passing
+its cancel on, use <code class="docutils literal notranslate"><span class="pre">request_workflow_cancel</span></code>, which applies no rule and
+records no requester; events stored before the field existed replay with
+<code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+<p>The method needs only the event store: it works on a tracker without a
+<code class="docutils literal notranslate"><span class="pre">SlurmClient</span></code>, views or table creation. Such a tracker projects nothing, so
+the progress view shows <code class="docutils literal notranslate"><span class="pre">CANCELLING</span></code> only once a process with views stores
+its next event (the executor at its next step or poll); until then, read
+<code class="docutils literal notranslate"><span class="pre">cancel_requested</span></code> from the workflow itself.</p>
 <p>Resuming reads every task of the workflow once per call, and a run checks for a
 cancel once per poll; both are cheap next to a Slurm poll, but are one read per
 task for a workflow with very many tasks.</p>

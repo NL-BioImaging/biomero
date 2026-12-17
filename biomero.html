@@ -3155,9 +3155,43 @@ Stage handlers let it pass; subclasses say why the run stopped.</p>
 </dl>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="biomero.eventsourcing.WorkflowRun.cancel_requested">
+<span class="sig-name descname"><span class="pre">cancel_requested</span></span><a class="headerlink" href="#biomero.eventsourcing.WorkflowRun.cancel_requested" title="Permalink to this definition"></a></dt>
+<dd><p>Whether someone asked to cancel the workflow.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="biomero.eventsourcing.WorkflowRun.cancel_reason">
+<span class="sig-name descname"><span class="pre">cancel_reason</span></span><a class="headerlink" href="#biomero.eventsourcing.WorkflowRun.cancel_reason" title="Permalink to this definition"></a></dt>
+<dd><p>Why, as given with that request.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="biomero.eventsourcing.WorkflowRun.cancel_requested_by">
+<span class="sig-name descname"><span class="pre">cancel_requested_by</span></span><a class="headerlink" href="#biomero.eventsourcing.WorkflowRun.cancel_requested_by" title="Permalink to this definition"></a></dt>
+<dd><p>ID of the user who asked; None for an
+internal request or one stored without it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)">int</a></p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="biomero.eventsourcing.WorkflowRun.CancelRequested">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">CancelRequested</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">originator_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="s"><span class="pre">'UUID'</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">originator_version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="s"><span class="pre">'int'</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timestamp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="s"><span class="pre">'datetime'</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/biomero/eventsourcing.html#WorkflowRun.CancelRequested"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.eventsourcing.WorkflowRun.CancelRequested" title="Permalink to this definition"></a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">CancelRequested</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">originator_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="s"><span class="pre">'UUID'</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">originator_version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="s"><span class="pre">'int'</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timestamp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="s"><span class="pre">'datetime'</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">requester</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/biomero/eventsourcing.html#WorkflowRun.CancelRequested"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.eventsourcing.WorkflowRun.CancelRequested" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">DecoratedFuncCaller</span></code>, <a class="reference internal" href="#biomero.eventsourcing.WorkflowRun.CancelRequested" title="biomero.eventsourcing.WorkflowRun.CancelRequested"><code class="xref py py-class docutils literal notranslate"><span class="pre">CancelRequested</span></code></a></p>
 </dd></dl>
 
@@ -3271,6 +3305,30 @@ two final events still replay; only new transitions are refused.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="biomero.eventsourcing.WorkflowRun.may_be_cancelled_by">
+<span class="sig-name descname"><span class="pre">may_be_cancelled_by</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">requester_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">may_cancel_others</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="_modules/biomero/eventsourcing.html#WorkflowRun.may_be_cancelled_by"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.eventsourcing.WorkflowRun.may_be_cancelled_by" title="Permalink to this definition"></a></dt>
+<dd><p>Whether a user may cancel this workflow: its own user, or a requester
+the caller allows to cancel workflows of others.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>requester_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – ID of the user, from the same user IDs as
+<code class="docutils literal notranslate"><span class="pre">user</span></code>.</p></li>
+<li><p><strong>may_cancel_others</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Whether the caller allows this requester
+to cancel workflows of other users. The caller decides who
+that is.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>True when the user may cancel it.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)">bool</a></p>
 </dd>
 </dl>
 </dd></dl>
@@ -3754,12 +3812,61 @@ instead of after the lease has expired.</p>
 <dd><p>Records that a workflow must be cancelled. Whoever executes the
 workflow (the inline script or the detached supervisor) reads this
 and stops; asking again changes nothing.</p>
+<p>This is the internal mechanism, for example for a batched parent
+that passes its cancel on to its batches. It applies no permission
+rule and records no requester: a cancel that a user asks for goes
+through <code class="docutils literal notranslate"><span class="pre">request_workflow_cancel_for_user</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>workflow_id</strong> (<em>UUID</em>) – The workflow to cancel.</p></li>
 <li><p><strong>reason</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Why, for the record.</p></li>
 </ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="biomero.eventsourcing.WorkflowTracker.request_workflow_cancel_for_user">
+<span class="sig-name descname"><span class="pre">request_workflow_cancel_for_user</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">workflow_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/uuid.html#uuid.UUID" title="(in Python v3.15)"><span class="pre">UUID</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">requester_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">may_cancel_others</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="_modules/biomero/eventsourcing.html#WorkflowTracker.request_workflow_cancel_for_user"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#biomero.eventsourcing.WorkflowTracker.request_workflow_cancel_for_user" title="Permalink to this definition"></a></dt>
+<dd><p>Records a cancel request that a user asked for, if that user may
+cancel the workflow.</p>
+<p>The one checked entry point for every caller that acts for a user.
+The caller establishes who the requester is and whether they may
+cancel workflows of others; this method applies the rule
+(<code class="docutils literal notranslate"><span class="pre">WorkflowRun.may_be_cancelled_by</span></code>). The checks and the write run in
+the same retry, so when the workflow changes in between (it ends, or
+someone else cancels it), the retry reads it again and returns what
+is true at the write. Works on a tracker without views.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>workflow_id</strong> (<em>UUID</em>) – The workflow to cancel.</p></li>
+<li><p><strong>requester_id</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – ID of the user who asks, from the same user
+IDs as the workflow’s <code class="docutils literal notranslate"><span class="pre">user</span></code>.</p></li>
+<li><p><strong>may_cancel_others</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Whether the caller allows this requester
+to cancel workflows of other users. The caller decides who
+that is.</p></li>
+<li><p><strong>reason</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><em>str</em></a>) – Why, recorded with the request; at most
+<code class="docutils literal notranslate"><span class="pre">constants.CANCEL_REASON_MAX_LENGTH</span></code> characters.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><dl class="simple">
+<dt>One of <code class="docutils literal notranslate"><span class="pre">constants.cancel_outcome</span></code>: <code class="docutils literal notranslate"><span class="pre">REQUESTED</span></code> when the</dt><dd><p>request was recorded now; otherwise nothing was recorded:
+<code class="docutils literal notranslate"><span class="pre">NOT_FOUND</span></code> (no such workflow), <code class="docutils literal notranslate"><span class="pre">NOT_ALLOWED</span></code> (not its
+user and not allowed to cancel for others; said before
+anything about the workflow’s state), <code class="docutils literal notranslate"><span class="pre">FINISHED</span></code> or <code class="docutils literal notranslate"><span class="pre">ALREADY_REQUESTED</span></code>.</p>
+</dd>
+</dl>
+</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)">str</a></p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If the reason is longer than
+    <code class="docutils literal notranslate"><span class="pre">constants.CANCEL_REASON_MAX_LENGTH</span></code>.</p>
 </dd>
 </dl>
 </dd></dl>

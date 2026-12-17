@@ -118,7 +118,8 @@
 <span class="c1"># See the License for the specific language governing permissions and</span>
 <span class="c1"># limitations under the License.</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.domain</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">event</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.application</span><span class="w"> </span><span class="kn">import</span> <span class="n">Application</span><span class="p">,</span> <span class="n">ProcessingEvent</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.application</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span><span class="n">AggregateNotFoundError</span><span class="p">,</span> <span class="n">Application</span><span class="p">,</span>
+                                       <span class="n">ProcessingEvent</span><span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.persistence</span><span class="w"> </span><span class="kn">import</span> <span class="n">IntegrityError</span> <span class="k">as</span> <span class="n">EventStoreConflict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">eventsourcing.persistence</span><span class="w"> </span><span class="kn">import</span> <span class="n">PersistenceError</span><span class="p">,</span> <span class="n">Recording</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">uuid</span><span class="w"> </span><span class="kn">import</span> <span class="n">UUID</span>
@@ -196,6 +197,10 @@
 <span class="sd">        user (int): The ID of the user who initiated the workflow.</span>
 <span class="sd">        group (int): The ID of the group associated with the workflow.</span>
 <span class="sd">        tasks (list): A list of task UUIDs associated with the workflow.</span>
+<span class="sd">        cancel_requested (bool): Whether someone asked to cancel the workflow.</span>
+<span class="sd">        cancel_reason (str): Why, as given with that request.</span>
+<span class="sd">        cancel_requested_by (int): ID of the user who asked; None for an</span>
+<span class="sd">            internal request or one stored without it.</span>
 <span class="sd">    """</span>
     <span class="n">INITIAL_VERSION</span> <span class="o">=</span> <span class="mi">0</span>
 
@@ -228,6 +233,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">canonical_inputs_export_task_id</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">cancel_requested</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">cancel_reason</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">cancel_requested_by</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">finished</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="c1"># logger.debug(f"Initializing WorkflowRun: name={name}, description={description}, user={user}, group={group}")</span>
 
@@ -342,13 +348,37 @@
 
 <span class="sd">        Attributes:</span>
 <span class="sd">            reason (str): Why the workflow is cancelled, for the record.</span>
+<span class="sd">            requester (Optional[int]): ID of the user who asked, when a user</span>
+<span class="sd">                asked (see ``WorkflowTracker.request_workflow_cancel_for_user``);</span>
+<span class="sd">                None for an internal request, and in events stored before</span>
+<span class="sd">                the field existed.</span>
 <span class="sd">        """</span>
-        <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span></div>
+        <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span>
+        <span class="n">requester</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span></div>
+
+<div class="viewcode-block" id="WorkflowRun.may_be_cancelled_by"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowRun.may_be_cancelled_by">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">may_be_cancelled_by</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">requester_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+                            <span class="o">*</span><span class="p">,</span> <span class="n">may_cancel_others</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Whether a user may cancel this workflow: its own user, or a requester</span>
+<span class="sd">        the caller allows to cancel workflows of others.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            requester_id (int): ID of the user, from the same user IDs as</span>
+<span class="sd">                ``user``.</span>
+<span class="sd">            may_cancel_others (bool): Whether the caller allows this requester</span>
+<span class="sd">                to cancel workflows of other users. The caller decides who</span>
+<span class="sd">                that is.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            bool: True when the user may cancel it.</span>
+<span class="sd">        """</span>
+        <span class="k">return</span> <span class="n">may_cancel_others</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">user</span> <span class="o">==</span> <span class="n">requester_id</span></div>
 
 <div class="viewcode-block" id="WorkflowRun.request_cancel"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowRun.request_cancel">[docs]</a>    <span class="nd">@event</span><span class="p">(</span><span class="n">CancelRequested</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">request_cancel</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">request_cancel</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">requester</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">cancel_requested</span> <span class="o">=</span> <span class="kc">True</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">cancel_reason</span> <span class="o">=</span> <span class="n">reason</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">cancel_reason</span> <span class="o">=</span> <span class="n">reason</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">cancel_requested_by</span> <span class="o">=</span> <span class="n">requester</span></div>
 
 <div class="viewcode-block" id="WorkflowRun.WorkflowFailed"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowRun.WorkflowFailed">[docs]</a>    <span class="k">class</span><span class="w"> </span><span class="nc">WorkflowFailed</span><span class="p">(</span><span class="n">Aggregate</span><span class="o">.</span><span class="n">Event</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
@@ -1146,6 +1176,11 @@
 <span class="sd">        workflow (the inline script or the detached supervisor) reads this</span>
 <span class="sd">        and stops; asking again changes nothing.</span>
 
+<span class="sd">        This is the internal mechanism, for example for a batched parent</span>
+<span class="sd">        that passes its cancel on to its batches. It applies no permission</span>
+<span class="sd">        rule and records no requester: a cancel that a user asks for goes</span>
+<span class="sd">        through ``request_workflow_cancel_for_user``.</span>
+
 <span class="sd">        Args:</span>
 <span class="sd">            workflow_id (UUID): The workflow to cancel.</span>
 <span class="sd">            reason (str): Why, for the record.</span>
@@ -1157,9 +1192,140 @@
             <span class="k">return</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFT] Requesting cancel of workflow </span><span class="si">{</span><span class="n">workflow_id</span><span class="si">}</span><span class="s2">: "</span>
                      <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-        <span class="n">workflow</span><span class="o">.</span><span class="n">request_cancel</span><span class="p">(</span><span class="n">reason</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_save_cancel_request</span><span class="p">(</span><span class="n">workflow</span><span class="p">,</span> <span class="n">reason</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="WorkflowTracker.request_workflow_cancel_for_user"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.request_workflow_cancel_for_user">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span><span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_CONFLICT_MAX_RETRIES</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">request_workflow_cancel_for_user</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workflow_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span>
+                                         <span class="n">requester_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+                                         <span class="o">*</span><span class="p">,</span> <span class="n">may_cancel_others</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+                                         <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Records a cancel request that a user asked for, if that user may</span>
+<span class="sd">        cancel the workflow.</span>
+
+<span class="sd">        The one checked entry point for every caller that acts for a user.</span>
+<span class="sd">        The caller establishes who the requester is and whether they may</span>
+<span class="sd">        cancel workflows of others; this method applies the rule</span>
+<span class="sd">        (``WorkflowRun.may_be_cancelled_by``). The checks and the write run in</span>
+<span class="sd">        the same retry, so when the workflow changes in between (it ends, or</span>
+<span class="sd">        someone else cancels it), the retry reads it again and returns what</span>
+<span class="sd">        is true at the write. Works on a tracker without views.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            workflow_id (UUID): The workflow to cancel.</span>
+<span class="sd">            requester_id (int): ID of the user who asks, from the same user</span>
+<span class="sd">                IDs as the workflow's ``user``.</span>
+<span class="sd">            may_cancel_others (bool): Whether the caller allows this requester</span>
+<span class="sd">                to cancel workflows of other users. The caller decides who</span>
+<span class="sd">                that is.</span>
+<span class="sd">            reason (str): Why, recorded with the request; at most</span>
+<span class="sd">                ``constants.CANCEL_REASON_MAX_LENGTH`` characters.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            str: One of ``constants.cancel_outcome``: ``REQUESTED`` when the</span>
+<span class="sd">                request was recorded now; otherwise nothing was recorded:</span>
+<span class="sd">                ``NOT_FOUND`` (no such workflow), ``NOT_ALLOWED`` (not its</span>
+<span class="sd">                user and not allowed to cancel for others; said before</span>
+<span class="sd">                anything about the workflow's state), ``FINISHED`` or ``ALREADY_REQUESTED``.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValueError: If the reason is longer than</span>
+<span class="sd">                ``constants.CANCEL_REASON_MAX_LENGTH``.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">reason</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">constants</span><span class="o">.</span><span class="n">CANCEL_REASON_MAX_LENGTH</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"The cancel reason has </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">reason</span><span class="p">)</span><span class="si">}</span><span class="s2"> characters; at most "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">constants</span><span class="o">.</span><span class="n">CANCEL_REASON_MAX_LENGTH</span><span class="si">}</span><span class="s2"> are allowed"</span><span class="p">)</span>
+        <span class="n">workflow</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_find_workflow</span><span class="p">(</span><span class="n">workflow_id</span><span class="p">)</span>
+        <span class="n">refusal</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_refuse_cancel_for_user</span><span class="p">(</span>
+            <span class="n">workflow_id</span><span class="p">,</span> <span class="n">workflow</span><span class="p">,</span> <span class="n">requester_id</span><span class="p">,</span> <span class="n">may_cancel_others</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">refusal</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">refusal</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_save_cancel_request</span><span class="p">(</span><span class="n">workflow</span><span class="p">,</span> <span class="n">reason</span><span class="p">,</span> <span class="n">requester_id</span><span class="p">)</span>
+        <span class="n">relation</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"owner"</span> <span class="k">if</span> <span class="n">workflow</span><span class="o">.</span><span class="n">user</span> <span class="o">==</span> <span class="n">requester_id</span>
+                    <span class="k">else</span> <span class="sa">f</span><span class="s2">"for user </span><span class="si">{</span><span class="n">workflow</span><span class="o">.</span><span class="n">user</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFT] User </span><span class="si">{</span><span class="n">requester_id</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">relation</span><span class="si">}</span><span class="s2">) requested "</span>
+                    <span class="sa">f</span><span class="s2">"cancel of "</span>
+                    <span class="sa">f</span><span class="s2">"workflow </span><span class="si">{</span><span class="n">workflow_id</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">reason</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">constants</span><span class="o">.</span><span class="n">cancel_outcome</span><span class="o">.</span><span class="n">REQUESTED</span></div>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_find_workflow</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workflow_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">WorkflowRun</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Reads a workflow, if there is one with this ID.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            workflow_id (UUID): The workflow to read.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Optional[WorkflowRun]: The workflow; None when no aggregate has</span>
+<span class="sd">                this ID or it is not a workflow (for example a task).</span>
+<span class="sd">        """</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">aggregate</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">repository</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">workflow_id</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">AggregateNotFoundError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">aggregate</span><span class="p">,</span> <span class="n">WorkflowRun</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">return</span> <span class="n">aggregate</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_refuse_cancel_for_user</span><span class="p">(</span><span class="n">workflow_id</span><span class="p">:</span> <span class="n">UUID</span><span class="p">,</span>
+                                <span class="n">workflow</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">WorkflowRun</span><span class="p">],</span>
+                                <span class="n">requester_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+                                <span class="n">may_cancel_others</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Decides whether a user's cancel request records nothing, and logs it.</span>
+
+<span class="sd">        The permission check comes before the workflow's state, so a user who</span>
+<span class="sd">        may not cancel learns nothing about someone else's workflow.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            workflow_id (UUID): The workflow to cancel.</span>
+<span class="sd">            workflow (Optional[WorkflowRun]): That workflow; None if not found.</span>
+<span class="sd">            requester_id (int): ID of the user who asks.</span>
+<span class="sd">            may_cancel_others (bool): Whether the caller allows this requester</span>
+<span class="sd">                to cancel workflows of other users.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            Optional[str]: The ``constants.cancel_outcome`` that records</span>
+<span class="sd">                nothing, or None when the request must be recorded.</span>
+<span class="sd">        """</span>
+        <span class="n">outcomes</span> <span class="o">=</span> <span class="n">constants</span><span class="o">.</span><span class="n">cancel_outcome</span>
+        <span class="k">if</span> <span class="n">workflow</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFT] User </span><span class="si">{</span><span class="n">requester_id</span><span class="si">}</span><span class="s2"> asked to cancel workflow "</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">workflow_id</span><span class="si">}</span><span class="s2">, which does not exist"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">outcomes</span><span class="o">.</span><span class="n">NOT_FOUND</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">workflow</span><span class="o">.</span><span class="n">may_be_cancelled_by</span><span class="p">(</span>
+                <span class="n">requester_id</span><span class="p">,</span> <span class="n">may_cancel_others</span><span class="o">=</span><span class="n">may_cancel_others</span><span class="p">):</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFT] User </span><span class="si">{</span><span class="n">requester_id</span><span class="si">}</span><span class="s2"> may not cancel workflow "</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">workflow_id</span><span class="si">}</span><span class="s2"> of user </span><span class="si">{</span><span class="n">workflow</span><span class="o">.</span><span class="n">user</span><span class="si">}</span><span class="s2">: not its "</span>
+                        <span class="sa">f</span><span class="s2">"owner and not allowed to cancel for others"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">outcomes</span><span class="o">.</span><span class="n">NOT_ALLOWED</span>
+        <span class="k">if</span> <span class="n">workflow</span><span class="o">.</span><span class="n">finished</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFT] Workflow </span><span class="si">{</span><span class="n">workflow_id</span><span class="si">}</span><span class="s2"> already finished; not "</span>
+                        <span class="sa">f</span><span class="s2">"recording the cancel of user </span><span class="si">{</span><span class="n">requester_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">outcomes</span><span class="o">.</span><span class="n">FINISHED</span>
+        <span class="k">if</span> <span class="n">workflow</span><span class="o">.</span><span class="n">cancel_requested</span><span class="p">:</span>
+            <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[WFT] Cancel of workflow </span><span class="si">{</span><span class="n">workflow_id</span><span class="si">}</span><span class="s2"> was already "</span>
+                        <span class="sa">f</span><span class="s2">"requested; not recording the one of user "</span>
+                        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">requester_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">outcomes</span><span class="o">.</span><span class="n">ALREADY_REQUESTED</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_save_cancel_request</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">workflow</span><span class="p">:</span> <span class="n">WorkflowRun</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+                             <span class="n">requester_id</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Records the cancel request on the workflow and stores it.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            workflow (WorkflowRun): The workflow, as just read.</span>
+<span class="sd">            reason (str): Why, for the record.</span>
+<span class="sd">            requester_id (Optional[int]): ID of the user who asked; None for</span>
+<span class="sd">                an internal request.</span>
+<span class="sd">        """</span>
+        <span class="n">workflow</span><span class="o">.</span><span class="n">request_cancel</span><span class="p">(</span><span class="n">reason</span><span class="p">,</span> <span class="n">requester_id</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">workflow</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_commit_view_updates</span><span class="p">()</span>
 
 <div class="viewcode-block" id="WorkflowTracker.is_workflow_cancel_requested"><a class="viewcode-back" href="../../biomero.html#biomero.eventsourcing.WorkflowTracker.is_workflow_cancel_requested">[docs]</a>    <span class="nd">@retry_on_database_conflict</span><span class="p">(</span>
         <span class="n">max_retries</span><span class="o">=</span><span class="n">constants</span><span class="o">.</span><span class="n">DATABASE_READ_MAX_RETRIES</span><span class="p">)</span>

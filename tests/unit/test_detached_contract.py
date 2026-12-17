@@ -241,18 +241,19 @@ def cancel_events(tracker, workflow_id):
             if item.topic == get_topic(WorkflowRun.CancelRequested)]
 
 
-@pytest.mark.parametrize("requester_id, requester_is_admin, expected", [
+@pytest.mark.parametrize("requester_id, may_cancel_others, expected", [
     (OWNER_ID, False, constants.cancel_outcome.REQUESTED),
     (OWNER_ID, True, constants.cancel_outcome.REQUESTED),
     (OTHER_USER_ID, True, constants.cancel_outcome.REQUESTED),
     (OTHER_USER_ID, False, constants.cancel_outcome.NOT_ALLOWED),
 ])
-def test_only_the_owner_or_an_administrator_may_cancel(
-        tracker, launcher, requester_id, requester_is_admin, expected):
+def test_only_the_owner_or_an_allowed_requester_may_cancel(
+        tracker, launcher, requester_id, may_cancel_others, expected):
     workflow_id, _ = launcher
 
     outcome = tracker.request_workflow_cancel_for_user(
-        workflow_id, requester_id, requester_is_admin, CANCEL_REASON)
+        workflow_id, requester_id, may_cancel_others=may_cancel_others,
+        reason=CANCEL_REASON)
 
     assert outcome == expected
     requested = expected == constants.cancel_outcome.REQUESTED
@@ -263,7 +264,8 @@ def test_only_the_owner_or_an_administrator_may_cancel(
 def test_user_cancel_records_who_asked_and_why(tracker, launcher):
     workflow_id, _ = launcher
     tracker.request_workflow_cancel_for_user(
-        workflow_id, OTHER_USER_ID, True, CANCEL_REASON)
+        workflow_id, OTHER_USER_ID, may_cancel_others=True,
+        reason=CANCEL_REASON)
 
     workflow = WorkflowTracker().repository.get(workflow_id)
     assert (workflow.cancel_requested_by, workflow.cancel_reason) == (
@@ -273,16 +275,16 @@ def test_user_cancel_records_who_asked_and_why(tracker, launcher):
     assert (stored.requester, stored.reason) == (OTHER_USER_ID, CANCEL_REASON)
 
 
-@pytest.mark.parametrize("requester_id, requester_is_admin, expected", [
+@pytest.mark.parametrize("requester_id, may_cancel_others, expected", [
     (OWNER_ID, False, True), (OTHER_USER_ID, True, True),
     (OTHER_USER_ID, False, False),
 ])
 def test_permission_rule_can_be_asked_without_writing(
-        tracker, launcher, requester_id, requester_is_admin, expected):
+        tracker, launcher, requester_id, may_cancel_others, expected):
     workflow_id, _ = launcher
     workflow = tracker.repository.get(workflow_id)
     assert workflow.may_be_cancelled_by(
-        requester_id, requester_is_admin) is expected
+        requester_id, may_cancel_others=may_cancel_others) is expected
     assert cancel_events(tracker, workflow_id) == []
 
 
@@ -405,16 +407,16 @@ def cancel_first(tracker, workflow_id):
     tracker.request_workflow_cancel(workflow_id, "asked before")
 
 
-@pytest.mark.parametrize("prepare, requester_id, requester_is_admin, message", [
+@pytest.mark.parametrize("prepare, requester_id, may_cancel_others, message", [
     (None, OWNER_ID, False, "User 1 (owner) requested cancel"),
-    (None, OTHER_USER_ID, True, "User 7 (administrator) requested cancel"),
+    (None, OTHER_USER_ID, True, "User 7 (for user 1) requested cancel"),
     (None, OTHER_USER_ID, False, "User 7 may not cancel"),
     (finish, OWNER_ID, False, "already finished"),
     (cancel_first, OWNER_ID, False, "was already requested"),
     ("unknown", OWNER_ID, False, "which does not exist"),
 ])
 def test_user_cancel_decision_is_logged_at_info(
-        tracker, launcher, caplog, prepare, requester_id, requester_is_admin,
+        tracker, launcher, caplog, prepare, requester_id, may_cancel_others,
         message):
     from uuid import uuid4
     workflow_id, _ = launcher
@@ -425,7 +427,8 @@ def test_user_cancel_decision_is_logged_at_info(
     caplog.clear()
     with caplog.at_level(logging.DEBUG, logger="biomero.eventsourcing"):
         tracker.request_workflow_cancel_for_user(
-            workflow_id, requester_id, requester_is_admin, CANCEL_REASON)
+            workflow_id, requester_id, may_cancel_others=may_cancel_others,
+        reason=CANCEL_REASON)
     decisions = [record for record in caplog.records
                  if str(workflow_id) in record.getMessage()]
     assert [(record.levelno, message in record.getMessage())

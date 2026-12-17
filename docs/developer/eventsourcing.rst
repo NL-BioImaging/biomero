@@ -200,7 +200,8 @@ catch.
 
 Callers that cancel a workflow for a user must use
 ``WorkflowTracker.request_workflow_cancel_for_user``, so the rule lives in one
-place: the workflow's own user or an administrator may cancel it
+place: the workflow's own user, or a requester the caller marks as allowed to
+cancel for others, may cancel it
 (``WorkflowRun.may_be_cancelled_by``, also usable to ask "may this user
 cancel?" without writing). The caller establishes who the user is and passes
 plain values; user IDs compare as plain numbers because one tracking database

@@ -221,7 +221,8 @@ WRITE_COMMANDS = {
     'request_workflow_cancel_for_user': (
         lambda tracker, workflow_id, task_id:
             tracker.request_workflow_cancel_for_user(
-                workflow_id, 1, False, 'user asked'),
+                workflow_id, 1, may_cancel_others=False,
+                reason='user asked'),
         ['CancelRequested']),
     'start_task': (
         lambda tracker, workflow_id, task_id: tracker.start_task(task_id),
@@ -727,7 +728,7 @@ def test_process_that_missed_the_cancel_request_keeps_it(tracking_database):
 
 
 def bare_tracker():
-    """A tracker as OMERO.web and the cancel script open it.
+    """A tracker as a web frontend or a script opens it.
 
     No ``SlurmClient``, so no SSH and no views; its own engine instead of the
     shared scoped session; and it creates no tables.
@@ -752,7 +753,8 @@ def test_cancel_from_a_bare_tracker_is_projected_by_a_full_instance(
     web = bare_tracker()
     try:
         outcome = web.request_workflow_cancel_for_user(
-            workflow_id, 1, False, 'Wrong channel selected')
+            workflow_id, 1, may_cancel_others=False,
+            reason='Wrong channel selected')
     finally:
         web.close()
         web.factory.datastore.engine.dispose()

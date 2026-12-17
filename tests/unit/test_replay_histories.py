@@ -482,7 +482,8 @@ def test_cancel_request_stored_without_requester_replays(replayed):
     stored = tracker.recorder.select_events(running, desc=True, limit=1)[0]
     assert tracker.mapper.to_domain_event(stored).requester is None
     assert tracker.request_workflow_cancel_for_user(
-        running, workflow.user, False, CANCEL_REASON) == \
+        running, workflow.user, may_cancel_others=False,
+        reason=CANCEL_REASON) == \
         constants.cancel_outcome.ALREADY_REQUESTED
     rebuild_views(replayed)
     assert workflow_view_status(running) == wfs.CANCELLING
@@ -494,14 +495,17 @@ def test_old_workflow_accepts_a_cancel_request_of_its_user(replayed):
     owner = tracker.repository.get(running).user
 
     assert tracker.request_workflow_cancel_for_user(
-        running, owner + 1, False, CANCEL_REASON) == \
+        running, owner + 1, may_cancel_others=False,
+        reason=CANCEL_REASON) == \
         constants.cancel_outcome.NOT_ALLOWED
     assert tracker.request_workflow_cancel_for_user(
-        running, owner, False, CANCEL_REASON) == \
+        running, owner, may_cancel_others=False,
+        reason=CANCEL_REASON) == \
         constants.cancel_outcome.REQUESTED
     assert tracker.repository.get(running).cancel_requested_by == owner
     assert tracker.request_workflow_cancel_for_user(
-        workflow_id(replayed, WF_COMPLETED), owner, True, CANCEL_REASON) == \
+        workflow_id(replayed, WF_COMPLETED), owner, may_cancel_others=True,
+        reason=CANCEL_REASON) == \
         constants.cancel_outcome.FINISHED
 
 

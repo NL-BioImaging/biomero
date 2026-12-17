@@ -252,20 +252,22 @@ class WorkflowRun(Aggregate):
         requester: Optional[int] = None
 
     def may_be_cancelled_by(self, requester_id: int,
-                            requester_is_admin: bool) -> bool:
+                            *, may_cancel_others: bool) -> bool:
         """
-        Whether a user may cancel this workflow: its own user or an
-        administrator.
+        Whether a user may cancel this workflow: its own user, or a requester
+        the caller allows to cancel workflows of others.
 
         Args:
             requester_id (int): ID of the user, from the same user IDs as
                 ``user``.
-            requester_is_admin (bool): Whether that user is an administrator.
+            may_cancel_others (bool): Whether the caller allows this requester
+                to cancel workflows of other users. The caller decides who
+                that is.
 
         Returns:
             bool: True when the user may cancel it.
         """
-        return requester_is_admin or self.user == requester_id
+        return may_cancel_others or self.user == requester_id
 
     @event(CancelRequested)
     def request_cancel(self, reason: str, requester: Optional[int] = None):
@@ -1090,15 +1092,15 @@ class WorkflowTracker(Application):
     @retry_on_database_conflict(max_retries=constants.DATABASE_CONFLICT_MAX_RETRIES)
     def request_workflow_cancel_for_user(self, workflow_id: UUID,
                                          requester_id: int,
-                                         requester_is_admin: bool,
+                                         *, may_cancel_others: bool,
                                          reason: str) -> str:
         """
         Records a cancel request that a user asked for, if that user may
         cancel the workflow.
 
         The one checked entry point for every caller that acts for a user.
-        The caller establishes who the user is and whether they are an
-        administrator; this method applies the rule
+        The caller establishes who the requester is and whether they may
+        cancel workflows of others; this method applies the rule
         (``WorkflowRun.may_be_cancelled_by``). The checks and the write run in
         the same retry, so when the workflow changes in between (it ends, or
         someone else cancels it), the retry reads it again and returns what
@@ -1108,15 +1110,17 @@ class WorkflowTracker(Application):
             workflow_id (UUID): The workflow to cancel.
             requester_id (int): ID of the user who asks, from the same user
                 IDs as the workflow's ``user``.
-            requester_is_admin (bool): Whether that user is an administrator.
+            may_cancel_others (bool): Whether the caller allows this requester
+                to cancel workflows of other users. The caller decides who
+                that is.
             reason (str): Why, recorded with the request; at most
                 ``constants.CANCEL_REASON_MAX_LENGTH`` characters.
 
         Returns:
             str: One of ``constants.cancel_outcome``: ``REQUESTED`` when the
                 request was recorded now; otherwise nothing was recorded:
-                ``NOT_FOUND`` (no such workflow), ``NOT_ALLOWED`` (neither its
-                user nor an administrator; said before anything about the
+                ``NOT_FOUND`` (no such workflow), ``NOT_ALLOWED`` (not its
+                user and not allowed to cancel for others; said before anything about the
                 workflow's state), ``FINISHED`` or ``ALREADY_REQUESTED``.
 
         Raises:
@@ -1129,11 +1133,12 @@ class WorkflowTracker(Application):
                 f"{constants.CANCEL_REASON_MAX_LENGTH} are allowed")
         workflow = self._find_workflow(workflow_id)
         refusal = self._refuse_cancel_for_user(
-            workflow_id, workflow, requester_id, requester_is_admin)
+            workflow_id, workflow, requester_id, may_cancel_others)
         if refusal is not None:
             return refusal
         self._save_cancel_request(workflow, reason, requester_id)
-        role = "administrator" if requester_is_admin else "owner"
+        role = ("owner" if workflow.user == requester_id
+                else f"for user {workflow.user}")
         logger.info(f"[WFT] User {requester_id} ({role}) requested cancel of "
                     f"workflow {workflow_id}: {reason}")
         return constants.cancel_outcome.REQUESTED
@@ -1161,7 +1166,7 @@ class WorkflowTracker(Application):
     def _refuse_cancel_for_user(workflow_id: UUID,
                                 workflow: Optional[WorkflowRun],
                                 requester_id: int,
-                                requester_is_admin: bool) -> Optional[str]:
+                                may_cancel_others: bool) -> Optional[str]:
         """
         Decides whether a user's cancel request records nothing, and logs it.
 
@@ -1172,7 +1177,8 @@ class WorkflowTracker(Application):
             workflow_id (UUID): The workflow to cancel.
             workflow (Optional[WorkflowRun]): That workflow; None if not found.
             requester_id (int): ID of the user who asks.
-            requester_is_admin (bool): Whether that user is an administrator.
+            may_cancel_others (bool): Whether the caller allows this requester
+                to cancel workflows of other users.
 
         Returns:
             Optional[str]: The ``constants.cancel_outcome`` that records
@@ -1183,10 +1189,11 @@ class WorkflowTracker(Application):
             logger.info(f"[WFT] User {requester_id} asked to cancel workflow "
                         f"{workflow_id}, which does not exist")
             return outcomes.NOT_FOUND
-        if not workflow.may_be_cancelled_by(requester_id, requester_is_admin):
+        if not workflow.may_be_cancelled_by(
+                requester_id, may_cancel_others=may_cancel_others):
             logger.info(f"[WFT] User {requester_id} may not cancel workflow "
-                        f"{workflow_id} of user {workflow.user}: neither its "
-                        f"owner nor an administrator")
+                        f"{workflow_id} of user {workflow.user}: not its "
+                        f"owner and not allowed to cancel for others")
             return outcomes.NOT_ALLOWED
         if workflow.finished:
             logger.info(f"[WFT] Workflow {workflow_id} already finished; not "

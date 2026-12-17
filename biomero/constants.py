@@ -467,7 +467,7 @@ class cancel_outcome:
     ALREADY_REQUESTED = "already_requested"
     # The workflow already ended; nothing to cancel.
     FINISHED = "finished"
-    # The user is neither the workflow's owner nor an administrator.
+    # The requester is not the workflow's user and may not cancel for others.
     NOT_ALLOWED = "not_allowed"
     # No workflow has this ID.
     NOT_FOUND = "not_found"

@@ -1120,8 +1120,8 @@ class WorkflowTracker(Application):
             str: One of ``constants.cancel_outcome``: ``REQUESTED`` when the
                 request was recorded now; otherwise nothing was recorded:
                 ``NOT_FOUND`` (no such workflow), ``NOT_ALLOWED`` (not its
-                user and not allowed to cancel for others; said before anything about the
-                workflow's state), ``FINISHED`` or ``ALREADY_REQUESTED``.
+                user and not allowed to cancel for others; said before
+                anything about the workflow's state), ``FINISHED`` or ``ALREADY_REQUESTED``.
 
         Raises:
             ValueError: If the reason is longer than
@@ -1137,9 +1137,10 @@ class WorkflowTracker(Application):
         if refusal is not None:
             return refusal
         self._save_cancel_request(workflow, reason, requester_id)
-        role = ("owner" if workflow.user == requester_id
-                else f"for user {workflow.user}")
-        logger.info(f"[WFT] User {requester_id} ({role}) requested cancel of "
+        relation = ("owner" if workflow.user == requester_id
+                    else f"for user {workflow.user}")
+        logger.info(f"[WFT] User {requester_id} ({relation}) requested "
+                    f"cancel of "
                     f"workflow {workflow_id}: {reason}")
         return constants.cancel_outcome.REQUESTED
 

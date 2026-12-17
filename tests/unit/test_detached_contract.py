@@ -297,10 +297,12 @@ def test_internal_cancel_records_no_requester(tracker, launcher):
 def test_second_user_cancel_is_already_requested(tracker, launcher):
     workflow_id, _ = launcher
     tracker.request_workflow_cancel_for_user(
-        workflow_id, OWNER_ID, False, CANCEL_REASON)
+        workflow_id, OWNER_ID, may_cancel_others=False,
+        reason=CANCEL_REASON)
 
     outcome = tracker.request_workflow_cancel_for_user(
-        workflow_id, OTHER_USER_ID, True, "asked twice")
+        workflow_id, OTHER_USER_ID, may_cancel_others=True,
+        reason="asked twice")
 
     assert outcome == constants.cancel_outcome.ALREADY_REQUESTED
     assert tracker.repository.get(workflow_id).cancel_requested_by == OWNER_ID
@@ -316,7 +318,8 @@ def test_user_cannot_cancel_a_finished_workflow(tracker, launcher, end):
         tracker.fail_workflow(workflow_id, "broke")
 
     outcome = tracker.request_workflow_cancel_for_user(
-        workflow_id, OWNER_ID, False, CANCEL_REASON)
+        workflow_id, OWNER_ID, may_cancel_others=False,
+        reason=CANCEL_REASON)
 
     assert outcome == constants.cancel_outcome.FINISHED
     assert cancel_events(tracker, workflow_id) == []
@@ -327,7 +330,8 @@ def test_refusal_says_nothing_about_the_state_of_someone_elses_workflow(
     workflow_id, _ = launcher
     tracker.complete_workflow(workflow_id)
     assert tracker.request_workflow_cancel_for_user(
-        workflow_id, OTHER_USER_ID, False, CANCEL_REASON) == \
+        workflow_id, OTHER_USER_ID, may_cancel_others=False,
+        reason=CANCEL_REASON) == \
         constants.cancel_outcome.NOT_ALLOWED
 
 
@@ -336,7 +340,8 @@ def test_unknown_id_or_a_task_id_is_not_found(tracker, launcher):
     _, task_id = launcher
     for unknown_id in (uuid4(), task_id):
         assert tracker.request_workflow_cancel_for_user(
-            unknown_id, OWNER_ID, True, CANCEL_REASON) == \
+            unknown_id, OWNER_ID, may_cancel_others=True,
+        reason=CANCEL_REASON) == \
             constants.cancel_outcome.NOT_FOUND
     assert cancel_events(tracker, task_id) == []
 
@@ -348,10 +353,12 @@ def test_reason_longer_than_the_limit_is_refused_before_reading(
     with patch.object(tracker.repository, "get") as read:
         with pytest.raises(ValueError, match="at most"):
             tracker.request_workflow_cancel_for_user(
-                workflow_id, OWNER_ID, False, longest + "x")
+                workflow_id, OWNER_ID, may_cancel_others=False,
+        reason=longest + "x")
     read.assert_not_called()
     assert tracker.request_workflow_cancel_for_user(
-        workflow_id, OWNER_ID, False, longest) == \
+        workflow_id, OWNER_ID, may_cancel_others=False,
+        reason=longest) == \
         constants.cancel_outcome.REQUESTED
 
 
@@ -379,7 +386,8 @@ def read_once_before(tracker, workflow_id, change):
     (lambda other, workflow_id: other.complete_workflow(workflow_id),
      constants.cancel_outcome.FINISHED, []),
     (lambda other, workflow_id: other.request_workflow_cancel_for_user(
-        workflow_id, OTHER_USER_ID, True, "the other one"),
+        workflow_id, OTHER_USER_ID, may_cancel_others=True,
+        reason="the other one"),
      constants.cancel_outcome.ALREADY_REQUESTED, [OTHER_USER_ID]),
 ])
 def test_change_between_check_and_write_is_reported_as_it_is_at_the_write(
@@ -390,7 +398,8 @@ def test_change_between_check_and_write_is_reported_as_it_is_at_the_write(
 
     with stale_read:
         outcome = tracker.request_workflow_cancel_for_user(
-            workflow_id, OWNER_ID, False, CANCEL_REASON)
+            workflow_id, OWNER_ID, may_cancel_others=False,
+        reason=CANCEL_REASON)
 
     assert outcome == expected
     assert reads["count"] == 2
@@ -409,6 +418,7 @@ def cancel_first(tracker, workflow_id):
 
 @pytest.mark.parametrize("prepare, requester_id, may_cancel_others, message", [
     (None, OWNER_ID, False, "User 1 (owner) requested cancel"),
+    (None, OWNER_ID, True, "User 1 (owner) requested cancel"),
     (None, OTHER_USER_ID, True, "User 7 (for user 1) requested cancel"),
     (None, OTHER_USER_ID, False, "User 7 may not cancel"),
     (finish, OWNER_ID, False, "already finished"),
@@ -428,7 +438,7 @@ def test_user_cancel_decision_is_logged_at_info(
     with caplog.at_level(logging.DEBUG, logger="biomero.eventsourcing"):
         tracker.request_workflow_cancel_for_user(
             workflow_id, requester_id, may_cancel_others=may_cancel_others,
-        reason=CANCEL_REASON)
+            reason=CANCEL_REASON)
     decisions = [record for record in caplog.records
                  if str(workflow_id) in record.getMessage()]
     assert [(record.levelno, message in record.getMessage())

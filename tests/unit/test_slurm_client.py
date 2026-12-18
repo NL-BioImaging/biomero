@@ -6089,3 +6089,12 @@ def test_github_session_retry_policy_follows_max_retries(slurm_client):
         slurm_client.get_or_create_github_session()) == GITHUB_MAX_RETRIES
     assert _retries_mounted_on(
         slurm_client.get_or_create_github_session(max_retries=0)) == 0
+
+
+def test_github_session_returns_the_last_error_response_instead_of_raising(
+        slurm_client):
+    """Exhausted retries must surface as a response, so the rate-limit
+    ValueError of the descriptor lookup is reached."""
+    session = slurm_client.get_or_create_github_session(max_retries=0)
+
+    assert session.get_adapter("https://github.com/").max_retries.raise_on_status is False

@@ -4785,7 +4785,10 @@ class SlurmClient(Connection):
             backoff_factor=5,
             # Retry on these HTTP status codes
             status_forcelist=[500, 502, 503, 504, 403, 429],
-            allowed_methods=frozenset(['GET'])  # Only retry for GET requests
+            allowed_methods=frozenset(['GET']),  # Only retry for GET requests
+            # Return the last 403/429/5xx response instead of raising RetryError,
+            # so the callers' rate-limit ValueError (and stale_if_error) apply.
+            raise_on_status=False
         )
         s.mount('https://github.com/', HTTPAdapter(max_retries=retry_strategy))
         s.mount('http://github.com/', HTTPAdapter(max_retries=retry_strategy))

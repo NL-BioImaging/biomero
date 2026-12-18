@@ -115,11 +115,15 @@ FINISHED_ONLY_COLUMN = "task"
 # release that recorded them, by version and workflow label. Releases before
 # 2.9 do not know the batched launcher, so their view left such a workflow
 # INITIALIZING; the rebuild now shows the batched run as RUNNING.
+# Since 2.9 the view names a run without an analysis task after the chosen
+# workflow (or leaves it empty), not after a launcher script.
 PROJECTION_CHANGES: Dict[str, Dict[str, Dict[str, Any]]] = {
     version: {WF_BATCHED: {
-        "status": wfs.RUNNING, "progress": "50%",
-        "main_task_name": "SLURM_Run_Workflow_Batched.py"}}
+        "status": wfs.RUNNING, "progress": "50%", "main_task_name": None}}
     for version in ("2.0.0", "2.8.3")}
+PROJECTION_CHANGES["2.9.0b25"] = {
+    WF_BATCHED: {"main_task_name": None},
+    WF_CLAIMED: {"main_task_name": "cellpose"}}
 
 
 def to_json_value(value: Any) -> Any:

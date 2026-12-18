@@ -98,6 +98,14 @@ Before 2.9, a ``StatusUpdated`` of ``SLURM_Remote_Conversion.py`` was shown as
 when the task started. Only rows computed from new events change; replay the
 projections (see below) to correct older rows.
 
+The view's ``main_task_name`` is the name users see for the run, never an
+infrastructure task (transfer, conversion, launcher or result scripts). It is
+the first user task of the workflow, else the first workflow the detached
+launcher task was queued for (its ``workflows`` param), else empty. A run
+that fails during conversion therefore keeps the workflow name it was queued
+for; an inline run that ends before its analysis task has no name here.
+Replay the projections to correct older rows.
+
 Rebuilding views (reprojection)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

@@ -279,11 +279,16 @@ def interpolate_task_progress(task_progress: str) -> str:
     return f"{baseline + (task_value / 100) * (upper_limit - baseline)}%"
 
 
+def is_infrastructure_task(task_name: str) -> bool:
+    """Whether a task name belongs to BIOMERO infrastructure, not the user."""
+    return task_name.lower().startswith(INFRASTRUCTURE_TASK_PREFIXES)
+
+
 def first_user_task_name(task_infos: Iterable[dict]) -> Optional[str]:
     """Return the first task that is not BIOMERO infrastructure, in order."""
     for task_info in task_infos:
         task_name = task_info.get("task_name", "")
-        if not task_name.lower().startswith(INFRASTRUCTURE_TASK_PREFIXES):
+        if not is_infrastructure_task(task_name):
             return task_name
     return None
 
@@ -930,8 +935,9 @@ class WorkflowProgress(ViewProjection):
         current_task = self.workflows[wf_id].get("task")
         logger.debug(f"[WFP] No user task or chosen workflow for workflow {wf_id}; "
                      f"current task is {current_task}")
-        return (first_user_task_name([{"task_name": current_task}])
-                if current_task else None)
+        if current_task and not is_infrastructure_task(current_task):
+            return current_task
+        return None
 
 
 class JobProgress(ViewProjection):

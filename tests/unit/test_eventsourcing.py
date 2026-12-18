@@ -16,7 +16,7 @@ from biomero.database import (
 )
 from biomero.constants import (
     DATABASE_CONFLICT_MAX_RETRIES, DATABASE_READ_MAX_RETRIES,
-    workflow_status as wfs)
+    LAUNCHER_MARKER, launcher_params, workflow_status as wfs)
 from uuid import UUID
 import logging
 from types import SimpleNamespace
@@ -1118,14 +1118,15 @@ def test_workflow_progress_reconstructs_main_task_after_restart(
             workflow_id=workflow_id).one()
         assert workflow_view.main_task_name == "simple-zarr-plate-processor"
 
+
 def _run_failing_conversion(tracker, workflows=None, launcher=True):
     """Run a workflow whose conversion fails before any analysis task."""
     workflow_id = tracker.initiate_workflow("Slurm Workflow", "", user=1, group=2)
     if launcher:
         tracker.add_task_to_workflow(
             workflow_id, "SLURM_Run_Workflow.py", "v1", {},
-            {"_biomero_detached_launcher": "v1",
-             "workflows": workflows or ["cellpose"]})
+            {LAUNCHER_MARKER: "v1",
+             launcher_params.WORKFLOWS: workflows or ["cellpose"]})
     for task_name in ("_SLURM_Image_Transfer.py",
                       "SLURM_Remote_Conversion.py", "CONVERT_ZARR_TO_TIFF"):
         task_id = tracker.add_task_to_workflow(
@@ -1174,7 +1175,8 @@ def test_main_task_name_of_a_queued_run_is_the_first_chosen_workflow(
     workflow_id = tracker.initiate_workflow("Slurm Workflow", "", user=1, group=2)
     tracker.add_task_to_workflow(
         workflow_id, "SLURM_Run_Workflow.py", "v1", {},
-        {"_biomero_detached_launcher": "v1", "workflows": ["cellpose", "nuclei"]})
+        {LAUNCHER_MARKER: "v1",
+         launcher_params.WORKFLOWS: ["cellpose", "nuclei"]})
     assert _workflow_view(workflow_id).main_task_name == "cellpose"
 
     tracker.add_task_to_workflow(workflow_id, "nuclei", "v1", {}, {})

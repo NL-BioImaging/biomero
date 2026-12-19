@@ -65,6 +65,9 @@ REQUIRED_FEATURES: Dict[str, FrozenSet[str]] = {
     "2.8.3": frozenset(),
     "2.9.0b25": frozenset({"storage_provenance", "canonical_inputs",
                            "claimed_launcher", "metadata_refresh"}),
+    "2.10.0b1": frozenset({"storage_provenance", "canonical_inputs",
+                           "claimed_launcher", "cancel_request",
+                           "metadata_refresh"}),
 }
 CLAIM_OWNER = "replay-test-supervisor"
 OTHER_OWNER = "other-supervisor"
@@ -357,6 +360,11 @@ def test_unfinished_workflows_show_their_last_task(replayed):
     assert unfinished
     for row in unfinished:
         workflow = tracker.repository.get(UUID(row["workflow_id"]))
+        if not workflow.tasks:
+            # Since 2.10 the history has a workflow cancelled before its
+            # first task; it shows no current task.
+            assert row["task"] is None
+            continue
         last_task = tracker.repository.get(workflow.tasks[-1])
         assert row["task"] == last_task.task_name
 

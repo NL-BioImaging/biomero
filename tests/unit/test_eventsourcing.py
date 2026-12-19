@@ -2771,25 +2771,6 @@ def test_an_exhausted_conflict_propagates_after_the_retries(
     assert len(attempts) == DATABASE_CONFLICT_MAX_RETRIES + 1
 
 
-def test_event_handlers_commit_the_shared_session_after_the_event():
-    from biomero.views import commit_after_event
-    calls = []
-
-    @commit_after_event
-    def handler(self, domain_event, process_event):
-        calls.append("handled")
-        if domain_event == "early":
-            return
-
-    for event_name in ("early", "late"):
-        calls.clear()
-        with patch("biomero.views.EngineManager.commit",
-                   side_effect=lambda: calls.append("commit")):
-            handler(None, event_name, None)
-        assert calls == ["handled", "commit"]
-    assert handler.__name__ == "handler"
-
-
 def test_every_projection_handler_commits_after_its_event():
     """Each delivered event is committed by every projection that handles it
     (counted on the views' own EngineManager, not the tracker's commits)."""

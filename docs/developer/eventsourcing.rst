@@ -89,8 +89,8 @@ it completes anyway, ``DONE``. A cancel request for a workflow that has already
 ended does not change it. ``workflow_status.FINAL`` is ``DONE``, ``FAILED``
 and ``CANCELLED``; ``CANCELLING`` is not final, so the detached supervisor
 still runs the workflow and its cancel. A batched workflow that runs inline
-(not detached) records the request but does not stop: it shows ``CANCELLING``
-until it ends, and ``CANCELLED`` if it then fails for any reason.
+(not detached) passes the request on to its batches, which stop at their next
+step; it then fails and shows ``CANCELLED``.
 
 The progress of a user's workflow task is interpolated between 50% and 90%.
 Before 2.9, a ``StatusUpdated`` of ``SLURM_Remote_Conversion.py`` was shown as

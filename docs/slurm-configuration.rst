@@ -431,6 +431,24 @@ Impact:
 * If the lock command is missing when an operation runs (shell exit code 127),
   the operation stops with an error that names ``slurm_lock_cmd``.
 
+Cluster status
+~~~~~~~~~~~~~~
+
+``cluster_status_interval`` sets how many seconds pass between checks of the
+cluster (reachable or not, installed workflow versions, and the queue load of
+``SlurmClient.get_queue_load()``); empty, missing or ``0`` turns the checks off
+(the default). ``cluster_status_retention_days`` sets how many days of check
+history are kept (default ``30``, ``0`` keeps none). Override them with
+``BIOMERO_CLUSTER_STATUS_INTERVAL`` and
+``BIOMERO_CLUSTER_STATUS_RETENTION_DAYS``. Both are read at runtime.
+
+The checks run in the NL-BIOMERO worker, which stores them in the tracking
+database for OMERO.biomero. What the indicator shows, which partitions and
+GPU types are counted, and the load on the cluster are described in the
+`NL-BIOMERO administrator guide
+<https://nl-bioimaging.github.io/NL-BIOMERO/master/sysadmin/slurm-integration.html#cluster-status>`_;
+the stored tables in :doc:`developer/eventsourcing`.
+
 Analytics and Provenance Settings
 ----------------------------------
 
@@ -584,6 +602,8 @@ client-level options introduced, including:
 * ``slurm_zip_cmd``
 * ``analytics_rebuild_start_time``
 * ``analytics_rebuild_days_ago``
+* ``cluster_status_interval``
+* ``cluster_status_retention_days``
 
 
 Troubleshooting

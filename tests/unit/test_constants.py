@@ -134,6 +134,21 @@ def test_script_names_that_components_launch_are_stable():
     assert constants.CANCEL_WORKFLOW_SCRIPT == "SLURM_Cancel_Workflow.py"
 
 
+def test_queue_load_keys_are_a_stored_contract():
+    """OMERO.biomero reads the stored queue load by these keys."""
+    assert constants.queue_load.CPU == "cpu"
+    assert constants.queue_load.GPU == "gpu"
+    assert constants.queue_load.GRES == "gres"
+
+
+def test_cluster_status_setting_names_are_a_contract():
+    """Deployments set the cluster status settings by these names."""
+    assert (constants.slurm_env.BIOMERO_CLUSTER_STATUS_INTERVAL
+            == "BIOMERO_CLUSTER_STATUS_INTERVAL")
+    assert (constants.slurm_env.BIOMERO_CLUSTER_STATUS_RETENTION_DAYS
+            == "BIOMERO_CLUSTER_STATUS_RETENTION_DAYS")
+
+
 def test_file_transfer_output_and_cancel_params_are_a_contract():
     assert constants.file_transfer.SLURM_PATH_OUTPUT == "Slurm_Path"
     assert constants.cancel_workflow.WORKFLOW_ID == "Workflow_ID"

@@ -305,11 +305,32 @@ Gotchas
 - Rebuilding views is safe and preferred over complex data migrations.
 - The rebuild process drops tables, so there will be brief downtime during the operation.
 
-View table migrations
+Table creation
+--------------
+
+BIOMERO creates its tables with SQLAlchemy ``create_all`` when a client first
+opens the tracking database (``EngineManager``): tables that do not exist yet
+are created, existing ones are left as they are. There are no migrations, so
+a new table needs no upgrade step, but a changed column of an existing table
+does: change view tables only as a rebuild (``reset_tables``, run by Slurm
+Init). The eventsourcing tables are managed by the eventsourcing library.
+
+Cluster status tables
 ---------------------
 
-Only the BIOMERO view tables are migrated with Alembic (``biomero/migrations``,
-version table ``alembic_version_biomero``). The eventsourcing tables are
-library-managed: do not add Alembic migrations for them. A startup runner
-upgrades the view tables on boot and uses a Postgres advisory lock. To adopt an
-existing schema once, set ``BIOMERO_ALLOW_AUTO_STAMP=1``.
+Two plain tables, not built from events, hold the worker's checks of the
+cluster (see ``cluster_status_interval`` in :doc:`../slurm-configuration`):
+
+- ``biomero_cluster_status``: one row with the latest check: reachable or not,
+  the installed workflow versions, the queue load
+  (``SlurmClient.get_queue_load().as_dict()``, keyed by
+  ``constants.queue_load``), the time checked, and the time a reader last
+  asked for an early check (``refresh_requested_at``).
+- ``biomero_cluster_status_history``: one row per check with the time,
+  reachability and queue load, kept for ``cluster_status_retention_days``.
+
+``SlurmClient.refresh_cluster_status_if_due()`` checks and stores when a check
+is due; readers use ``biomero.database.read_cluster_status()``,
+``cluster_status_is_current()`` and ``request_cluster_status_refresh()``. A
+view rebuild leaves both tables alone. Readers of an older release ignore
+them; a reader whose database lacks them (an older worker) gets no status.

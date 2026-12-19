@@ -19,7 +19,7 @@ from biomero.slurm_client import (
 from requests import Response
 from requests.adapters import BaseAdapter
 from urllib3 import HTTPResponse
-from biomero import remote_scripts
+from biomero import constants, remote_scripts
 from biomero.eventsourcing import NoOpWorkflowTracker
 from biomero.database import EngineManager, TaskExecution, JobProgressView, JobView
 from biomero.schema_parsers import DescriptorParserFactory
@@ -27,6 +27,7 @@ import pytest
 import mock
 from mock import patch, MagicMock
 from paramiko import SSHException
+from invoke.exceptions import UnexpectedExit
 import os
 import shlex
 from sqlalchemy import inspect
@@ -6035,3 +6036,296 @@ def test_unconfigured_zip_command_is_not_infozip_and_reads_no_stdin(
     with patch("biomero.slurm_client.shlex.split",
                side_effect=AssertionError("split must not be called")):
         assert slurm_client._uses_infozip() is False
+
+
+# ---------------------------------------------------------------------------
+# Queue load (sinfo/squeue) per CPU and GPU partition
+# ---------------------------------------------------------------------------
+
+# sinfo marks the scheduler's default partition with "*"; nodes and CPUs are
+# allocated/idle/other/total.
+QUEUE_LOAD_SINFO = (
+    "normal*|up|1/2/0/3|10/14/0/24\n"
+    "gpu|up|1/0/0/1|4/4/0/8\n"
+    "maint|down|0/0/2/2|0/0/16/16\n")
+# Nodes with generic resources, as squeezed by tr: node, partition, gres,
+# gres in use, state.
+QUEUE_LOAD_NODES = (
+    "g1 |gpu |gpu:a100:4(S:0-1) |gpu:a100:1(IDX:0) |mix |\n"
+    "g2 |gpu |gpu:a100:2(S:0) |gpu:a100:0(IDX:N/A) |idle~ |\n"
+    "g3 |gpu |gpu:v100:2 |gpu:v100:2(IDX:0-1) |alloc |\n"
+    "g4 |gpu |gpu:v100:2,shard:8 |gpu:v100:0,shard:0 |drain |\n"
+    "n9 |normal* |gpu:t4:1 |gpu:t4:0 |idle |\n")
+# Pending jobs counted per partition list and reason; jobs that are held or
+# wait for a dependency are no traffic jam.
+QUEUE_LOAD_SQUEUE = (
+    "      2 gpu|Resources\n"
+    "      1 normal,gpu|Priority\n"
+    "      4 gpu|Dependency\n"
+    "      3 maint|JobHeldUser\n"
+    "      1 maint|Priority\n"
+    f"      1 {SlurmClient._SQUEUE_DONE_MARK}\n")
+
+
+def queue_load_stdout(sinfo=QUEUE_LOAD_SINFO, nodes=QUEUE_LOAD_NODES,
+                      squeue=QUEUE_LOAD_SQUEUE):
+    """The output of the single sinfo/sinfo/squeue call."""
+    separator = f"{SlurmClient._OUT_SEP}\n"
+    return f"{sinfo}{separator}{nodes}{separator}{squeue}"
+
+
+@pytest.fixture
+def queue_load_client(slurm_client):
+    """Client whose sinfo/squeue call returns the outputs above."""
+    slurm_client.slurm_default_partition = None
+    slurm_client.gpu_partition = "gpu"
+    slurm_client.gpu_gres = "gpu:a100:1"
+    slurm_client.slurm_model_jobs_params = {}
+    with patch.object(SlurmClient, "run_commands_read_only",
+                      return_value=SimpleNamespace(
+                          ok=True, stdout=queue_load_stdout())
+                      ) as mock_read:
+        slurm_client.mock_read = mock_read
+        yield slurm_client
+
+
+def test_get_queue_load_reports_scheduler_default_and_gpu_partition(
+        queue_load_client):
+    loads = queue_load_client.get_queue_load()
+
+    assert loads.cpu._asdict() == {
+        "partition": "normal", "available": True,
+        "nodes_idle": 2, "nodes_total": 3,
+        "cpus_idle": 14, "cpus_total": 24, "pending_jobs": 1}
+    assert loads.gpu._asdict() == {
+        "partition": "gpu", "available": True,
+        "nodes_idle": 0, "nodes_total": 1,
+        "cpus_idle": 4, "cpus_total": 8, "pending_jobs": 3}
+
+
+def test_get_queue_load_counts_only_jobs_waiting_for_resources_or_priority(
+        queue_load_client):
+    queue_load_client.slurm_default_partition = "maint"
+
+    loads = queue_load_client.get_queue_load()
+
+    # 4 jobs wait for a dependency in gpu and 3 are held in maint.
+    assert loads.gpu.pending_jobs == 3
+    assert loads.cpu.pending_jobs == 1
+
+
+def test_get_queue_load_reads_the_cluster_in_one_call_of_fixed_commands(
+        queue_load_client):
+    queue_load_client.slurm_default_partition = "cpu;rm -rf ~"
+    queue_load_client.gpu_partition = "gpu$(id)"
+
+    queue_load_client.get_queue_load()
+
+    queue_load_client.mock_read.assert_called_once()
+    commands = queue_load_client.mock_read.call_args.args[0]
+    assert commands == [SlurmClient._PARTITION_LOAD_CMD,
+                        SlurmClient._NODE_GRES_CMD,
+                        SlurmClient._PENDING_JOBS_CMD]
+    assert "--states=PENDING" in commands[-1]
+    assert "--array" in commands[-1]
+    # The counting happens on the cluster, so the output stays a few lines.
+    assert commands[-1].endswith("| sort | uniq -c")
+
+
+def test_get_queue_load_prefers_configured_default_partition(
+        queue_load_client):
+    queue_load_client.slurm_default_partition = "maint"
+
+    loads = queue_load_client.get_queue_load()
+
+    assert loads.cpu.partition == "maint"
+    assert loads.cpu.available is False
+
+
+def test_get_queue_load_without_gpu_partition_counts_gres_in_cpu_partition(
+        queue_load_client):
+    queue_load_client.gpu_partition = None
+
+    loads = queue_load_client.get_queue_load()
+
+    assert loads.gpu is None
+    assert loads.cpu.partition == "normal"
+    assert [entry.gres for entry in loads.gres] == ["gpu:t4"]
+
+
+def test_get_queue_load_warns_about_unknown_partition(queue_load_client,
+                                                      caplog):
+    queue_load_client.gpu_partition = "missing"
+
+    with caplog.at_level(logging.WARNING, logger="biomero.slurm_client"):
+        loads = queue_load_client.get_queue_load()
+
+    assert loads.gpu is None
+    assert any("'missing' is not known" in record.message
+               and record.levelno == logging.WARNING
+               for record in caplog.records)
+
+
+def test_get_queue_load_skips_malformed_sinfo_lines(queue_load_client):
+    queue_load_client.mock_read.return_value = SimpleNamespace(
+        ok=True, stdout=queue_load_stdout(
+            sinfo="garbage\nnormal*|up|x/2/0/3|10/14/0/24\n"
+                  "gpu|up|1/0/0/1|4/4/0/8\n"))
+
+    loads = queue_load_client.get_queue_load()
+
+    assert loads.cpu is None
+    assert loads.gpu.pending_jobs == 3
+
+
+def test_get_queue_load_counts_free_gpus_per_type(queue_load_client):
+    loads = queue_load_client.get_queue_load()
+
+    # Free only on idle or mixed nodes; the allocated and drained nodes
+    # count in the total only, and n9 is not in the GPU partition.
+    assert [entry._asdict() for entry in loads.gres] == [
+        {"gres": "gpu:a100", "free": 5, "total": 6, "requested": True},
+        {"gres": "gpu:v100", "free": 0, "total": 4, "requested": False},
+        {"gres": "shard", "free": 0, "total": 8, "requested": False},
+    ]
+
+
+@pytest.mark.parametrize("settings, requested", [
+    ({"gpu_gres": "gpu:1"}, {"gpu:a100", "gpu:v100"}),
+    ({"gpu_gres": None, "gpu_gpus": "v100:1"}, {"gpu:v100"}),
+    ({"gpu_gres": None, "gpu_gpus": "2"}, {"gpu:a100", "gpu:v100"}),
+    ({"gpu_gres": None,
+      "slurm_model_jobs_params": {"cellpose": [" --gres=shard:2"]}},
+     {"shard"}),
+    ({"gpu_gres": None, "slurm_global_job_params": [" --gres=gpu:v100:1"]},
+     {"gpu:v100"}),
+    ({"gpu_gres": "gres/gpu:v100:1"}, {"gpu:v100"}),
+    ({"gpu_gres": None}, set()),
+])
+def test_get_queue_load_marks_the_gres_biomero_requests(
+        queue_load_client, settings, requested):
+    for name, value in settings.items():
+        setattr(queue_load_client, name, value)
+
+    loads = queue_load_client.get_queue_load()
+
+    assert {entry.gres for entry in loads.gres if entry.requested} == requested
+
+
+def test_get_queue_load_reads_untyped_gres_in_use_written_as_null(
+        queue_load_client):
+    queue_load_client.mock_read.return_value = SimpleNamespace(
+        ok=True, stdout=queue_load_stdout(
+            nodes="g1 |gpu |gpu:4(S:0-1) |gpu:(null):3(IDX:0-2) |mix |\n"))
+
+    loads = queue_load_client.get_queue_load()
+
+    assert [entry._asdict() for entry in loads.gres] == [
+        {"gres": "gpu", "free": 1, "total": 4, "requested": False}]
+
+
+def test_get_queue_load_without_gres_nodes_reports_no_gres(queue_load_client):
+    queue_load_client.mock_read.return_value = SimpleNamespace(
+        ok=True, stdout=queue_load_stdout(nodes=""))
+
+    assert queue_load_client.get_queue_load().gres == []
+
+
+def test_queue_load_as_dict_uses_the_shared_keys(queue_load_client):
+    queue_load_client.gpu_partition = None
+
+    load_dict = queue_load_client.get_queue_load().as_dict()
+
+    assert set(load_dict) == {constants.queue_load.CPU,
+                              constants.queue_load.GPU,
+                              constants.queue_load.GRES}
+    assert load_dict[constants.queue_load.CPU]["partition"] == "normal"
+    assert load_dict[constants.queue_load.GPU] is None
+    assert load_dict[constants.queue_load.GRES] == [
+        {"gres": "gpu:t4", "free": 1, "total": 1, "requested": False}]
+
+
+def test_get_queue_load_raises_when_squeue_did_not_complete(
+        queue_load_client):
+    queue_load_client.mock_read.return_value = SimpleNamespace(
+        ok=True, stdout=queue_load_stdout(squeue="      2 gpu|Resources\n"))
+
+    with pytest.raises(SSHException, match="squeue did not report"):
+        queue_load_client.get_queue_load()
+
+
+def test_get_queue_load_raises_when_the_cluster_cannot_be_read(
+        queue_load_client):
+    queue_load_client.mock_read.return_value = SimpleNamespace(
+        ok=False, stdout="")
+
+    with pytest.raises(SSHException):
+        queue_load_client.get_queue_load()
+
+
+def test_get_queue_load_raises_when_squeue_exits_with_an_error(
+        queue_load_client):
+    failed = SimpleNamespace(ok=False, stdout="", stderr="squeue: error",
+                             exited=1, command="squeue", hide=(), pty=False)
+    queue_load_client.mock_read.side_effect = UnexpectedExit(failed)
+
+    with pytest.raises(SSHException):
+        queue_load_client.get_queue_load()
+
+
+# ---------------------------------------------------------------------------
+# Cluster status settings
+# ---------------------------------------------------------------------------
+
+def cluster_status_configs(**options):
+    """A configuration with the given ``[SLURM]`` options."""
+    configs = configparser.ConfigParser()
+    configs.read_dict({"SLURM": options})
+    return configs
+
+
+def test_cluster_status_checks_are_off_without_an_interval():
+    settings = SlurmClient._parse_cluster_status_config(
+        cluster_status_configs())
+
+    assert settings.interval_seconds is None
+    assert settings.retention_days == (
+        constants.CLUSTER_STATUS_RETENTION_DAYS_DEFAULT)
+
+
+@pytest.mark.parametrize("interval", ["", "0", "-5", "soon"])
+def test_cluster_status_checks_are_off_with_empty_or_invalid_interval(
+        interval):
+    settings = SlurmClient._parse_cluster_status_config(
+        cluster_status_configs(cluster_status_interval=interval))
+
+    assert settings.interval_seconds is None
+
+
+def test_cluster_status_settings_are_read_from_slurm_section():
+    settings = SlurmClient._parse_cluster_status_config(
+        cluster_status_configs(cluster_status_interval="60",
+                               cluster_status_retention_days="7"))
+
+    assert settings == (60, 7)
+
+
+def test_cluster_status_settings_environment_overrides_ini(monkeypatch):
+    monkeypatch.setenv(
+        constants.slurm_env.BIOMERO_CLUSTER_STATUS_INTERVAL, "30")
+    monkeypatch.setenv(
+        constants.slurm_env.BIOMERO_CLUSTER_STATUS_RETENTION_DAYS, "-1")
+
+    settings = SlurmClient._parse_cluster_status_config(
+        cluster_status_configs(cluster_status_interval="60"))
+
+    assert settings == (30, 0)
+
+
+def test_read_cluster_status_settings_loads_the_configuration(tmp_path):
+    configfile = tmp_path / "slurm-config.ini"
+    configfile.write_text("[SLURM]\ncluster_status_interval = 45\n")
+
+    settings = SlurmClient.read_cluster_status_settings(str(configfile))
+
+    assert settings.interval_seconds == 45

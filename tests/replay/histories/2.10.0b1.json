@@ -1,0 +1,3054 @@
+{
+  "format": 1,
+  "biomero_version": "2.10.0b1",
+  "recorded_on": "2026-12-19",
+  "recorded_with": {
+    "python": "3.12.2",
+    "eventsourcing": "9.5.4",
+    "eventsourcing_sqlalchemy": "1.0.1",
+    "sqlalchemy": "2.0.50"
+  },
+  "scenario": {
+    "workflows": {
+      "completed": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "failed": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+      "running": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+      "batched": "6c70bfe3-600e-46db-a5aa-d69056d3d406",
+      "legacy_owner": "48b45907-697f-4967-b480-80d95fc4c215",
+      "claimed": "de629375-df5d-49c3-bed0-a4e614d616bb",
+      "cancel_requested": "7544ebb9-7c3e-4070-ae95-7a4574578a83"
+    },
+    "tasks": {
+      "completed.transfer": "91700c39-217f-413b-9d11-58cffd39d8e4",
+      "completed.convert": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "completed.remote_conversion": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "completed.run": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "completed.results": "b599ea61-6e08-4ad9-a079-474a64dead26",
+      "completed.import": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+      "failed.transfer": "2247e2aa-5564-4680-b7a7-6a635c4e70f4",
+      "failed.run": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "running.transfer": "5079b3fb-8fe3-43e7-925d-498b23a6ce71",
+      "running.run": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+      "running.results": "a0274317-a9aa-45cc-adff-5f73f261133f",
+      "batched.file_transfer": "d75f035a-666d-45fc-b9d3-9ac92f589485",
+      "batched.batched": "c145d666-5930-4f99-a54e-0fe62978759c",
+      "legacy_owner.run": "76f986a1-2bb2-4edb-8ecd-9b620cd3b208",
+      "claimed.launcher": "38c8a643-5148-4858-b242-c8eca6436fd9"
+    },
+    "metadata_refreshes": {
+      "finished": "86f16ced-3f23-4063-b6ff-db1ec672234e",
+      "running": "f97bef39-216d-4c1c-882c-a94df099b087"
+    },
+    "features": [
+      "storage_provenance",
+      "canonical_inputs",
+      "claimed_launcher",
+      "cancel_request",
+      "metadata_refresh"
+    ]
+  },
+  "events": [
+    {
+      "notification_id": 1,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowInitiated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:08.779758+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:WorkflowRun",
+        "name": "cellpose",
+        "description": "Completed run recorded for replay tests",
+        "user": 1,
+        "group": 3
+      }
+    },
+    {
+      "notification_id": 2,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.008504+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 3,
+      "originator_id": "91700c39-217f-413b-9d11-58cffd39d8e4",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.050394+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "2c49ca508d774713baebdac6141dd2b5"
+        },
+        "task_name": "_SLURM_Image_Transfer.py",
+        "task_version": "1.0",
+        "input_data": {
+          "Image": [
+            101,
+            102
+          ]
+        },
+        "params": {
+          "Folder": "/data/input"
+        }
+      }
+    },
+    {
+      "notification_id": 4,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.098366+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "91700c39217f413b9d1158cffd39d8e4"
+        }
+      }
+    },
+    {
+      "notification_id": 5,
+      "originator_id": "91700c39-217f-413b-9d11-58cffd39d8e4",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.129742+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 6,
+      "originator_id": "91700c39-217f-413b-9d11-58cffd39d8e4",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.195245+00:00"
+        },
+        "result": "Exported 2 images"
+      }
+    },
+    {
+      "notification_id": 7,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.244625+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "2c49ca508d774713baebdac6141dd2b5"
+        },
+        "task_name": "convert_zarr_to_tiff",
+        "task_version": "v0.9.1",
+        "input_data": {
+          "Image": [
+            101,
+            102
+          ]
+        },
+        "params": {
+          "to": "tiff"
+        }
+      }
+    },
+    {
+      "notification_id": 8,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.295550+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "f6d957a822554bb7a500c54bee8c85d1"
+        }
+      }
+    },
+    {
+      "notification_id": 9,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.335965+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 10,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.JobIdAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.368320+00:00"
+        },
+        "job_id": 1001
+      }
+    },
+    {
+      "notification_id": 11,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:Task.ResultAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.431452+00:00"
+        },
+        "result": {
+          "command": "sbatch job.sh",
+          "env": {},
+          "stdout": "Submitted batch job 1001\n",
+          "stderr": ""
+        }
+      }
+    },
+    {
+      "notification_id": 12,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 4,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.463213+00:00"
+        },
+        "status": "PENDING"
+      }
+    },
+    {
+      "notification_id": 13,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 5,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.522719+00:00"
+        },
+        "status": "RUNNING"
+      }
+    },
+    {
+      "notification_id": 14,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 6,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.576390+00:00"
+        },
+        "status": "COMPLETED"
+      }
+    },
+    {
+      "notification_id": 15,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 7,
+      "topic": "biomero.eventsourcing:Task.ProgressUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.624275+00:00"
+        },
+        "progress": "50%"
+      }
+    },
+    {
+      "notification_id": 16,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 8,
+      "topic": "biomero.eventsourcing:Task.ProgressUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.685413+00:00"
+        },
+        "progress": "100%"
+      }
+    },
+    {
+      "notification_id": 17,
+      "originator_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+      "originator_version": 9,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.733301+00:00"
+        },
+        "result": "Converted"
+      }
+    },
+    {
+      "notification_id": 18,
+      "originator_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.765189+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "2c49ca508d774713baebdac6141dd2b5"
+        },
+        "task_name": "SLURM_Remote_Conversion.py",
+        "task_version": "1.0",
+        "input_data": {
+          "Image": [
+            101,
+            102
+          ]
+        },
+        "params": {
+          "to": "zarr"
+        }
+      }
+    },
+    {
+      "notification_id": 19,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 4,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.797327+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "784afaa189024ac2a876bb6ddf34e76f"
+        }
+      }
+    },
+    {
+      "notification_id": 20,
+      "originator_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.867228+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 21,
+      "originator_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.JobIdAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.892115+00:00"
+        },
+        "job_id": 1004
+      }
+    },
+    {
+      "notification_id": 22,
+      "originator_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:Task.ResultAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:09.950101+00:00"
+        },
+        "result": {
+          "command": "sbatch job.sh",
+          "env": {},
+          "stdout": "Submitted batch job 1004\n",
+          "stderr": ""
+        }
+      }
+    },
+    {
+      "notification_id": 23,
+      "originator_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "originator_version": 4,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.001109+00:00"
+        },
+        "status": "PENDING"
+      }
+    },
+    {
+      "notification_id": 24,
+      "originator_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "originator_version": 5,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.033781+00:00"
+        },
+        "status": "RUNNING"
+      }
+    },
+    {
+      "notification_id": 25,
+      "originator_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "originator_version": 6,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.081247+00:00"
+        },
+        "status": "COMPLETED"
+      }
+    },
+    {
+      "notification_id": 26,
+      "originator_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "originator_version": 7,
+      "topic": "biomero.eventsourcing:Task.ProgressUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.113871+00:00"
+        },
+        "progress": "100%"
+      }
+    },
+    {
+      "notification_id": 27,
+      "originator_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+      "originator_version": 8,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.161412+00:00"
+        },
+        "result": "Converted remotely"
+      }
+    },
+    {
+      "notification_id": 28,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.193492+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "2c49ca508d774713baebdac6141dd2b5"
+        },
+        "task_name": "cellpose",
+        "task_version": "v1.2.1",
+        "input_data": {
+          "Image": [
+            101,
+            102
+          ]
+        },
+        "params": {
+          "diameter": 30,
+          "model": "cyto"
+        }
+      }
+    },
+    {
+      "notification_id": 29,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 5,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.241313+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "af6ad8ee31654419a64c0eb750277dc8"
+        }
+      }
+    },
+    {
+      "notification_id": 30,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.273103+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 31,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.JobIdAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.320680+00:00"
+        },
+        "job_id": 1002
+      }
+    },
+    {
+      "notification_id": 32,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:Task.ResultAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.369001+00:00"
+        },
+        "result": {
+          "command": "sbatch job.sh",
+          "env": {},
+          "stdout": "Submitted batch job 1002\n",
+          "stderr": ""
+        }
+      }
+    },
+    {
+      "notification_id": 33,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 4,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.399756+00:00"
+        },
+        "status": "PENDING"
+      }
+    },
+    {
+      "notification_id": 34,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 5,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.447549+00:00"
+        },
+        "status": "RUNNING"
+      }
+    },
+    {
+      "notification_id": 35,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 6,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.510333+00:00"
+        },
+        "status": "COMPLETED"
+      }
+    },
+    {
+      "notification_id": 36,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 7,
+      "topic": "biomero.eventsourcing:Task.ProgressUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.558089+00:00"
+        },
+        "progress": "10%"
+      }
+    },
+    {
+      "notification_id": 37,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 8,
+      "topic": "biomero.eventsourcing:Task.ProgressUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.606073+00:00"
+        },
+        "progress": "60%"
+      }
+    },
+    {
+      "notification_id": 38,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 9,
+      "topic": "biomero.eventsourcing:Task.ProgressUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.636866+00:00"
+        },
+        "progress": "100%"
+      }
+    },
+    {
+      "notification_id": 39,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 10,
+      "topic": "biomero.eventsourcing:Task.JobIdAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.669209+00:00"
+        },
+        "job_id": 1003
+      }
+    },
+    {
+      "notification_id": 40,
+      "originator_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+      "originator_version": 11,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.715809+00:00"
+        },
+        "result": "Job 1002 completed"
+      }
+    },
+    {
+      "notification_id": 41,
+      "originator_id": "b599ea61-6e08-4ad9-a079-474a64dead26",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.747712+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "2c49ca508d774713baebdac6141dd2b5"
+        },
+        "task_name": "SLURM_Get_Results.py",
+        "task_version": "1.0",
+        "input_data": {
+          "Image": [
+            101,
+            102
+          ]
+        },
+        "params": {
+          "slurm_job_id": 1002
+        }
+      }
+    },
+    {
+      "notification_id": 42,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 6,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.790540+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "b599ea616e084ad9a079474a64dead26"
+        }
+      }
+    },
+    {
+      "notification_id": 43,
+      "originator_id": "b599ea61-6e08-4ad9-a079-474a64dead26",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.810766+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 44,
+      "originator_id": "b599ea61-6e08-4ad9-a079-474a64dead26",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.858800+00:00"
+        },
+        "result": "Retrieved 2 results"
+      }
+    },
+    {
+      "notification_id": 45,
+      "originator_id": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.893224+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "2c49ca508d774713baebdac6141dd2b5"
+        },
+        "task_name": "SLURM_Import_Results.py",
+        "task_version": "1.0",
+        "input_data": {
+          "Image": [
+            101,
+            102
+          ]
+        },
+        "params": {
+          "slurm_job_id": 1002
+        }
+      }
+    },
+    {
+      "notification_id": 46,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 7,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.921782+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "6987be0cae614a8aaacf44847dcbff20"
+        }
+      }
+    },
+    {
+      "notification_id": 47,
+      "originator_id": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.953263+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 48,
+      "originator_id": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:10.991573+00:00"
+        },
+        "status": "IMPORTING"
+      }
+    },
+    {
+      "notification_id": 49,
+      "originator_id": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.049111+00:00"
+        },
+        "status": "IMPORTED"
+      }
+    },
+    {
+      "notification_id": 50,
+      "originator_id": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+      "originator_version": 4,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.080588+00:00"
+        },
+        "status": "POSTPROCESSING"
+      }
+    },
+    {
+      "notification_id": 51,
+      "originator_id": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+      "originator_version": 5,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.127906+00:00"
+        },
+        "result": "Imported 2 results"
+      }
+    },
+    {
+      "notification_id": 52,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 8,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.159904+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 53,
+      "originator_id": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowInitiated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.191870+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:WorkflowRun",
+        "name": "cellexpansion",
+        "description": "Failed run recorded for replay tests",
+        "user": 2,
+        "group": 3
+      }
+    },
+    {
+      "notification_id": 54,
+      "originator_id": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.245473+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 55,
+      "originator_id": "2247e2aa-5564-4680-b7a7-6a635c4e70f4",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.286401+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "b42de9dfd3274153b9d2a3b1365a560c"
+        },
+        "task_name": "_SLURM_Image_Transfer.py",
+        "task_version": "1.0",
+        "input_data": {
+          "Image": [
+            201
+          ]
+        },
+        "params": {}
+      }
+    },
+    {
+      "notification_id": 56,
+      "originator_id": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.336117+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "2247e2aa55644680b7a76a635c4e70f4"
+        }
+      }
+    },
+    {
+      "notification_id": 57,
+      "originator_id": "2247e2aa-5564-4680-b7a7-6a635c4e70f4",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.385235+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 58,
+      "originator_id": "2247e2aa-5564-4680-b7a7-6a635c4e70f4",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.426158+00:00"
+        },
+        "result": "Exported 1 image"
+      }
+    },
+    {
+      "notification_id": 59,
+      "originator_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.457358+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "b42de9dfd3274153b9d2a3b1365a560c"
+        },
+        "task_name": "cellexpansion",
+        "task_version": "v1.0.0",
+        "input_data": {
+          "Image": [
+            201
+          ]
+        },
+        "params": {
+          "expansion": 5
+        }
+      }
+    },
+    {
+      "notification_id": 60,
+      "originator_id": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.504107+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "d6c35c14e4b04de9a79115373ffa5f6f"
+        }
+      }
+    },
+    {
+      "notification_id": 61,
+      "originator_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.542965+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 62,
+      "originator_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.JobIdAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.567706+00:00"
+        },
+        "job_id": 1100
+      }
+    },
+    {
+      "notification_id": 63,
+      "originator_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:Task.ResultAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.605083+00:00"
+        },
+        "result": {
+          "command": "sbatch job.sh",
+          "env": {},
+          "stdout": "Submitted batch job 1100\n",
+          "stderr": ""
+        }
+      }
+    },
+    {
+      "notification_id": 64,
+      "originator_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "originator_version": 4,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.631708+00:00"
+        },
+        "status": "PENDING"
+      }
+    },
+    {
+      "notification_id": 65,
+      "originator_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "originator_version": 5,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.679483+00:00"
+        },
+        "status": "RUNNING"
+      }
+    },
+    {
+      "notification_id": 66,
+      "originator_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "originator_version": 6,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.710892+00:00"
+        },
+        "status": "FAILED"
+      }
+    },
+    {
+      "notification_id": 67,
+      "originator_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "originator_version": 7,
+      "topic": "biomero.eventsourcing:Task.ProgressUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.758791+00:00"
+        },
+        "progress": "20%"
+      }
+    },
+    {
+      "notification_id": 68,
+      "originator_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+      "originator_version": 8,
+      "topic": "biomero.eventsourcing:Task.TaskFailed",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.806341+00:00"
+        },
+        "error_message": "Slurm job 1100 ended in state FAILED"
+      }
+    },
+    {
+      "notification_id": 69,
+      "originator_id": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+      "originator_version": 4,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowFailed",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.838348+00:00"
+        },
+        "error_message": "Slurm job 1100 ended in state FAILED"
+      }
+    },
+    {
+      "notification_id": 70,
+      "originator_id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowInitiated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.870481+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:WorkflowRun",
+        "name": "stardist",
+        "description": "Running run recorded for replay tests",
+        "user": 1,
+        "group": 4
+      }
+    },
+    {
+      "notification_id": 71,
+      "originator_id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.917317+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 72,
+      "originator_id": "5079b3fb-8fe3-43e7-925d-498b23a6ce71",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.933229+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "e71245bd013c49acbb62b61fc8ed606c"
+        },
+        "task_name": "_SLURM_Image_Transfer.py",
+        "task_version": "1.0",
+        "input_data": {
+          "Image": [
+            301
+          ]
+        },
+        "params": {}
+      }
+    },
+    {
+      "notification_id": 73,
+      "originator_id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:11.981348+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "5079b3fb8fe343e7925d498b23a6ce71"
+        }
+      }
+    },
+    {
+      "notification_id": 74,
+      "originator_id": "5079b3fb-8fe3-43e7-925d-498b23a6ce71",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.029210+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 75,
+      "originator_id": "5079b3fb-8fe3-43e7-925d-498b23a6ce71",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.149540+00:00"
+        },
+        "result": "Exported 1 image"
+      }
+    },
+    {
+      "notification_id": 76,
+      "originator_id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.185396+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "e71245bd013c49acbb62b61fc8ed606c"
+        },
+        "task_name": "stardist",
+        "task_version": "v2.0.0",
+        "input_data": {
+          "Image": [
+            301
+          ]
+        },
+        "params": {
+          "prob": 0.5
+        }
+      }
+    },
+    {
+      "notification_id": 77,
+      "originator_id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.209102+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "c5b754b896754f89bc2401b10a2aa70c"
+        }
+      }
+    },
+    {
+      "notification_id": 78,
+      "originator_id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.250512+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 79,
+      "originator_id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.JobIdAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.282161+00:00"
+        },
+        "job_id": 1200
+      }
+    },
+    {
+      "notification_id": 80,
+      "originator_id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:Task.ResultAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.345586+00:00"
+        },
+        "result": {
+          "command": "sbatch job.sh",
+          "env": {},
+          "stdout": "Submitted batch job 1200\n",
+          "stderr": ""
+        }
+      }
+    },
+    {
+      "notification_id": 81,
+      "originator_id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+      "originator_version": 4,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.381960+00:00"
+        },
+        "status": "PENDING"
+      }
+    },
+    {
+      "notification_id": 82,
+      "originator_id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+      "originator_version": 5,
+      "topic": "biomero.eventsourcing:Task.ProgressUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.425314+00:00"
+        },
+        "progress": "43%"
+      }
+    },
+    {
+      "notification_id": 83,
+      "originator_id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+      "originator_version": 6,
+      "topic": "biomero.eventsourcing:Task.StatusUpdated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.462378+00:00"
+        },
+        "status": "RUNNING"
+      }
+    },
+    {
+      "notification_id": 84,
+      "originator_id": "a0274317-a9aa-45cc-adff-5f73f261133f",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.496080+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "e71245bd013c49acbb62b61fc8ed606c"
+        },
+        "task_name": "SLURM_Get_Results.py",
+        "task_version": "1.0",
+        "input_data": {
+          "Image": [
+            301
+          ]
+        },
+        "params": {}
+      }
+    },
+    {
+      "notification_id": 85,
+      "originator_id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+      "originator_version": 4,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.520452+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "a0274317a9aa45ccadff5f73f261133f"
+        }
+      }
+    },
+    {
+      "notification_id": 86,
+      "originator_id": "6c70bfe3-600e-46db-a5aa-d69056d3d406",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowInitiated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.552267+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:WorkflowRun",
+        "name": "batched",
+        "description": "Batched run recorded for replay tests",
+        "user": 1,
+        "group": 3
+      }
+    },
+    {
+      "notification_id": 87,
+      "originator_id": "6c70bfe3-600e-46db-a5aa-d69056d3d406",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.604871+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 88,
+      "originator_id": "d75f035a-666d-45fc-b9d3-9ac92f589485",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.650014+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "6c70bfe3600e46dba5aad69056d3d406"
+        },
+        "task_name": "_SLURM_File_Transfer.py",
+        "task_version": "1.0",
+        "input_data": {
+          "File": [
+            11
+          ]
+        },
+        "params": {}
+      }
+    },
+    {
+      "notification_id": 89,
+      "originator_id": "6c70bfe3-600e-46db-a5aa-d69056d3d406",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.696589+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "d75f035a666d45fcb9d39ac92f589485"
+        }
+      }
+    },
+    {
+      "notification_id": 90,
+      "originator_id": "d75f035a-666d-45fc-b9d3-9ac92f589485",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.727267+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 91,
+      "originator_id": "d75f035a-666d-45fc-b9d3-9ac92f589485",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.796203+00:00"
+        },
+        "result": "Transferred 1 file"
+      }
+    },
+    {
+      "notification_id": 92,
+      "originator_id": "c145d666-5930-4f99-a54e-0fe62978759c",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.838574+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "6c70bfe3600e46dba5aad69056d3d406"
+        },
+        "task_name": "SLURM_Run_Workflow_Batched.py",
+        "task_version": "1.0",
+        "input_data": {
+          "Image": [
+            401,
+            402
+          ]
+        },
+        "params": {
+          "batch": 1
+        }
+      }
+    },
+    {
+      "notification_id": 93,
+      "originator_id": "6c70bfe3-600e-46db-a5aa-d69056d3d406",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.886111+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "c145d66659304f99a54e0fe62978759c"
+        }
+      }
+    },
+    {
+      "notification_id": 94,
+      "originator_id": "c145d666-5930-4f99-a54e-0fe62978759c",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.917785+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 95,
+      "originator_id": "48b45907-697f-4967-b480-80d95fc4c215",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowInitiated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.949836+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:WorkflowRun",
+        "name": "legacy",
+        "description": "Workflow without owner recorded for replay tests",
+        "user": -1,
+        "group": -1
+      }
+    },
+    {
+      "notification_id": 96,
+      "originator_id": "48b45907-697f-4967-b480-80d95fc4c215",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:12.997792+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 97,
+      "originator_id": "76f986a1-2bb2-4edb-8ecd-9b620cd3b208",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.029816+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "48b45907697f4967b48080d95fc4c215"
+        },
+        "task_name": "legacy",
+        "task_version": "v0.1.0",
+        "input_data": {
+          "Image": [
+            501
+          ]
+        },
+        "params": {}
+      }
+    },
+    {
+      "notification_id": 98,
+      "originator_id": "48b45907-697f-4967-b480-80d95fc4c215",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.061646+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "76f986a12bb24edb8ecd9b620cd3b208"
+        }
+      }
+    },
+    {
+      "notification_id": 99,
+      "originator_id": "76f986a1-2bb2-4edb-8ecd-9b620cd3b208",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.TaskStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.114329+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 100,
+      "originator_id": "76f986a1-2bb2-4edb-8ecd-9b620cd3b208",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:Task.TaskCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.156893+00:00"
+        },
+        "result": "Done"
+      }
+    },
+    {
+      "notification_id": 101,
+      "originator_id": "48b45907-697f-4967-b480-80d95fc4c215",
+      "originator_version": 3,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowCompleted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.188883+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 102,
+      "originator_id": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+      "originator_version": 6,
+      "topic": "biomero.eventsourcing:Task.StorageProvenanceRecorded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.220400+00:00"
+        },
+        "target_key": "Plate:10",
+        "evidence": {
+          "storage": "shallow-zarr",
+          "location": "importer"
+        }
+      }
+    },
+    {
+      "notification_id": 103,
+      "originator_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+      "originator_version": 9,
+      "topic": "biomero.eventsourcing:WorkflowRun.CanonicalInputsRecorded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.252116+00:00"
+        },
+        "export_task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "91700c39217f413b9d1158cffd39d8e4"
+        },
+        "canonical_inputs": [
+          {
+            "ordinal": 0,
+            "selectedObjectType": "Image",
+            "selectedObjectId": 101,
+            "source": {
+              "storageRoot": "group-3-data",
+              "relativePath": ".processed/Image-101.g1.ome.zarr",
+              "nodePath": ".",
+              "sourceObjectType": "Image",
+              "sourceObjectId": 101,
+              "sourceGeneration": 1,
+              "interchangeProfile": "ngff-0.4-zarr-v2",
+              "pixelIdentity": {
+                "nodePath": ".",
+                "role": "image",
+                "iscc": "ISCC:KPIXEL",
+                "dataCode": "ISCC:GDATA",
+                "instanceCode": "ISCC:IINSTANCE",
+                "toolVersion": "0.1.0",
+                "imagewalkRevision": "draft-2026-06",
+                "shape": [
+                  1,
+                  1,
+                  1,
+                  16,
+                  16
+                ],
+                "dtype": "uint16",
+                "axes": [
+                  "t",
+                  "c",
+                  "z",
+                  "y",
+                  "x"
+                ],
+                "coordinateTransformations": [],
+                "method": "iscc-bio/imagewalk",
+                "comparisonProfile": null,
+                "datasetPath": null,
+                "comparisonShape": null,
+                "comparisonCoordinateTransformations": [],
+                "codeBits": 256,
+                "schema": 2
+              },
+              "imageMetadata": null,
+              "pixelIdentityOrigin": "raw",
+              "canonicalPixelVerified": true,
+              "storeIdentity": null,
+              "schema": 1
+            },
+            "plateSource": null,
+            "transferArtifact": null,
+            "labels": [],
+            "schema": 1
+          }
+        ]
+      }
+    },
+    {
+      "notification_id": 104,
+      "originator_id": "de629375-df5d-49c3-bed0-a4e614d616bb",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowInitiated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.283486+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:WorkflowRun",
+        "name": "detached",
+        "description": "Claimed launcher recorded for replay tests",
+        "user": 1,
+        "group": 3
+      }
+    },
+    {
+      "notification_id": 105,
+      "originator_id": "de629375-df5d-49c3-bed0-a4e614d616bb",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.331286+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 106,
+      "originator_id": "38c8a643-5148-4858-b242-c8eca6436fd9",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:Task.TaskCreated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.363663+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:Task",
+        "workflow_id": {
+          "_type_": "uuid_hex",
+          "_data_": "de629375df5d49c3bed0a4e614d616bb"
+        },
+        "task_name": "SLURM_Run_Workflow.py",
+        "task_version": "2.9.0",
+        "input_data": [
+          101
+        ],
+        "params": {
+          "_biomero_detached_launcher": "2.9.0",
+          "workflows": [
+            "cellpose"
+          ]
+        }
+      }
+    },
+    {
+      "notification_id": 107,
+      "originator_id": "de629375-df5d-49c3-bed0-a4e614d616bb",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:WorkflowRun.TaskAdded",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.417876+00:00"
+        },
+        "task_id": {
+          "_type_": "uuid_hex",
+          "_data_": "38c8a64351484858b242c8eca6436fd9"
+        }
+      }
+    },
+    {
+      "notification_id": 108,
+      "originator_id": "38c8a643-5148-4858-b242-c8eca6436fd9",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:Task.LauncherClaimed",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.465714+00:00"
+        },
+        "owner": "replay-recorder",
+        "claimed_at": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.465714+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 109,
+      "originator_id": "7544ebb9-7c3e-4070-ae95-7a4574578a83",
+      "originator_version": 0,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowInitiated",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.498124+00:00"
+        },
+        "originator_topic": "biomero.eventsourcing:WorkflowRun",
+        "name": "cancelling",
+        "description": "Cancel request recorded for replay tests",
+        "user": 1,
+        "group": 3
+      }
+    },
+    {
+      "notification_id": 110,
+      "originator_id": "7544ebb9-7c3e-4070-ae95-7a4574578a83",
+      "originator_version": 1,
+      "topic": "biomero.eventsourcing:WorkflowRun.WorkflowStarted",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.535989+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 111,
+      "originator_id": "7544ebb9-7c3e-4070-ae95-7a4574578a83",
+      "originator_version": 2,
+      "topic": "biomero.eventsourcing:WorkflowRun.CancelRequested",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.567748+00:00"
+        },
+        "reason": "Cancelled by the user",
+        "requester": null
+      }
+    },
+    {
+      "notification_id": 112,
+      "originator_id": "86f16ced-3f23-4063-b6ff-db1ec672234e",
+      "originator_version": 1,
+      "topic": "biomero.maintenance:MetadataRefresh.Created",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.615889+00:00"
+        },
+        "originator_topic": "biomero.maintenance:MetadataRefresh",
+        "user": 1,
+        "group": 3,
+        "options": {
+          "workers": 4
+        }
+      }
+    },
+    {
+      "notification_id": 113,
+      "originator_id": "86f16ced-3f23-4063-b6ff-db1ec672234e",
+      "originator_version": 2,
+      "topic": "biomero.maintenance:MetadataRefresh.Started",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.647414+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 114,
+      "originator_id": "86f16ced-3f23-4063-b6ff-db1ec672234e",
+      "originator_version": 3,
+      "topic": "biomero.maintenance:MetadataRefresh.Progress",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.647414+00:00"
+        },
+        "report": {
+          "processed": 25,
+          "counts": {
+            "updated": 25
+          }
+        }
+      }
+    },
+    {
+      "notification_id": 115,
+      "originator_id": "86f16ced-3f23-4063-b6ff-db1ec672234e",
+      "originator_version": 4,
+      "topic": "biomero.maintenance:MetadataRefresh.Finished",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.647414+00:00"
+        },
+        "report": {
+          "counts": {
+            "failed": 0
+          }
+        },
+        "error": ""
+      }
+    },
+    {
+      "notification_id": 116,
+      "originator_id": "f97bef39-216d-4c1c-882c-a94df099b087",
+      "originator_version": 1,
+      "topic": "biomero.maintenance:MetadataRefresh.Created",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.742534+00:00"
+        },
+        "originator_topic": "biomero.maintenance:MetadataRefresh",
+        "user": 1,
+        "group": 3,
+        "options": {
+          "workers": 2
+        }
+      }
+    },
+    {
+      "notification_id": 117,
+      "originator_id": "f97bef39-216d-4c1c-882c-a94df099b087",
+      "originator_version": 2,
+      "topic": "biomero.maintenance:MetadataRefresh.Started",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.774009+00:00"
+        }
+      }
+    },
+    {
+      "notification_id": 118,
+      "originator_id": "f97bef39-216d-4c1c-882c-a94df099b087",
+      "originator_version": 3,
+      "topic": "biomero.maintenance:MetadataRefresh.Progress",
+      "state": {
+        "timestamp": {
+          "_type_": "datetime_iso",
+          "_data_": "2026-12-19T03:07:13.774009+00:00"
+        },
+        "report": {
+          "processed": 5,
+          "counts": {
+            "updated": 5
+          }
+        }
+      }
+    }
+  ],
+  "expected": {
+    "aggregates": {
+      "2c49ca50-8d77-4713-baeb-dac6141dd2b5": {
+        "class": "WorkflowRun",
+        "version": 9,
+        "state": {
+          "id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+          "version": 9,
+          "created_on": "2026-12-19T03:07:08.779758+00:00",
+          "modified_on": "2026-12-19T03:07:13.252116+00:00",
+          "name": "cellpose",
+          "description": "Completed run recorded for replay tests",
+          "user": 1,
+          "group": 3,
+          "tasks": [
+            "91700c39-217f-413b-9d11-58cffd39d8e4",
+            "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+            "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+            "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+            "b599ea61-6e08-4ad9-a079-474a64dead26",
+            "6987be0c-ae61-4a8a-aacf-44847dcbff20"
+          ],
+          "canonical_inputs": [
+            {
+              "ordinal": 0,
+              "selectedObjectType": "Image",
+              "selectedObjectId": 101,
+              "source": {
+                "storageRoot": "group-3-data",
+                "relativePath": ".processed/Image-101.g1.ome.zarr",
+                "nodePath": ".",
+                "sourceObjectType": "Image",
+                "sourceObjectId": 101,
+                "sourceGeneration": 1,
+                "interchangeProfile": "ngff-0.4-zarr-v2",
+                "pixelIdentity": {
+                  "nodePath": ".",
+                  "role": "image",
+                  "iscc": "ISCC:KPIXEL",
+                  "dataCode": "ISCC:GDATA",
+                  "instanceCode": "ISCC:IINSTANCE",
+                  "toolVersion": "0.1.0",
+                  "imagewalkRevision": "draft-2026-06",
+                  "shape": [
+                    1,
+                    1,
+                    1,
+                    16,
+                    16
+                  ],
+                  "dtype": "uint16",
+                  "axes": [
+                    "t",
+                    "c",
+                    "z",
+                    "y",
+                    "x"
+                  ],
+                  "coordinateTransformations": [],
+                  "method": "iscc-bio/imagewalk",
+                  "comparisonProfile": null,
+                  "datasetPath": null,
+                  "comparisonShape": null,
+                  "comparisonCoordinateTransformations": [],
+                  "codeBits": 256,
+                  "schema": 2
+                },
+                "imageMetadata": null,
+                "pixelIdentityOrigin": "raw",
+                "canonicalPixelVerified": true,
+                "storeIdentity": null,
+                "schema": 1
+              },
+              "plateSource": null,
+              "transferArtifact": null,
+              "labels": [],
+              "schema": 1
+            }
+          ],
+          "canonical_inputs_export_task_id": "91700c39-217f-413b-9d11-58cffd39d8e4",
+          "cancel_requested": false,
+          "cancel_reason": null,
+          "cancel_requested_by": null,
+          "finished": true
+        }
+      },
+      "91700c39-217f-413b-9d11-58cffd39d8e4": {
+        "class": "Task",
+        "version": 2,
+        "state": {
+          "id": "91700c39-217f-413b-9d11-58cffd39d8e4",
+          "version": 2,
+          "created_on": "2026-12-19T03:07:09.050394+00:00",
+          "modified_on": "2026-12-19T03:07:09.195245+00:00",
+          "workflow_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+          "task_name": "_SLURM_Image_Transfer.py",
+          "task_version": "1.0",
+          "input_data": {
+            "Image": [
+              101,
+              102
+            ]
+          },
+          "params": {
+            "Folder": "/data/input"
+          },
+          "job_ids": [],
+          "results": [],
+          "result_message": "Exported 2 images",
+          "storage_provenance": {},
+          "status": null,
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null
+        }
+      },
+      "f6d957a8-2255-4bb7-a500-c54bee8c85d1": {
+        "class": "Task",
+        "version": 9,
+        "state": {
+          "id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+          "version": 9,
+          "created_on": "2026-12-19T03:07:09.244625+00:00",
+          "modified_on": "2026-12-19T03:07:09.733301+00:00",
+          "workflow_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+          "task_name": "convert_zarr_to_tiff",
+          "task_version": "v0.9.1",
+          "input_data": {
+            "Image": [
+              101,
+              102
+            ]
+          },
+          "params": {
+            "to": "tiff"
+          },
+          "job_ids": [
+            1001
+          ],
+          "results": [
+            {
+              "command": "sbatch job.sh",
+              "env": {},
+              "stdout": "Submitted batch job 1001\n",
+              "stderr": ""
+            }
+          ],
+          "result_message": "Converted",
+          "storage_provenance": {},
+          "status": "COMPLETED",
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null,
+          "progress": "100%"
+        }
+      },
+      "784afaa1-8902-4ac2-a876-bb6ddf34e76f": {
+        "class": "Task",
+        "version": 8,
+        "state": {
+          "id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+          "version": 8,
+          "created_on": "2026-12-19T03:07:09.765189+00:00",
+          "modified_on": "2026-12-19T03:07:10.161412+00:00",
+          "workflow_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+          "task_name": "SLURM_Remote_Conversion.py",
+          "task_version": "1.0",
+          "input_data": {
+            "Image": [
+              101,
+              102
+            ]
+          },
+          "params": {
+            "to": "zarr"
+          },
+          "job_ids": [
+            1004
+          ],
+          "results": [
+            {
+              "command": "sbatch job.sh",
+              "env": {},
+              "stdout": "Submitted batch job 1004\n",
+              "stderr": ""
+            }
+          ],
+          "result_message": "Converted remotely",
+          "storage_provenance": {},
+          "status": "COMPLETED",
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null,
+          "progress": "100%"
+        }
+      },
+      "af6ad8ee-3165-4419-a64c-0eb750277dc8": {
+        "class": "Task",
+        "version": 11,
+        "state": {
+          "id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+          "version": 11,
+          "created_on": "2026-12-19T03:07:10.193492+00:00",
+          "modified_on": "2026-12-19T03:07:10.715809+00:00",
+          "workflow_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+          "task_name": "cellpose",
+          "task_version": "v1.2.1",
+          "input_data": {
+            "Image": [
+              101,
+              102
+            ]
+          },
+          "params": {
+            "diameter": 30,
+            "model": "cyto"
+          },
+          "job_ids": [
+            1002,
+            1003
+          ],
+          "results": [
+            {
+              "command": "sbatch job.sh",
+              "env": {},
+              "stdout": "Submitted batch job 1002\n",
+              "stderr": ""
+            }
+          ],
+          "result_message": "Job 1002 completed",
+          "storage_provenance": {},
+          "status": "COMPLETED",
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null,
+          "progress": "100%"
+        }
+      },
+      "b599ea61-6e08-4ad9-a079-474a64dead26": {
+        "class": "Task",
+        "version": 2,
+        "state": {
+          "id": "b599ea61-6e08-4ad9-a079-474a64dead26",
+          "version": 2,
+          "created_on": "2026-12-19T03:07:10.747712+00:00",
+          "modified_on": "2026-12-19T03:07:10.858800+00:00",
+          "workflow_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+          "task_name": "SLURM_Get_Results.py",
+          "task_version": "1.0",
+          "input_data": {
+            "Image": [
+              101,
+              102
+            ]
+          },
+          "params": {
+            "slurm_job_id": 1002
+          },
+          "job_ids": [],
+          "results": [],
+          "result_message": "Retrieved 2 results",
+          "storage_provenance": {},
+          "status": null,
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null
+        }
+      },
+      "6987be0c-ae61-4a8a-aacf-44847dcbff20": {
+        "class": "Task",
+        "version": 6,
+        "state": {
+          "id": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+          "version": 6,
+          "created_on": "2026-12-19T03:07:10.893224+00:00",
+          "modified_on": "2026-12-19T03:07:13.220400+00:00",
+          "workflow_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+          "task_name": "SLURM_Import_Results.py",
+          "task_version": "1.0",
+          "input_data": {
+            "Image": [
+              101,
+              102
+            ]
+          },
+          "params": {
+            "slurm_job_id": 1002
+          },
+          "job_ids": [],
+          "results": [],
+          "result_message": "Imported 2 results",
+          "storage_provenance": {
+            "Plate:10": {
+              "storage": "shallow-zarr",
+              "location": "importer"
+            }
+          },
+          "status": "POSTPROCESSING",
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null
+        }
+      },
+      "b42de9df-d327-4153-b9d2-a3b1365a560c": {
+        "class": "WorkflowRun",
+        "version": 4,
+        "state": {
+          "id": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+          "version": 4,
+          "created_on": "2026-12-19T03:07:11.191870+00:00",
+          "modified_on": "2026-12-19T03:07:11.838348+00:00",
+          "name": "cellexpansion",
+          "description": "Failed run recorded for replay tests",
+          "user": 2,
+          "group": 3,
+          "tasks": [
+            "2247e2aa-5564-4680-b7a7-6a635c4e70f4",
+            "d6c35c14-e4b0-4de9-a791-15373ffa5f6f"
+          ],
+          "canonical_inputs": [],
+          "canonical_inputs_export_task_id": null,
+          "cancel_requested": false,
+          "cancel_reason": null,
+          "cancel_requested_by": null,
+          "finished": true
+        }
+      },
+      "2247e2aa-5564-4680-b7a7-6a635c4e70f4": {
+        "class": "Task",
+        "version": 2,
+        "state": {
+          "id": "2247e2aa-5564-4680-b7a7-6a635c4e70f4",
+          "version": 2,
+          "created_on": "2026-12-19T03:07:11.286401+00:00",
+          "modified_on": "2026-12-19T03:07:11.426158+00:00",
+          "workflow_id": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+          "task_name": "_SLURM_Image_Transfer.py",
+          "task_version": "1.0",
+          "input_data": {
+            "Image": [
+              201
+            ]
+          },
+          "params": {},
+          "job_ids": [],
+          "results": [],
+          "result_message": "Exported 1 image",
+          "storage_provenance": {},
+          "status": null,
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null
+        }
+      },
+      "d6c35c14-e4b0-4de9-a791-15373ffa5f6f": {
+        "class": "Task",
+        "version": 8,
+        "state": {
+          "id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+          "version": 8,
+          "created_on": "2026-12-19T03:07:11.457358+00:00",
+          "modified_on": "2026-12-19T03:07:11.806341+00:00",
+          "workflow_id": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+          "task_name": "cellexpansion",
+          "task_version": "v1.0.0",
+          "input_data": {
+            "Image": [
+              201
+            ]
+          },
+          "params": {
+            "expansion": 5
+          },
+          "job_ids": [
+            1100
+          ],
+          "results": [
+            {
+              "command": "sbatch job.sh",
+              "env": {},
+              "stdout": "Submitted batch job 1100\n",
+              "stderr": ""
+            }
+          ],
+          "result_message": "Slurm job 1100 ended in state FAILED",
+          "storage_provenance": {},
+          "status": "FAILED",
+          "completed": false,
+          "failed": true,
+          "claimed_by": null,
+          "claimed_at": null,
+          "progress": "20%"
+        }
+      },
+      "e71245bd-013c-49ac-bb62-b61fc8ed606c": {
+        "class": "WorkflowRun",
+        "version": 4,
+        "state": {
+          "id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+          "version": 4,
+          "created_on": "2026-12-19T03:07:11.870481+00:00",
+          "modified_on": "2026-12-19T03:07:12.520452+00:00",
+          "name": "stardist",
+          "description": "Running run recorded for replay tests",
+          "user": 1,
+          "group": 4,
+          "tasks": [
+            "5079b3fb-8fe3-43e7-925d-498b23a6ce71",
+            "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+            "a0274317-a9aa-45cc-adff-5f73f261133f"
+          ],
+          "canonical_inputs": [],
+          "canonical_inputs_export_task_id": null,
+          "cancel_requested": false,
+          "cancel_reason": null,
+          "cancel_requested_by": null,
+          "finished": false
+        }
+      },
+      "5079b3fb-8fe3-43e7-925d-498b23a6ce71": {
+        "class": "Task",
+        "version": 2,
+        "state": {
+          "id": "5079b3fb-8fe3-43e7-925d-498b23a6ce71",
+          "version": 2,
+          "created_on": "2026-12-19T03:07:11.933229+00:00",
+          "modified_on": "2026-12-19T03:07:12.149540+00:00",
+          "workflow_id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+          "task_name": "_SLURM_Image_Transfer.py",
+          "task_version": "1.0",
+          "input_data": {
+            "Image": [
+              301
+            ]
+          },
+          "params": {},
+          "job_ids": [],
+          "results": [],
+          "result_message": "Exported 1 image",
+          "storage_provenance": {},
+          "status": null,
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null
+        }
+      },
+      "c5b754b8-9675-4f89-bc24-01b10a2aa70c": {
+        "class": "Task",
+        "version": 6,
+        "state": {
+          "id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+          "version": 6,
+          "created_on": "2026-12-19T03:07:12.185396+00:00",
+          "modified_on": "2026-12-19T03:07:12.462378+00:00",
+          "workflow_id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+          "task_name": "stardist",
+          "task_version": "v2.0.0",
+          "input_data": {
+            "Image": [
+              301
+            ]
+          },
+          "params": {
+            "prob": 0.5
+          },
+          "job_ids": [
+            1200
+          ],
+          "results": [
+            {
+              "command": "sbatch job.sh",
+              "env": {},
+              "stdout": "Submitted batch job 1200\n",
+              "stderr": ""
+            }
+          ],
+          "result_message": null,
+          "storage_provenance": {},
+          "status": "RUNNING",
+          "completed": false,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null,
+          "progress": "43%"
+        }
+      },
+      "a0274317-a9aa-45cc-adff-5f73f261133f": {
+        "class": "Task",
+        "version": 0,
+        "state": {
+          "id": "a0274317-a9aa-45cc-adff-5f73f261133f",
+          "version": 0,
+          "created_on": "2026-12-19T03:07:12.496080+00:00",
+          "modified_on": "2026-12-19T03:07:12.496080+00:00",
+          "workflow_id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+          "task_name": "SLURM_Get_Results.py",
+          "task_version": "1.0",
+          "input_data": {
+            "Image": [
+              301
+            ]
+          },
+          "params": {},
+          "job_ids": [],
+          "results": [],
+          "result_message": null,
+          "storage_provenance": {},
+          "status": null,
+          "completed": false,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null
+        }
+      },
+      "6c70bfe3-600e-46db-a5aa-d69056d3d406": {
+        "class": "WorkflowRun",
+        "version": 3,
+        "state": {
+          "id": "6c70bfe3-600e-46db-a5aa-d69056d3d406",
+          "version": 3,
+          "created_on": "2026-12-19T03:07:12.552267+00:00",
+          "modified_on": "2026-12-19T03:07:12.886111+00:00",
+          "name": "batched",
+          "description": "Batched run recorded for replay tests",
+          "user": 1,
+          "group": 3,
+          "tasks": [
+            "d75f035a-666d-45fc-b9d3-9ac92f589485",
+            "c145d666-5930-4f99-a54e-0fe62978759c"
+          ],
+          "canonical_inputs": [],
+          "canonical_inputs_export_task_id": null,
+          "cancel_requested": false,
+          "cancel_reason": null,
+          "cancel_requested_by": null,
+          "finished": false
+        }
+      },
+      "d75f035a-666d-45fc-b9d3-9ac92f589485": {
+        "class": "Task",
+        "version": 2,
+        "state": {
+          "id": "d75f035a-666d-45fc-b9d3-9ac92f589485",
+          "version": 2,
+          "created_on": "2026-12-19T03:07:12.650014+00:00",
+          "modified_on": "2026-12-19T03:07:12.796203+00:00",
+          "workflow_id": "6c70bfe3-600e-46db-a5aa-d69056d3d406",
+          "task_name": "_SLURM_File_Transfer.py",
+          "task_version": "1.0",
+          "input_data": {
+            "File": [
+              11
+            ]
+          },
+          "params": {},
+          "job_ids": [],
+          "results": [],
+          "result_message": "Transferred 1 file",
+          "storage_provenance": {},
+          "status": null,
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null
+        }
+      },
+      "c145d666-5930-4f99-a54e-0fe62978759c": {
+        "class": "Task",
+        "version": 1,
+        "state": {
+          "id": "c145d666-5930-4f99-a54e-0fe62978759c",
+          "version": 1,
+          "created_on": "2026-12-19T03:07:12.838574+00:00",
+          "modified_on": "2026-12-19T03:07:12.917785+00:00",
+          "workflow_id": "6c70bfe3-600e-46db-a5aa-d69056d3d406",
+          "task_name": "SLURM_Run_Workflow_Batched.py",
+          "task_version": "1.0",
+          "input_data": {
+            "Image": [
+              401,
+              402
+            ]
+          },
+          "params": {
+            "batch": 1
+          },
+          "job_ids": [],
+          "results": [],
+          "result_message": null,
+          "storage_provenance": {},
+          "status": null,
+          "completed": false,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null
+        }
+      },
+      "48b45907-697f-4967-b480-80d95fc4c215": {
+        "class": "WorkflowRun",
+        "version": 3,
+        "state": {
+          "id": "48b45907-697f-4967-b480-80d95fc4c215",
+          "version": 3,
+          "created_on": "2026-12-19T03:07:12.949836+00:00",
+          "modified_on": "2026-12-19T03:07:13.188883+00:00",
+          "name": "legacy",
+          "description": "Workflow without owner recorded for replay tests",
+          "user": -1,
+          "group": -1,
+          "tasks": [
+            "76f986a1-2bb2-4edb-8ecd-9b620cd3b208"
+          ],
+          "canonical_inputs": [],
+          "canonical_inputs_export_task_id": null,
+          "cancel_requested": false,
+          "cancel_reason": null,
+          "cancel_requested_by": null,
+          "finished": true
+        }
+      },
+      "76f986a1-2bb2-4edb-8ecd-9b620cd3b208": {
+        "class": "Task",
+        "version": 2,
+        "state": {
+          "id": "76f986a1-2bb2-4edb-8ecd-9b620cd3b208",
+          "version": 2,
+          "created_on": "2026-12-19T03:07:13.029816+00:00",
+          "modified_on": "2026-12-19T03:07:13.156893+00:00",
+          "workflow_id": "48b45907-697f-4967-b480-80d95fc4c215",
+          "task_name": "legacy",
+          "task_version": "v0.1.0",
+          "input_data": {
+            "Image": [
+              501
+            ]
+          },
+          "params": {},
+          "job_ids": [],
+          "results": [],
+          "result_message": "Done",
+          "storage_provenance": {},
+          "status": null,
+          "completed": true,
+          "failed": false,
+          "claimed_by": null,
+          "claimed_at": null
+        }
+      },
+      "de629375-df5d-49c3-bed0-a4e614d616bb": {
+        "class": "WorkflowRun",
+        "version": 2,
+        "state": {
+          "id": "de629375-df5d-49c3-bed0-a4e614d616bb",
+          "version": 2,
+          "created_on": "2026-12-19T03:07:13.283486+00:00",
+          "modified_on": "2026-12-19T03:07:13.417876+00:00",
+          "name": "detached",
+          "description": "Claimed launcher recorded for replay tests",
+          "user": 1,
+          "group": 3,
+          "tasks": [
+            "38c8a643-5148-4858-b242-c8eca6436fd9"
+          ],
+          "canonical_inputs": [],
+          "canonical_inputs_export_task_id": null,
+          "cancel_requested": false,
+          "cancel_reason": null,
+          "cancel_requested_by": null,
+          "finished": false
+        }
+      },
+      "38c8a643-5148-4858-b242-c8eca6436fd9": {
+        "class": "Task",
+        "version": 1,
+        "state": {
+          "id": "38c8a643-5148-4858-b242-c8eca6436fd9",
+          "version": 1,
+          "created_on": "2026-12-19T03:07:13.363663+00:00",
+          "modified_on": "2026-12-19T03:07:13.465714+00:00",
+          "workflow_id": "de629375-df5d-49c3-bed0-a4e614d616bb",
+          "task_name": "SLURM_Run_Workflow.py",
+          "task_version": "2.9.0",
+          "input_data": [
+            101
+          ],
+          "params": {
+            "_biomero_detached_launcher": "2.9.0",
+            "workflows": [
+              "cellpose"
+            ]
+          },
+          "job_ids": [],
+          "results": [],
+          "result_message": null,
+          "storage_provenance": {},
+          "status": null,
+          "completed": false,
+          "failed": false,
+          "claimed_by": "replay-recorder",
+          "claimed_at": "2026-12-19T03:07:13.465714+00:00"
+        }
+      },
+      "7544ebb9-7c3e-4070-ae95-7a4574578a83": {
+        "class": "WorkflowRun",
+        "version": 2,
+        "state": {
+          "id": "7544ebb9-7c3e-4070-ae95-7a4574578a83",
+          "version": 2,
+          "created_on": "2026-12-19T03:07:13.498124+00:00",
+          "modified_on": "2026-12-19T03:07:13.567748+00:00",
+          "name": "cancelling",
+          "description": "Cancel request recorded for replay tests",
+          "user": 1,
+          "group": 3,
+          "tasks": [],
+          "canonical_inputs": [],
+          "canonical_inputs_export_task_id": null,
+          "cancel_requested": true,
+          "cancel_reason": "Cancelled by the user",
+          "cancel_requested_by": null,
+          "finished": false
+        }
+      },
+      "86f16ced-3f23-4063-b6ff-db1ec672234e": {
+        "class": "MetadataRefresh",
+        "version": 4,
+        "state": {
+          "id": "86f16ced-3f23-4063-b6ff-db1ec672234e",
+          "version": 4,
+          "created_on": "2026-12-19T03:07:13.615889+00:00",
+          "modified_on": "2026-12-19T03:07:13.647414+00:00",
+          "user": 1,
+          "group": 3,
+          "options": {
+            "workers": 4
+          },
+          "status": "DONE",
+          "report": {
+            "counts": {
+              "failed": 0
+            }
+          },
+          "error": ""
+        }
+      },
+      "f97bef39-216d-4c1c-882c-a94df099b087": {
+        "class": "MetadataRefresh",
+        "version": 3,
+        "state": {
+          "id": "f97bef39-216d-4c1c-882c-a94df099b087",
+          "version": 3,
+          "created_on": "2026-12-19T03:07:13.742534+00:00",
+          "modified_on": "2026-12-19T03:07:13.774009+00:00",
+          "user": 1,
+          "group": 3,
+          "options": {
+            "workers": 2
+          },
+          "status": "RUNNING",
+          "report": {
+            "processed": 5,
+            "counts": {
+              "updated": 5
+            }
+          },
+          "error": ""
+        }
+      }
+    },
+    "views": {
+      "biomero_job_view": [
+        {
+          "slurm_job_id": 1001,
+          "user": 1,
+          "group": 3,
+          "task_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1"
+        },
+        {
+          "slurm_job_id": 1002,
+          "user": 1,
+          "group": 3,
+          "task_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8"
+        },
+        {
+          "slurm_job_id": 1003,
+          "user": 1,
+          "group": 3,
+          "task_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8"
+        },
+        {
+          "slurm_job_id": 1004,
+          "user": 1,
+          "group": 3,
+          "task_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f"
+        },
+        {
+          "slurm_job_id": 1100,
+          "user": 2,
+          "group": 3,
+          "task_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f"
+        },
+        {
+          "slurm_job_id": 1200,
+          "user": 1,
+          "group": 4,
+          "task_id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c"
+        }
+      ],
+      "biomero_job_progress_view": [
+        {
+          "slurm_job_id": 1001,
+          "status": "COMPLETED",
+          "progress": "100%"
+        },
+        {
+          "slurm_job_id": 1002,
+          "status": "COMPLETED",
+          "progress": "100%"
+        },
+        {
+          "slurm_job_id": 1004,
+          "status": "COMPLETED",
+          "progress": "100%"
+        },
+        {
+          "slurm_job_id": 1100,
+          "status": "FAILED",
+          "progress": "20%"
+        },
+        {
+          "slurm_job_id": 1200,
+          "status": "RUNNING",
+          "progress": "43%"
+        }
+      ],
+      "biomero_workflow_progress_view": [
+        {
+          "workflow_id": "2c49ca50-8d77-4713-baeb-dac6141dd2b5",
+          "status": "DONE",
+          "progress": "100%",
+          "user": 1,
+          "group": 3,
+          "name": "cellpose",
+          "task": "SLURM_Import_Results.py",
+          "main_task_name": "cellpose",
+          "start_time": "2026-12-19T03:07:08.779758"
+        },
+        {
+          "workflow_id": "48b45907-697f-4967-b480-80d95fc4c215",
+          "status": "DONE",
+          "progress": "100%",
+          "user": -1,
+          "group": -1,
+          "name": "legacy",
+          "task": "legacy",
+          "main_task_name": "legacy",
+          "start_time": "2026-12-19T03:07:12.949836"
+        },
+        {
+          "workflow_id": "6c70bfe3-600e-46db-a5aa-d69056d3d406",
+          "status": "RUNNING",
+          "progress": "50%",
+          "user": 1,
+          "group": 3,
+          "name": "batched",
+          "task": "SLURM_Run_Workflow_Batched.py",
+          "main_task_name": null,
+          "start_time": "2026-12-19T03:07:12.552267"
+        },
+        {
+          "workflow_id": "7544ebb9-7c3e-4070-ae95-7a4574578a83",
+          "status": "CANCELLING",
+          "progress": "0%",
+          "user": 1,
+          "group": 3,
+          "name": "cancelling",
+          "task": null,
+          "main_task_name": null,
+          "start_time": "2026-12-19T03:07:13.498124"
+        },
+        {
+          "workflow_id": "b42de9df-d327-4153-b9d2-a3b1365a560c",
+          "status": "FAILED",
+          "progress": "50%",
+          "user": 2,
+          "group": 3,
+          "name": "cellexpansion",
+          "task": "cellexpansion",
+          "main_task_name": "cellexpansion",
+          "start_time": "2026-12-19T03:07:11.191870"
+        },
+        {
+          "workflow_id": "de629375-df5d-49c3-bed0-a4e614d616bb",
+          "status": "INITIALIZING",
+          "progress": "0%",
+          "user": 1,
+          "group": 3,
+          "name": "detached",
+          "task": "SLURM_Run_Workflow.py",
+          "main_task_name": "cellpose",
+          "start_time": "2026-12-19T03:07:13.283486"
+        },
+        {
+          "workflow_id": "e71245bd-013c-49ac-bb62-b61fc8ed606c",
+          "status": "JOB_RUNNING",
+          "progress": "67.2%",
+          "user": 1,
+          "group": 4,
+          "name": "stardist",
+          "task": "SLURM_Get_Results.py",
+          "main_task_name": "stardist",
+          "start_time": "2026-12-19T03:07:11.870481"
+        }
+      ],
+      "biomero_task_execution": [
+        {
+          "task_id": "2247e2aa-5564-4680-b7a7-6a635c4e70f4",
+          "task_name": "_SLURM_Image_Transfer.py",
+          "task_version": "1.0",
+          "user_id": 2,
+          "group_id": 3,
+          "status": "CREATED",
+          "start_time": "2026-12-19T03:07:11.385235",
+          "end_time": "2026-12-19T03:07:11.426158",
+          "error_type": null
+        },
+        {
+          "task_id": "38c8a643-5148-4858-b242-c8eca6436fd9",
+          "task_name": "SLURM_Run_Workflow.py",
+          "task_version": "2.9.0",
+          "user_id": 1,
+          "group_id": 3,
+          "status": "CREATED",
+          "start_time": "2026-12-19T03:07:13.363663",
+          "end_time": null,
+          "error_type": null
+        },
+        {
+          "task_id": "5079b3fb-8fe3-43e7-925d-498b23a6ce71",
+          "task_name": "_SLURM_Image_Transfer.py",
+          "task_version": "1.0",
+          "user_id": 1,
+          "group_id": 4,
+          "status": "CREATED",
+          "start_time": "2026-12-19T03:07:12.029210",
+          "end_time": "2026-12-19T03:07:12.149540",
+          "error_type": null
+        },
+        {
+          "task_id": "6987be0c-ae61-4a8a-aacf-44847dcbff20",
+          "task_name": "SLURM_Import_Results.py",
+          "task_version": "1.0",
+          "user_id": 1,
+          "group_id": 3,
+          "status": "POSTPROCESSING",
+          "start_time": "2026-12-19T03:07:10.953263",
+          "end_time": "2026-12-19T03:07:11.127906",
+          "error_type": null
+        },
+        {
+          "task_id": "76f986a1-2bb2-4edb-8ecd-9b620cd3b208",
+          "task_name": "legacy",
+          "task_version": "v0.1.0",
+          "user_id": -1,
+          "group_id": -1,
+          "status": "CREATED",
+          "start_time": "2026-12-19T03:07:13.114329",
+          "end_time": "2026-12-19T03:07:13.156893",
+          "error_type": null
+        },
+        {
+          "task_id": "784afaa1-8902-4ac2-a876-bb6ddf34e76f",
+          "task_name": "SLURM_Remote_Conversion.py",
+          "task_version": "1.0",
+          "user_id": 1,
+          "group_id": 3,
+          "status": "COMPLETED",
+          "start_time": "2026-12-19T03:07:09.867228",
+          "end_time": "2026-12-19T03:07:10.161412",
+          "error_type": null
+        },
+        {
+          "task_id": "91700c39-217f-413b-9d11-58cffd39d8e4",
+          "task_name": "_SLURM_Image_Transfer.py",
+          "task_version": "1.0",
+          "user_id": 1,
+          "group_id": 3,
+          "status": "CREATED",
+          "start_time": "2026-12-19T03:07:09.129742",
+          "end_time": "2026-12-19T03:07:09.195245",
+          "error_type": null
+        },
+        {
+          "task_id": "a0274317-a9aa-45cc-adff-5f73f261133f",
+          "task_name": "SLURM_Get_Results.py",
+          "task_version": "1.0",
+          "user_id": 1,
+          "group_id": 4,
+          "status": "CREATED",
+          "start_time": "2026-12-19T03:07:12.496080",
+          "end_time": null,
+          "error_type": null
+        },
+        {
+          "task_id": "af6ad8ee-3165-4419-a64c-0eb750277dc8",
+          "task_name": "cellpose",
+          "task_version": "v1.2.1",
+          "user_id": 1,
+          "group_id": 3,
+          "status": "COMPLETED",
+          "start_time": "2026-12-19T03:07:10.273103",
+          "end_time": "2026-12-19T03:07:10.715809",
+          "error_type": null
+        },
+        {
+          "task_id": "b599ea61-6e08-4ad9-a079-474a64dead26",
+          "task_name": "SLURM_Get_Results.py",
+          "task_version": "1.0",
+          "user_id": 1,
+          "group_id": 3,
+          "status": "CREATED",
+          "start_time": "2026-12-19T03:07:10.810766",
+          "end_time": "2026-12-19T03:07:10.858800",
+          "error_type": null
+        },
+        {
+          "task_id": "c145d666-5930-4f99-a54e-0fe62978759c",
+          "task_name": "SLURM_Run_Workflow_Batched.py",
+          "task_version": "1.0",
+          "user_id": 1,
+          "group_id": 3,
+          "status": "CREATED",
+          "start_time": "2026-12-19T03:07:12.917785",
+          "end_time": null,
+          "error_type": null
+        },
+        {
+          "task_id": "c5b754b8-9675-4f89-bc24-01b10a2aa70c",
+          "task_name": "stardist",
+          "task_version": "v2.0.0",
+          "user_id": 1,
+          "group_id": 4,
+          "status": "RUNNING",
+          "start_time": "2026-12-19T03:07:12.250512",
+          "end_time": null,
+          "error_type": null
+        },
+        {
+          "task_id": "d6c35c14-e4b0-4de9-a791-15373ffa5f6f",
+          "task_name": "cellexpansion",
+          "task_version": "v1.0.0",
+          "user_id": 2,
+          "group_id": 3,
+          "status": "FAILED",
+          "start_time": "2026-12-19T03:07:11.542965",
+          "end_time": "2026-12-19T03:07:11.806341",
+          "error_type": "Slurm job 1100 ended in state FAILED"
+        },
+        {
+          "task_id": "d75f035a-666d-45fc-b9d3-9ac92f589485",
+          "task_name": "_SLURM_File_Transfer.py",
+          "task_version": "1.0",
+          "user_id": 1,
+          "group_id": 3,
+          "status": "CREATED",
+          "start_time": "2026-12-19T03:07:12.727267",
+          "end_time": "2026-12-19T03:07:12.796203",
+          "error_type": null
+        },
+        {
+          "task_id": "f6d957a8-2255-4bb7-a500-c54bee8c85d1",
+          "task_name": "convert_zarr_to_tiff",
+          "task_version": "v0.9.1",
+          "user_id": 1,
+          "group_id": 3,
+          "status": "COMPLETED",
+          "start_time": "2026-12-19T03:07:09.335965",
+          "end_time": "2026-12-19T03:07:09.733301",
+          "error_type": null
+        }
+      ]
+    }
+  }
+}

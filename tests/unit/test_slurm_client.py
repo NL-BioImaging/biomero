@@ -14,7 +14,8 @@ from biomero.slurm_client import (
     SlurmClient, SlurmJob, DEFAULT_JOB_STATUS_ATTEMPTS,
     DEFAULT_JOB_STATUS_RETRY_SECONDS,
     IMAGE_PULL_STATUS_RETENTION_DAYS, GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS,
-    GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS
+    GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS, GITHUB_MAX_RETRIES,
+    GITHUB_REQUEST_TIMEOUT_SECONDS
 )
 from requests import Response
 from requests.adapters import BaseAdapter
@@ -1173,7 +1174,8 @@ def test_descriptor_from_github(slurm_client):
             descriptor = slurm_client.generic_descriptor_from_github(workflow)
 
             # THEN
-            mock_get.assert_called_with(expected_raw_url)
+            mock_get.assert_called_with(
+                expected_raw_url, timeout=GITHUB_REQUEST_TIMEOUT_SECONDS)
             mock_parse.assert_called_once_with(raw_descriptor, name=workflow)
             assert descriptor == expected_descriptor
 
@@ -3092,7 +3094,8 @@ def test_init_workflows_force_update(_mock_Connection_put,
     # THEN
     mock_CachedSession.assert_called()
     github_session.get.assert_called_with(
-        wf_repo+"/raw/master/descriptor.json")
+        wf_repo+"/raw/master/descriptor.json",
+        timeout=GITHUB_REQUEST_TIMEOUT_SECONDS)
     assert slurm_client.slurm_model_images[wf_name] == wf_image
 
 
@@ -5047,7 +5050,8 @@ def test_parse_descriptor_direct_config_yaml_skips_auto_discovery(
 
     # Must call session.get exactly once with the raw URL for config.yaml
     session.get.assert_called_once_with(
-        "https://github.com/org/repo/raw/v0.0.3/config.yaml"
+        "https://github.com/org/repo/raw/v0.0.3/config.yaml",
+        timeout=GITHUB_REQUEST_TIMEOUT_SECONDS
     )
     assert result == {"schema-version": "bilayers-0.1"}
 
@@ -5071,7 +5075,8 @@ def test_parse_descriptor_direct_subpath_url_uses_full_path(
 
     # Must fetch the nested path, not the root descriptor.json
     session.get.assert_called_once_with(
-        "https://github.com/org/repo/raw/v0.0.3/schemas/descriptor.json"
+        "https://github.com/org/repo/raw/v0.0.3/schemas/descriptor.json",
+        timeout=GITHUB_REQUEST_TIMEOUT_SECONDS
     )
 
 
@@ -6035,3 +6040,61 @@ def test_unconfigured_zip_command_is_not_infozip_and_reads_no_stdin(
     with patch("biomero.slurm_client.shlex.split",
                side_effect=AssertionError("split must not be called")):
         assert slurm_client._uses_infozip() is False
+
+
+# ---------------------------------------------------------------------------
+# Tests for the GitHub request timeout and retry options
+# ---------------------------------------------------------------------------
+
+def _retries_mounted_on(session):
+    return session.get_adapter("https://github.com/").max_retries.total
+
+
+@patch('biomero.slurm_client.SlurmClient.get_or_create_github_session')
+def test_descriptor_lookup_passes_timeout_to_every_request(
+        mock_session_fn, slurm_client):
+    """Auto-discovery tries three files; each request carries the timeout."""
+    session = MagicMock()
+    session.get.return_value = MagicMock(ok=False, status_code=404)
+    mock_session_fn.return_value = session
+
+    with pytest.raises(ValueError, match="No descriptor file found"):
+        slurm_client.generic_descriptor_from_github(
+            "https://github.com/org/repo/tree/v1", timeout=5, max_retries=0)
+
+    assert session.get.call_count == 3
+    assert all(call.kwargs == {"timeout": 5}
+               for call in session.get.call_args_list)
+    mock_session_fn.assert_called_once_with(0)
+
+
+@patch('biomero.slurm_client.SlurmClient.get_or_create_github_session')
+def test_descriptor_lookup_defaults_to_the_standard_timeout_and_retries(
+        mock_session_fn, slurm_client):
+    session = MagicMock()
+    session.get.return_value = MagicMock(ok=False, status_code=404)
+    mock_session_fn.return_value = session
+
+    with pytest.raises(ValueError):
+        slurm_client.generic_descriptor_from_github(
+            "https://github.com/org/repo/tree/v1")
+
+    mock_session_fn.assert_called_once_with(GITHUB_MAX_RETRIES)
+    assert session.get.call_args.kwargs == {
+        "timeout": GITHUB_REQUEST_TIMEOUT_SECONDS}
+
+
+def test_github_session_retry_policy_follows_max_retries(slurm_client):
+    assert _retries_mounted_on(
+        slurm_client.get_or_create_github_session()) == GITHUB_MAX_RETRIES
+    assert _retries_mounted_on(
+        slurm_client.get_or_create_github_session(max_retries=0)) == 0
+
+
+def test_github_session_returns_the_last_error_response_instead_of_raising(
+        slurm_client):
+    """Exhausted retries must surface as a response, so the rate-limit
+    ValueError of the descriptor lookup is reached."""
+    session = slurm_client.get_or_create_github_session(max_retries=0)
+
+    assert session.get_adapter("https://github.com/").max_retries.raise_on_status is False

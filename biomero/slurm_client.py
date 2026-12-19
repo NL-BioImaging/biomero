@@ -97,6 +97,13 @@ DEFAULT_JOB_STATUS_RETRY_SECONDS = 3
 # ``stale_if_error`` an expired one is served when GitHub fails (e.g. 429).
 GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS = 24 * 60 * 60
 GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS = 60 * 60
+# Every GitHub request gives up after this many seconds, so a stalled
+# connection cannot block the caller forever; callers that must answer quickly
+# (e.g. a web request) pass a shorter ``timeout``. Failed requests (403, 429
+# and 5xx) are retried with backoff this many times unless a caller passes
+# ``max_retries``.
+GITHUB_REQUEST_TIMEOUT_SECONDS = 30
+GITHUB_MAX_RETRIES = 5
 # Image inputs that ``unpack_data`` extracts from an input archive and then
 # requires at the top level of the input folder. ``*.zarr`` also matches
 # ``*.ome.zarr``.
@@ -4552,7 +4559,10 @@ class SlurmClient(Connection):
 
         return output_url
 
-    def _parse_descriptor_from_repo(self, repo_url: str, name: str) -> Dict:
+    def _parse_descriptor_from_repo(
+            self, repo_url: str, name: str,
+            timeout: float = GITHUB_REQUEST_TIMEOUT_SECONDS,
+            max_retries: int = GITHUB_MAX_RETRIES) -> Dict:
         """Fetch and parse a descriptor from a GitHub repository URL.
 
         Tries ``descriptor.json``, ``descriptor.yaml``, and ``config.yaml``
@@ -4561,6 +4571,9 @@ class SlurmClient(Connection):
         Args:
             repo_url (str): GitHub repository URL (may include ``/tree/<ref>``).
             name (str): Logical name passed to the parser (e.g. workflow key).
+            timeout (float): Seconds to wait for each GitHub request.
+            max_retries (int): Retries per request on 403, 429 and 5xx;
+                0 fails at once.
 
         Returns:
             Dict: Descriptor in biomero-schema format
@@ -4572,7 +4585,7 @@ class SlurmClient(Connection):
         url_parts, branch = self.extract_parts_from_url(repo_url)
         base = (f"https://github.com/{url_parts[3]}/{url_parts[4]}"
                 f"/raw/{branch}")
-        github_session = self.get_or_create_github_session()
+        github_session = self.get_or_create_github_session(max_retries)
 
         # Detect a direct-descriptor URL: any path segments after the branch.
         # Example: .../tree/v0.0.3/descriptor.json  → fetch that exact file.
@@ -4587,7 +4600,7 @@ class SlurmClient(Connection):
         if file_path_parts:
             file_path = "/".join(file_path_parts)
             direct_url = f"{base}/{file_path}"
-            ghfile = github_session.get(direct_url)
+            ghfile = github_session.get(direct_url, timeout=timeout)
             if not ghfile.ok:
                 if ghfile.status_code in (403, 429):
                     raise ValueError(
@@ -4609,7 +4622,7 @@ class SlurmClient(Connection):
             ).model_dump(by_alias=True)
 
         for filename in ("descriptor.json", "descriptor.yaml", "config.yaml"):
-            ghfile = github_session.get(f"{base}/{filename}")
+            ghfile = github_session.get(f"{base}/{filename}", timeout=timeout)
             if ghfile.status_code in (403, 429):
                 raise ValueError(
                     f"GitHub rate limit exceeded (HTTP {ghfile.status_code}) — "
@@ -4629,13 +4642,19 @@ class SlurmClient(Connection):
             f"No descriptor file found for repository: {repo_url}"
         )
 
-    def generic_descriptor_from_github(self, workflow: str) -> Dict:
+    def generic_descriptor_from_github(
+            self, workflow: str,
+            timeout: float = GITHUB_REQUEST_TIMEOUT_SECONDS,
+            max_retries: int = GITHUB_MAX_RETRIES) -> Dict:
         """
         Pull the workflow descriptor from GitHub and convert to generic format.
 
         Args:
             workflow (str): Workflow name (looked up in ``slurm_model_repos``) or
                 a direct GitHub repository URL.
+            timeout (float): Seconds to wait for each GitHub request.
+            max_retries (int): Retries per request on 403, 429 and 5xx;
+                0 fails at once, for callers that must answer quickly.
 
         Returns:
             Dict: The descriptor in biomero-schema format.
@@ -4645,7 +4664,8 @@ class SlurmClient(Connection):
         """
         git_repo = self.slurm_model_repos.get(workflow, workflow)
         logger.debug(f"Pull workflow: {workflow}: {git_repo}")
-        return self._parse_descriptor_from_repo(git_repo, workflow)
+        return self._parse_descriptor_from_repo(
+            git_repo, workflow, timeout=timeout, max_retries=max_retries)
 
     def get_workflow_parameters(self,
                                 workflow: str) -> Dict[str, Dict[str, Any]]:
@@ -4725,7 +4745,17 @@ class SlurmClient(Connection):
         return self.str_to_class("omero.scripts", class_name,
                                  *args, **kwargs)
 
-    def get_or_create_github_session(self):
+    def get_or_create_github_session(
+            self, max_retries: int = GITHUB_MAX_RETRIES):
+        """Create the cached GitHub session.
+
+        Args:
+            max_retries (int): Retries per request on 403, 429 and 5xx;
+                0 fails at once.
+
+        Returns:
+            requests_cache.CachedSession: Session for github.com requests.
+        """
         # Note, using requests_cache 1.1.1, conditional queries are default:
         # The cached response will still be used until the remote content actually changes
         # Even if the 'expire_after' is triggered. This is built into GitHub, which returns
@@ -4750,12 +4780,15 @@ class SlurmClient(Connection):
         # Here you could have an ACCESS_TOKEN.
         # An ACCESS_TOKEN could improve api limits to 5000/h (from 60/h).
         retry_strategy = Retry(
-            total=5,               # Maximum number of retries
+            total=max_retries,     # Maximum number of retries
             # Exponential backoff factor (delay between retries)
             backoff_factor=5,
             # Retry on these HTTP status codes
             status_forcelist=[500, 502, 503, 504, 403, 429],
-            allowed_methods=frozenset(['GET'])  # Only retry for GET requests
+            allowed_methods=frozenset(['GET']),  # Only retry for GET requests
+            # Return the last 403/429/5xx response instead of raising RetryError,
+            # so the callers' rate-limit ValueError (and stale_if_error) apply.
+            raise_on_status=False
         )
         s.mount('https://github.com/', HTTPAdapter(max_retries=retry_strategy))
         s.mount('http://github.com/', HTTPAdapter(max_retries=retry_strategy))

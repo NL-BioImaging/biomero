@@ -93,8 +93,9 @@ which you can also run by hand.
   cancellation of a running workflow, including detached ones, and cancels
   its Slurm jobs. The workflow shows as `CANCELLING` until its run stops, then
   as `CANCELLED`. Only the workflow's owner or an administrator can use it.
-  Batched workflows that run inline (not detached) do not honour the request:
-  they keep running and show as `CANCELLING` until they end.
+  A batched workflow that runs inline (not detached) passes the request on to
+  its batches, which stop at their next step; the workflow then shows as
+  `CANCELLED`.
 - **`SLURM_Cownary.py`** (admin only): runs a fixed `lolcow` job to verify SSH,
   Slurm scheduling, shared storage and the container runtime end to end. It
   accepts no command or path input and inherits BIOMERO's default partition,

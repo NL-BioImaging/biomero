@@ -1,6 +1,5 @@
 """Projection reads must not roll back the producer's shared event transaction."""
 
-import itertools
 import logging
 import os
 import threading
@@ -24,16 +23,17 @@ from biomero.constants import (IMAGE_IMPORT_SCRIPT, IMPORT_RESULTS_SCRIPT,
                                PROGRESS_DONE, PROGRESS_RETRIEVING,
                                PROGRESS_RUNNING, RUN_WF_SCRIPT,
                                workflow_status as wfs)
-from biomero.database import (EngineManager, TaskExecution, WorkflowProgressView,
-                              retry_on_database_conflict)
+from biomero.database import (EngineManager, JobProgressView, TaskExecution,
+                              WorkflowProgressView)
 from biomero.eventsourcing import WorkflowCancelled, WorkflowTracker
 from biomero.views import (JobAccounting, JobProgress, WorkflowAnalytics,
-                           WorkflowProgress)
+                           WorkflowProgress, interpolate_task_progress)
 
 # The user's workflow task and the Slurm job states it reports.
 USER_TASK_NAME = 'cellpose'
 JOB_STATE_RUNNING = 'RUNNING'
 JOB_STATE_CANCELLED = 'CANCELLED'
+JOB_STATE_COMPLETED = 'COMPLETED'
 
 
 def events(observer, aggregate_id):
@@ -567,6 +567,210 @@ def test_skipped_task_added_does_not_drop_later_task_events(
     assert (task_row.user_id, task_row.group_id) == (1, 1)
 
 
+SLURM_JOB_ID = 4711
+
+
+def two_instances_with_a_running_job(make_client):
+    """Instance A with a running user task and its job, and a second instance.
+
+    Returns:
+        tuple: The two clients, the workflow id and the task id.
+    """
+    first, second = make_client(), make_client()
+    tracker = first.workflowTracker
+    workflow_id = tracker.initiate_workflow('two instances', '', 1, 1)
+    task_id = tracker.add_task_to_workflow(
+        workflow_id, USER_TASK_NAME, 'test', [], {})
+    tracker.start_task(task_id)
+    tracker.add_job_id(task_id, SLURM_JOB_ID)
+    tracker.update_task_status(task_id, JOB_STATE_RUNNING)
+    return first, second, workflow_id, task_id
+
+
+def pull_all_views(client):
+    """Let each view of the client project what is stored and not yet projected."""
+    for projection_cls in PROJECTIONS:
+        runner_projection(client, projection_cls).pull_and_process(
+            leader_name=WorkflowTracker.__name__)
+
+
+def job_row(observer):
+    """Status and progress of the test job's progress view row."""
+    with observer.connect() as connection:
+        row = connection.execute(JobProgressView.__table__.select().where(
+            JobProgressView.slurm_job_id == SLURM_JOB_ID)).one()
+    return row.status, row.progress
+
+
+def test_each_event_is_committed_once_with_its_position(
+        tracking_database, monkeypatch):
+    make_client, observer = tracking_database
+    client = make_client(full=False)
+    projection = runner_projection(client, WorkflowProgress)
+    EngineManager.remove_session()
+    web = bare_tracker()
+    try:
+        workflow_id = web.initiate_workflow('committed once', '', 1, 1)
+        web.add_task_to_workflow(workflow_id, USER_TASK_NAME, 'test', [], {})
+    finally:
+        web.close()
+        web.factory.datastore.engine.dispose()
+    commit = Session.commit
+    commits = []
+    monkeypatch.setattr(Session, 'commit',
+                        lambda session: (commits.append(1), commit(session))[1])
+
+    projection.pull_and_process(leader_name=WorkflowTracker.__name__)
+
+    stored_events = 3  # WorkflowInitiated, TaskCreated, TaskAdded
+    assert len(commits) == stored_events
+    assert projection.recorder.max_tracking_id(WorkflowTracker.__name__) == \
+        notification_ids(observer, 'TaskAdded')[-1]
+
+
+def test_failing_handler_leaves_no_pending_row_or_lock(
+        tracking_database, monkeypatch):
+    make_client, observer = tracking_database
+    first, _, _, task_id = two_instances_with_a_running_job(make_client)
+    projection = runner_projection(first, JobProgress)
+    handle = projection.policy
+
+    def write_then_fail(domain_event, processing_event):
+        handle(domain_event, processing_event)
+        raise RuntimeError('handler failed')
+
+    monkeypatch.setattr(projection, 'policy', write_then_fail)
+    with pytest.raises(RuntimeError):
+        first.workflowTracker.update_task_progress(task_id, '50%')
+
+    assert not EngineManager.get_session().in_transaction()
+    assert projection.cached_position is None
+    assert job_row(observer) == (JOB_STATE_RUNNING, None)
+
+
+def test_lagging_instance_does_not_write_an_older_row(
+        tracking_database, monkeypatch):
+    make_client, observer = tracking_database
+    first, second, _, task_id = two_instances_with_a_running_job(make_client)
+    EngineManager.remove_session()
+    web = bare_tracker()
+    try:
+        web.update_task_progress(task_id, '50%')
+        web.update_task_status(task_id, JOB_STATE_COMPLETED)
+    finally:
+        web.close()
+        web.factory.datastore.engine.dispose()
+
+    # The second instance projects both events after the first has checked its
+    # position for the first of them, but before it has handled it.
+    mine = runner_projection(first, JobProgress)
+    theirs = runner_projection(second, JobProgress)
+    handle = mine.policy
+
+    def policy_after_other_instance(domain_event, processing_event):
+        theirs.pull_and_process(leader_name=WorkflowTracker.__name__)
+        handle(domain_event, processing_event)
+
+    monkeypatch.setattr(mine, 'policy', policy_after_other_instance)
+    mine.pull_and_process(leader_name=WorkflowTracker.__name__)
+
+    assert job_row(observer) == (JOB_STATE_COMPLETED, '50%')
+
+
+def test_instance_with_an_outdated_cache_keeps_what_others_projected(
+        tracking_database):
+    make_client, observer = tracking_database
+    first, second, workflow_id, task_id = two_instances_with_a_running_job(
+        make_client)
+    EngineManager.remove_session()
+    web = bare_tracker()
+    try:
+        web.update_task_status(task_id, JOB_STATE_COMPLETED)
+        pull_all_views(second)
+        web.update_task_progress(task_id, '75%')
+        web.complete_task(task_id, 'done')
+    finally:
+        web.close()
+        web.factory.datastore.engine.dispose()
+
+    # The first instance still caches the task as running.
+    pull_all_views(first)
+
+    assert job_row(observer) == (JOB_STATE_COMPLETED, '75%')
+    assert workflow_row(observer, workflow_id)[0] == (
+        wfs.JOB_STATUS + JOB_STATE_COMPLETED)
+    with observer.connect() as connection:
+        task_row = connection.execute(TaskExecution.__table__.select().where(
+            TaskExecution.task_id == task_id)).one()
+    assert (task_row.status, task_row.end_time is not None) == (
+        JOB_STATE_COMPLETED, True)
+
+
+def test_progress_survives_another_instance_projecting_in_between(
+        tracking_database):
+    make_client, observer = tracking_database
+    first, second, workflow_id, task_id = two_instances_with_a_running_job(
+        make_client)
+    first.workflowTracker.update_task_progress(task_id, '43%')
+    EngineManager.remove_session()
+    web = bare_tracker()
+    try:
+        web.add_job_id(task_id, SLURM_JOB_ID + 1)
+    finally:
+        web.close()
+        web.factory.datastore.engine.dispose()
+    pull_all_views(second)
+
+    # The first instance drops its cache, so the 43% is looked up again.
+    first.workflowTracker.update_task_status(task_id, JOB_STATE_COMPLETED)
+
+    assert workflow_row(observer, workflow_id) == (
+        wfs.JOB_STATUS + JOB_STATE_COMPLETED, interpolate_task_progress('43%'))
+
+
+def test_second_instance_waits_for_the_first_to_finish_an_event(
+        tracking_database, monkeypatch):
+    make_client, observer = tracking_database
+    require_postgres(observer)
+    first, second, _, task_id = two_instances_with_a_running_job(make_client)
+    EngineManager.remove_session()
+    web = bare_tracker()
+    try:
+        web.update_task_progress(task_id, '50%')
+    finally:
+        web.close()
+        web.factory.datastore.engine.dispose()
+    mine = runner_projection(first, JobProgress)
+    theirs = runner_projection(second, JobProgress)
+    handle = mine.policy
+    holding, released = threading.Event(), threading.Event()
+
+    def policy_held(domain_event, processing_event):
+        holding.set()
+        assert released.wait(LOCK_WAIT_TIMEOUT_SECONDS)
+        handle(domain_event, processing_event)
+
+    monkeypatch.setattr(mine, 'policy', policy_held)
+    other_policy = MagicMock()
+    monkeypatch.setattr(theirs, 'policy', other_policy)
+    leader_name = WorkflowTracker.__name__
+    holder, holder_outcome = start_in_second_session(
+        lambda: mine.pull_and_process(leader_name=leader_name))
+    assert holding.wait(LOCK_WAIT_TIMEOUT_SECONDS)
+    waiter, waiter_outcome = start_in_second_session(
+        lambda: theirs.pull_and_process(leader_name=leader_name))
+    blocked = wait_until_blocked_on_a_lock(observer, waiter)
+    released.set()
+    holder.join(LOCK_WAIT_TIMEOUT_SECONDS)
+    waiter.join(LOCK_WAIT_TIMEOUT_SECONDS)
+
+    assert blocked
+    assert (holder_outcome, waiter_outcome) == ({'result': None},
+                                                {'result': None})
+    other_policy.assert_not_called()
+    assert job_row(observer) == (JOB_STATE_RUNNING, '50%')
+
+
 def test_stale_status_does_not_overwrite_a_finished_workflow(tracking_database):
     make_client, observer = tracking_database
     initial = make_client()
@@ -798,7 +1002,7 @@ def test_tracking_conflict_without_recorded_position_still_raises(
             notification_id=notification.id + 100))
 
 
-def test_database_tracking_conflict_is_raised_for_rollback(
+def test_database_tracking_conflict_is_raised_after_the_rollback(
         tracking_database, monkeypatch):
     make_client, _ = tracking_database
     client = make_client(full=False)
@@ -818,24 +1022,19 @@ def test_database_tracking_conflict_is_raised_for_rollback(
         except SQLAlchemyIntegrityError as error:
             raise EventSourcingIntegrityError(error) from error
 
-    # Not recorded when processing starts, recorded (by the other process)
-    # by the time the database refuses this one.
-    recorded = itertools.cycle([False, True])
+    # Recorded by the other process by the time the database refuses this one:
+    # with a cause, it is raised nevertheless (and not skipped).
     monkeypatch.setattr(projection, '_record', database_conflict)
     monkeypatch.setattr(projection.recorder, 'has_tracking_id',
-                        lambda *args: next(recorded))
-    tracking = Tracking(application_name=WorkflowTracker.__name__,
-                        notification_id=notification.id + 100)
-    with pytest.raises(EventSourcingIntegrityError):
-        projection.process_event(domain_event, tracking)
-
-    # Raised, the conflict reaches the retry, which rolls the session back;
-    # the retry then finds the event projected.
+                        lambda *args: True)
     rollback = MagicMock()
     monkeypatch.setattr(EngineManager, 'rollback', rollback)
-    next(recorded)
-    retry_on_database_conflict(max_retries=1, base_delay=0)(
-        projection.process_event)(domain_event, tracking)
+    with pytest.raises(EventSourcingIntegrityError):
+        projection.process_event(domain_event, Tracking(
+            application_name=WorkflowTracker.__name__,
+            notification_id=notification.id + 100))
+
+    # The event's view write was rolled back with it.
     rollback.assert_called_once()
 
 
@@ -852,8 +1051,8 @@ def test_tracking_conflict_after_another_process_recorded_is_skipped(
     def conflicting_record(processing_event):
         raise EventSourcingIntegrityError()
 
-    # Not recorded when processing starts, recorded by the time it conflicts.
-    recorded = iter([False, True])
+    # Recorded by the other process by the time it conflicts.
+    recorded = iter([True])
     monkeypatch.setattr(projection, '_record', conflicting_record)
     monkeypatch.setattr(projection.recorder, 'has_tracking_id',
                         lambda *args: next(recorded))

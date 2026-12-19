@@ -4,7 +4,8 @@ The instances share no aggregates, but every event takes the next position in
 one global order and every instance projects the views into the same tables.
 ``tests/concurrency/concurrent_instances.py`` runs them as separate processes;
 this checks that no command gives up and that every command that returned
-stored its events exactly once.
+stored its events exactly once, and that every view shows the final state of
+every workflow once the instances are done.
 """
 import json
 import os
@@ -42,3 +43,11 @@ def test_concurrent_instances_store_every_event_exactly_once(concurrent_run):
             events["stored_although_raised"]) == (0, 0, {}, 0)
     assert events["stored"] == events["expected"]
     assert events["notification_ids_unique"]
+
+
+def test_concurrent_instances_leave_every_view_correct(concurrent_run):
+    views = concurrent_run["views"]
+    assert sorted(views) == ["job_accounting", "job_progress",
+                             "task_execution", "workflow_progress"]
+    assert {name: rows["correct"] for name, rows in views.items()} == {
+        name: True for name in views}

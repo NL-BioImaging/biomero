@@ -12,7 +12,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from functools import wraps
 from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 from uuid import UUID
 
@@ -152,30 +151,8 @@ def first_view_row(query: Callable, description: str) -> Optional[Any]:
         return None
 
 
-def commit_after_event(handler: Callable) -> Callable:
-    """Decorator for event handlers: commit the shared session afterwards.
-
-    The projections write through the producer's scoped session; the handler
-    ends the notification by committing it, whichever way it returns.
-    ``EngineManager.commit`` rolls the session back when the commit fails. Any
-    database error at that commit, conflicts and ``IntegrityError`` included,
-    is logged as a WARNING and not raised, because the wrapper is not under
-    ``retry_on_database_conflict`` and the producer's event is already stored.
-    """
-    @wraps(handler)
-    def wrapper(self, domain_event, process_event):
-        handler(self, domain_event, process_event)
-        try:
-            EngineManager.commit()
-        except LOOKUP_ERRORS:
-            logger.warning(f"Could not commit the view update for "
-                           f"{type(domain_event).__name__}; the view misses "
-                           f"this event until it is rebuilt", exc_info=True)
-    return wrapper
-
-
-def write_view_row(description: str, write: Callable) -> None:
-    """Write to a view table and commit.
+def write_view_row(description: str, write: Callable, commit: bool = True) -> None:
+    """Write to a view table and commit, or leave the commit to the caller.
 
     A conflicting write (an ``IntegrityError``, or a database error that
     ``is_retryable_conflict``) is rolled back and re-raised, so that the
@@ -188,20 +165,24 @@ def write_view_row(description: str, write: Callable) -> None:
     Args:
         description (str): What is written, for the log.
         write (Callable): Function that changes the view through the given session.
+        commit (bool): False while a ``ViewProjection`` projects an event:
+            the write is only flushed, then committed with the position.
     """
-    with EngineManager.get_session() as session:
-        try:
-            write(session)
+    session = EngineManager.get_session()
+    try:
+        write(session)
+        if commit:
             session.commit()
-        except LOOKUP_ERRORS as error:
-            rollback_view_session(f"writing {description}")
-            if isinstance(error, IntegrityError) or is_retryable_conflict(
-                    error):
-                # retry_on_database_conflict logs the conflict.
-                raise
-            logger.warning(f"Could not write {description} to its view "
-                           f"table; the view misses this write until it is "
-                           f"rebuilt", exc_info=True)
+        else:
+            session.flush()
+    except LOOKUP_ERRORS as error:
+        rollback_view_session(f"writing {description}")
+        if isinstance(error, IntegrityError) or is_retryable_conflict(error):
+            # retry_on_database_conflict logs the conflict.
+            raise
+        logger.warning(f"Could not write {description} to its view "
+                       f"table; the view misses this write until it is "
+                       f"rebuilt", exc_info=True)
 
 
 def resolve_workflow_owner(workflows: Dict[UUID, dict],
@@ -292,28 +273,34 @@ def first_user_task_name(task_infos: Iterable[dict]) -> Optional[str]:
 
 
 class ViewProjection(ProcessApplication):
-    """Base of the view projections: skips events another process projected.
+    """Base of the view projections: one process projects an event, once.
 
     Every process with a ``SlurmClient`` runs its own copy of each projection
     inside the producer's ``save()``, and all copies share one tracking
-    position per projection in the database. Event sourcing raises its
-    ``IntegrityError`` when a copy records an event that another copy already
-    recorded; out of ``save()``, that would fail the producer's command
-    although its event is stored. An event whose position is already recorded
-    is therefore skipped, before or (if another process recorded it in the
-    meantime) after handling it, as ``bring_listener_uptodate`` does when
-    catching up. A conflict while the position is not recorded still raises,
-    and so does a conflict that the database reported (it has a cause): its
-    transaction is aborted, so it must not be queried here but rolled back by
-    ``retry_on_database_conflict``.
+    position per projection in the database. An event is projected in one
+    transaction with its position, on top of the stored state:
 
-    A skipped event can leave what a projection cached incomplete (a task
-    without its workflow, a job's old task), so skipping drops the caches
-    named in ``cache_names``; the projections look up what they miss.
+    - The position is locked first (``lock_position``), so a second copy waits
+      for the first, then finds the event projected and skips it. Where the
+      database cannot lock (SQLite, for tests), the copy that records its
+      position last loses and rolls its view write back before it skips. A
+      conflict that the database reported (it has a cause) is raised, for
+      ``retry_on_database_conflict``.
+    - The view writes of the event are only flushed (``projecting_event``) and
+      committed once, with the position.
+    - A copy writes whole rows from what it caches, so its caches are only
+      valid while it projected the previous event itself. Otherwise the caches
+      named in ``cache_names`` are dropped and looked up again, in the tracker
+      or the view's table.
     """
 
-    # Attributes holding a projection's cached state, dropped on a skip.
+    # Attributes holding a projection's cached state, dropped when invalid.
     cache_names: Tuple[str, ...] = ()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.cached_position: Optional[int] = None  # what the caches are valid for
+        self.projecting_event = False  # its view writes are committed with it
 
     def process_event(self, domain_event: Any, tracking: Tracking) -> None:
         """Project an event unless another process already projected it.
@@ -326,19 +313,71 @@ class ViewProjection(ProcessApplication):
             EventSourcingIntegrityError: If recording the position conflicts
                 in the database, or although no process has recorded it.
         """
-        if self.is_already_projected(tracking):
+        recorded_position = self.lock_position(tracking.application_name)
+        if (recorded_position is not None
+                and recorded_position >= tracking.notification_id):
+            rollback_view_session("an event that another process projected")
             self.skip_already_projected(domain_event, tracking)
             return
+        if recorded_position != self.cached_position:
+            logger.debug(f"[{self.name}] Another process projected since "
+                         f"position {self.cached_position}: dropping cached state")
+            self.drop_cached_state()
+        self.cached_position = None  # valid again once this event is committed
+        self.projecting_event = True
         try:
             super().process_event(domain_event, tracking)
+            self.commit_event(domain_event, tracking)
         except EventSourcingIntegrityError as conflict:
-            # Event sourcing raises a conflict without a cause when it finds
-            # the position recorded; with a cause, the database refused the
-            # write and the transaction must be rolled back first.
+            # Without a cause, event sourcing found the position recorded;
+            # with one, the database refused the write.
+            rollback_view_session("a conflicting position")
             if (conflict.__cause__ is not None
                     or not self.is_already_projected(tracking)):
                 raise
             self.skip_already_projected(domain_event, tracking)
+        finally:
+            self.projecting_event = False
+
+    def lock_position(self, leader_name: str) -> Optional[int]:
+        """Return this projection's recorded position, locking its tracking row.
+
+        The row stays locked (where the database supports it) until the
+        session ends its transaction. A recorder with an engine of its own
+        does not share the views' session and locks nothing.
+
+        Args:
+            leader_name (str): Name of the application whose events are followed.
+
+        Returns:
+            The position of the last event projected by any process, or None
+            if there is none yet (and so no row to lock).
+        """
+        datastore = getattr(self.recorder, "datastore", None)
+        if getattr(datastore, "scoped_session", None) is None:
+            return self.recorder.max_tracking_id(leader_name)
+        tracking_record = self.recorder.tracking_record_cls
+        position_row = EngineManager.get_session().query(
+            tracking_record.notification_id).filter_by(
+            application_name=leader_name).with_for_update().first()
+        return position_row.notification_id if position_row else None
+
+    def commit_event(self, domain_event: Any, tracking: Tracking) -> None:
+        """Commit the event's view writes with its position.
+
+        A failed commit is a WARNING, not raised: ``save()`` must not fail
+        after the producer's event is stored. The view misses the event until
+        it is rebuilt.
+        """
+        try:
+            EngineManager.commit()
+        except LOOKUP_ERRORS:
+            logger.warning(f"[{self.name}] Could not commit the view update "
+                           f"for {type(domain_event).__name__}; the view "
+                           f"misses this event until it is rebuilt",
+                           exc_info=True)
+            return
+        self.cached_position = tracking.notification_id
 
     def is_already_projected(self, tracking: Tracking) -> bool:
         """Whether this projection's tracking position includes the event."""
@@ -351,6 +390,10 @@ class ViewProjection(ProcessApplication):
         logger.debug(f"[{self.name}] Skipping {type(domain_event).__name__} "
                      f"(notification {tracking.notification_id}): already "
                      f"projected by another process; dropping cached state")
+        self.drop_cached_state()
+
+    def drop_cached_state(self) -> None:
+        """Forget what this projection cached; it looks up what it misses."""
         for cache_name in self.cache_names:
             getattr(self, cache_name).clear()
 
@@ -384,7 +427,6 @@ class JobAccounting(ViewProjection):
         """Default policy"""
 
     @policy.register(WorkflowRun.WorkflowInitiated)
-    @commit_after_event
     def _(self, domain_event: WorkflowRun.WorkflowInitiated,
           process_event: ProcessingEvent) -> None:
         """Handle WorkflowInitiated event"""
@@ -401,7 +443,6 @@ class JobAccounting(ViewProjection):
         # process_event.collect_events(jobaccount, wfView)
 
     @policy.register(WorkflowRun.TaskAdded)
-    @commit_after_event
     def _(self, domain_event: WorkflowRun.TaskAdded,
           process_event: ProcessingEvent) -> None:
         """Handle TaskAdded event"""
@@ -417,7 +458,6 @@ class JobAccounting(ViewProjection):
         # process_event.collect_events(taskView)
 
     @policy.register(Task.JobIdAdded)
-    @commit_after_event
     def _(self, domain_event: Task.JobIdAdded,
           process_event: ProcessingEvent) -> None:
         """Handle JobIdAdded event"""
@@ -464,7 +504,8 @@ class JobAccounting(ViewProjection):
             f"job {job_id}",
             lambda session: session.merge(JobView(
                 slurm_job_id=job_id, user=user, group=group,
-                task_id=task_id)))
+                task_id=task_id)),
+            commit=not self.projecting_event)
         logger.debug(f"Upserted job into view table: job_id={job_id}, user={user}, group={group}, task_id={task_id}")
 
     def get_jobs(self, user=None, group=None):
@@ -570,8 +611,10 @@ class WorkflowProgress(ViewProjection):
                     "task_name": task_agg.task_name,
                     "workflow_id": task_agg.workflow_id,
                     "is_launcher": is_launcher_task(task_agg),
-                    # Progress is reported by events, not kept on the task.
-                    "progress": None
+                    # The task's latest reported progress, which a cached
+                    # workflow row does not hold (a task without progress
+                    # events has no such attribute).
+                    "progress": getattr(task_agg, "progress", None)
                 }
                 self.resolve_workflow(task_agg.workflow_id)
         return self.tasks.get(task_id)
@@ -599,7 +642,6 @@ class WorkflowProgress(ViewProjection):
         pass
 
     @policy.register(WorkflowRun.WorkflowInitiated)
-    @commit_after_event
     def _(self, domain_event: WorkflowRun.WorkflowInitiated,
           process_event: ProcessingEvent) -> None:
         """Handle WorkflowInitiated event"""
@@ -622,7 +664,6 @@ class WorkflowProgress(ViewProjection):
         self.update_view_table(wf_id)
 
     @policy.register(WorkflowRun.WorkflowCompleted)
-    @commit_after_event
     def _(self, domain_event: WorkflowRun.WorkflowCompleted,
           process_event: ProcessingEvent) -> None:
         wf_id = domain_event.originator_id
@@ -637,7 +678,6 @@ class WorkflowProgress(ViewProjection):
         self.update_view_table(wf_id)
 
     @policy.register(WorkflowRun.WorkflowFailed)
-    @commit_after_event
     def _(self, domain_event: WorkflowRun.WorkflowFailed,
           process_event: ProcessingEvent) -> None:
         wf_id = domain_event.originator_id
@@ -651,7 +691,6 @@ class WorkflowProgress(ViewProjection):
         self.update_view_table(wf_id)
 
     @policy.register(WorkflowRun.CancelRequested)
-    @commit_after_event
     def _(self, domain_event: WorkflowRun.CancelRequested,
           process_event: ProcessingEvent) -> None:
         """Show the workflow as cancelling until its run stops.
@@ -668,7 +707,6 @@ class WorkflowProgress(ViewProjection):
         self.update_view_table(wf_id)
 
     @policy.register(WorkflowRun.TaskAdded)
-    @commit_after_event
     def _(self, domain_event: WorkflowRun.TaskAdded,
           process_event: ProcessingEvent) -> None:
         """Handle TaskAdded event"""
@@ -689,7 +727,6 @@ class WorkflowProgress(ViewProjection):
             self.update_view_table(wf_id)
 
     @policy.register(Task.TaskCreated)
-    @commit_after_event
     def _(self, domain_event: Task.TaskCreated,
           process_event: ProcessingEvent) -> None:
         task_id = domain_event.originator_id
@@ -706,7 +743,6 @@ class WorkflowProgress(ViewProjection):
         logger.debug(f"[WFP] Task created: task_id={task_id}, task_name={task_name} -- {domain_event.__dict__}")
 
     @policy.register(Task.TaskStarted)
-    @commit_after_event
     def _(self, domain_event: Task.TaskStarted,
           process_event: ProcessingEvent) -> None:
         """Persist the current task and its initial workflow phase."""
@@ -730,7 +766,6 @@ class WorkflowProgress(ViewProjection):
                 self.update_view_table(wf_id)
 
     @policy.register(Task.StatusUpdated)
-    @commit_after_event
     def _(self, domain_event: Task.StatusUpdated,
           process_event: ProcessingEvent) -> None:
         """Handle Task StatusUpdated event"""
@@ -759,7 +794,8 @@ class WorkflowProgress(ViewProjection):
             workflow_info = self.resolve_workflow(wf_id)
             if workflow_info:
                 workflow_status, workflow_prog = workflow_phase_for(
-                    task_name, status, workflow_info.get("task_progress"))
+                    task_name, status, workflow_info.get("task_progress")
+                    or task_info.get("progress"))
                 # Update the workflow status
                 workflow_info["status"] = workflow_status
                 workflow_info["progress"] = workflow_prog
@@ -771,7 +807,6 @@ class WorkflowProgress(ViewProjection):
                                f"wf_id={wf_id}. Skipping status update.")
 
     @policy.register(Task.ProgressUpdated)
-    @commit_after_event
     def _(self, domain_event: Task.ProgressUpdated,
           process_event: ProcessingEvent) -> None:
         """Handle ProgressUpdated event"""
@@ -823,7 +858,8 @@ class WorkflowProgress(ViewProjection):
                 main_task_name=main_task_name,
                 start_time=workflow_info["start_time"]))
 
-        write_view_row(f"[WFP] workflow progress {wf_id}", write)
+        write_view_row(f"[WFP] workflow progress {wf_id}", write,
+                       commit=not self.projecting_event)
         logger.debug(f"[WFP] Wrote wf progress to view table: wf_id={wf_id} wf_info={workflow_info}")
 
     def reconcile_with_stored_row(self, wf_id: UUID,
@@ -963,7 +999,6 @@ class JobProgress(ViewProjection):
         """Default policy"""
 
     @policy.register(Task.JobIdAdded)
-    @commit_after_event
     def _(self, domain_event: Task.JobIdAdded,
           process_event: ProcessingEvent) -> None:
         """Handle JobIdAdded event"""
@@ -975,7 +1010,6 @@ class JobProgress(ViewProjection):
         logger.debug(f"[JP] JobId added: job_id={job_id}, task_id={task_id} -- {domain_event.__dict__}")
 
     @policy.register(Task.StatusUpdated)
-    @commit_after_event
     def _(self, domain_event: Task.StatusUpdated,
           process_event: ProcessingEvent) -> None:
         """Handle StatusUpdated event"""
@@ -991,7 +1025,6 @@ class JobProgress(ViewProjection):
             self.update_view_table(job_id)
 
     @policy.register(Task.ProgressUpdated)
-    @commit_after_event
     def _(self, domain_event: Task.ProgressUpdated,
           process_event: ProcessingEvent) -> None:
         """Handle ProgressUpdated event"""
@@ -1016,7 +1049,8 @@ class JobProgress(ViewProjection):
             lambda session: session.merge(JobProgressView(
                 slurm_job_id=job_id,
                 status=job_info["status"],
-                progress=job_info["progress"])))  # merge inserts or updates
+                progress=job_info["progress"])),  # merge inserts or updates
+            commit=not self.projecting_event)
         logger.debug(f"[JP] Inserted/Updated job progress in view table: job_id={job_id}, "
                      f"status={job_info['status']}, progress={job_info['progress']}")
 
@@ -1080,7 +1114,6 @@ class WorkflowAnalytics(ViewProjection):
         pass
 
     @policy.register(WorkflowRun.WorkflowInitiated)
-    @commit_after_event
     def _(self, domain_event: WorkflowRun.WorkflowInitiated,
           process_event: ProcessingEvent) -> None:
         """Handle WorkflowInitiated event"""
@@ -1093,7 +1126,6 @@ class WorkflowAnalytics(ViewProjection):
         logger.debug(f"[WFA] Workflow initiated: wf_id={wf_id}, user={user}, group={group} -- {domain_event.__dict__}")
 
     @policy.register(WorkflowRun.TaskAdded)
-    @commit_after_event
     def _(self, domain_event: WorkflowRun.TaskAdded,
           process_event: ProcessingEvent) -> None:
         """Handle TaskAdded event"""
@@ -1109,7 +1141,6 @@ class WorkflowAnalytics(ViewProjection):
             self.update_view_table(task_id)
 
     @policy.register(Task.TaskCreated)
-    @commit_after_event
     def _(self, domain_event: Task.TaskCreated,
           process_event: ProcessingEvent) -> None:
         """Handle TaskCreated event"""
@@ -1135,7 +1166,6 @@ class WorkflowAnalytics(ViewProjection):
         self.update_view_table(task_id)
 
     @policy.register(Task.TaskStarted)
-    @commit_after_event
     def _(self, domain_event: Task.TaskStarted,
           process_event: ProcessingEvent) -> None:
         """Record the actual task start instead of only its creation time."""
@@ -1151,7 +1181,6 @@ class WorkflowAnalytics(ViewProjection):
             self.update_view_table(task_id)
 
     @policy.register(Task.StatusUpdated)
-    @commit_after_event
     def _(self, domain_event: Task.StatusUpdated,
           process_event: ProcessingEvent) -> None:
         """Handle StatusUpdated event"""
@@ -1166,7 +1195,6 @@ class WorkflowAnalytics(ViewProjection):
             self.update_view_table(task_id)
 
     @policy.register(Task.TaskCompleted)
-    @commit_after_event
     def _(self, domain_event: Task.TaskCompleted,
           process_event: ProcessingEvent) -> None:
         """Handle TaskCompleted event"""
@@ -1181,7 +1209,6 @@ class WorkflowAnalytics(ViewProjection):
             self.update_view_table(task_id)
 
     @policy.register(Task.TaskFailed)
-    @commit_after_event
     def _(self, domain_event: Task.TaskFailed,
           process_event: ProcessingEvent) -> None:
         """Handle TaskFailed event"""
@@ -1245,7 +1272,8 @@ class WorkflowAnalytics(ViewProjection):
                     end_time=task_info.get("end_time"),
                     error_type=task_info.get("error_type")))
 
-        write_view_row(f"[WFA] task execution {task_id}", write)
+        write_view_row(f"[WFA] task execution {task_id}", write,
+                       commit=not self.projecting_event)
         logger.debug(f"[WFA] Updated/Inserted task execution into view table: task_id={task_id}, "
                      f"task_name={task_info.get('task_name')}")
 

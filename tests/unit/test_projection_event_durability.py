@@ -615,10 +615,10 @@ def test_each_event_is_committed_once_with_its_position(
     finally:
         web.close()
         web.factory.datastore.engine.dispose()
-    commit = EngineManager.commit
+    commit = Session.commit
     commits = []
-    monkeypatch.setattr(EngineManager, 'commit',
-                        lambda: (commits.append(1), commit())[1])
+    monkeypatch.setattr(Session, 'commit',
+                        lambda session: (commits.append(1), commit(session))[1])
 
     projection.pull_and_process(leader_name=WorkflowTracker.__name__)
 
@@ -626,6 +626,26 @@ def test_each_event_is_committed_once_with_its_position(
     assert len(commits) == stored_events
     assert projection.recorder.max_tracking_id(WorkflowTracker.__name__) == \
         notification_ids(observer, 'TaskAdded')[-1]
+
+
+def test_failing_handler_leaves_no_pending_row_or_lock(
+        tracking_database, monkeypatch):
+    make_client, observer = tracking_database
+    first, _, _, task_id = two_instances_with_a_running_job(make_client)
+    projection = runner_projection(first, JobProgress)
+    handle = projection.policy
+
+    def write_then_fail(domain_event, processing_event):
+        handle(domain_event, processing_event)
+        raise RuntimeError('handler failed')
+
+    monkeypatch.setattr(projection, 'policy', write_then_fail)
+    with pytest.raises(RuntimeError):
+        first.workflowTracker.update_task_progress(task_id, '50%')
+
+    assert not EngineManager.get_session().in_transaction()
+    assert projection.cached_position is None
+    assert job_row(observer) == (JOB_STATE_RUNNING, None)
 
 
 def test_lagging_instance_does_not_write_an_older_row(

@@ -336,15 +336,26 @@ class ViewProjection(ProcessApplication):
                     or not self.is_already_projected(tracking)):
                 raise
             self.skip_already_projected(domain_event, tracking)
+        except Exception:
+            # Do not leave the view write and the position lock pending in
+            # the shared session.
+            rollback_view_session(f"a failed {type(domain_event).__name__}")
+            raise
         finally:
             self.projecting_event = False
+
+    def _record(self, processing_event: ProcessingEvent) -> list:
+        """Record the position, locked again: a rollback in a handler (a retried
+        conflict) released the lock taken by ``process_event``."""
+        self.lock_position(processing_event.tracking.application_name)
+        return super()._record(processing_event)
 
     def lock_position(self, leader_name: str) -> Optional[int]:
         """Return this projection's recorded position, locking its tracking row.
 
         The row stays locked (where the database supports it) until the
         session ends its transaction. A recorder with an engine of its own
-        does not share the views' session and locks nothing.
+        does not share the views' session and locks nothing (test fixtures only).
 
         Args:
             leader_name (str): Name of the application whose events are followed.

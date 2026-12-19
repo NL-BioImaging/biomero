@@ -2042,6 +2042,33 @@ def test_get_active_job_progress(mock_get_recent_log_command,
     assert result == "75%"
 
 
+def _progress_warnings(caplog):
+    return [r for r in caplog.records
+            if (r.name == "biomero.slurm_client" and
+                r.levelno >= logging.WARNING)]
+
+
+@pytest.mark.parametrize("stdout", ["Loading model\nno percent yet\n", ""])
+def test_get_active_job_progress_no_progress_yet(stdout, slurm_client,
+                                                 caplog):
+    """No percentage in the log yet is normal: None, no warning."""
+    slurm_client.run_commands_read_only = MagicMock(
+        return_value=SerializableMagicMock(ok=True, stdout=stdout))
+    with caplog.at_level(logging.DEBUG, logger="biomero.slurm_client"):
+        assert slurm_client.get_active_job_progress("123") is None
+    assert not _progress_warnings(caplog)
+
+
+def test_get_active_job_progress_invalid_pattern_still_warns(slurm_client,
+                                                             caplog):
+    """A real fault (bad pattern) keeps its warning and returns None."""
+    slurm_client.run_commands_read_only = MagicMock(
+        return_value=SerializableMagicMock(ok=True, stdout="50%"))
+    with caplog.at_level(logging.DEBUG, logger="biomero.slurm_client"):
+        assert slurm_client.get_active_job_progress("123", "(") is None
+    assert _progress_warnings(caplog)
+
+
 @patch('biomero.slurm_client.SlurmClient.run_commands')
 @patch('biomero.slurm_client.SlurmClient.extract_data_location_from_log')
 def test_cleanup_tmp_files_loc(mock_extract_data_location, mock_run_commands,

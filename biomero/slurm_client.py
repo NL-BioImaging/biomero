@@ -2899,8 +2899,12 @@ class SlurmClient(Connection):
         # Match the specified pattern in the result's stdout
         latest_progress = None
         try:
-            latest_progress = re.findall(
-                pattern, result.stdout)[-1]
+            matches = re.findall(pattern, result.stdout)
+            if matches:
+                latest_progress = matches[-1]
+            else:
+                logger.debug(
+                    f"No progress in the log of job {slurm_job_id} yet")
         except Exception as e:
             logger.warning(f"Issue with extracting progress: {e}")
 

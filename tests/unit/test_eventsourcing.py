@@ -16,7 +16,7 @@ from biomero.database import (
 )
 from biomero.constants import (
     DATABASE_CONFLICT_MAX_RETRIES, DATABASE_READ_MAX_RETRIES,
-    workflow_status as wfs)
+    LAUNCHER_MARKER, launcher_params, workflow_status as wfs)
 from uuid import UUID
 import logging
 from types import SimpleNamespace
@@ -1117,6 +1117,71 @@ def test_workflow_progress_reconstructs_main_task_after_restart(
         workflow_view = session.query(WorkflowProgressView).filter_by(
             workflow_id=workflow_id).one()
         assert workflow_view.main_task_name == "simple-zarr-plate-processor"
+
+
+def _run_failing_conversion(tracker, workflows=None, launcher=True):
+    """Run a workflow whose conversion fails before any analysis task."""
+    workflow_id = tracker.initiate_workflow("Slurm Workflow", "", user=1, group=2)
+    if launcher:
+        tracker.add_task_to_workflow(
+            workflow_id, "SLURM_Run_Workflow.py", "v1", {},
+            {LAUNCHER_MARKER: "v1",
+             launcher_params.WORKFLOWS: workflows or ["cellpose"]})
+    for task_name in ("_SLURM_Image_Transfer.py",
+                      "SLURM_Remote_Conversion.py", "CONVERT_ZARR_TO_TIFF"):
+        task_id = tracker.add_task_to_workflow(
+            workflow_id, task_name, "v1", {}, {})
+        tracker.start_task(task_id)
+    tracker.fail_task(task_id, "conversion failed")
+    tracker.fail_workflow(workflow_id, "conversion failed")
+    return workflow_id
+
+
+def _workflow_view(workflow_id):
+    with EngineManager.get_session() as session:
+        return session.query(WorkflowProgressView).filter_by(
+            workflow_id=workflow_id).one()
+
+
+def test_main_task_name_is_the_chosen_workflow_when_conversion_fails(
+        workflow_tracker_and_workflow_progress):
+    tracker, progress = workflow_tracker_and_workflow_progress
+    workflow_id = _run_failing_conversion(tracker)
+    workflow_view = _workflow_view(workflow_id)
+    assert workflow_view.main_task_name == "cellpose"
+    assert workflow_view.task == "CONVERT_ZARR_TO_TIFF"
+    assert workflow_view.status == wfs.FAILED
+
+    # After a restart the chosen workflow is read back from the aggregate.
+    progress.workflows.clear()
+    progress.tasks.clear()
+    with patch("biomero.views.tracker_repository",
+               return_value=tracker.repository):
+        progress.resolve_workflow(workflow_id)
+        progress.update_view_table(workflow_id)
+    assert _workflow_view(workflow_id).main_task_name == "cellpose"
+
+
+def test_main_task_name_is_empty_without_analysis_or_launcher(
+        workflow_tracker_and_workflow_progress):
+    tracker, _ = workflow_tracker_and_workflow_progress
+    workflow_id = _run_failing_conversion(tracker, launcher=False)
+    assert _workflow_view(workflow_id).main_task_name is None
+
+
+def test_main_task_name_of_a_queued_run_is_the_first_chosen_workflow(
+        workflow_tracker_and_workflow_progress):
+    tracker, _ = workflow_tracker_and_workflow_progress
+    workflow_id = tracker.initiate_workflow("Slurm Workflow", "", user=1, group=2)
+    tracker.add_task_to_workflow(
+        workflow_id, "SLURM_Run_Workflow.py", "v1", {},
+        {LAUNCHER_MARKER: "v1",
+         launcher_params.WORKFLOWS: ["cellpose", "nuclei"]})
+    assert _workflow_view(workflow_id).main_task_name == "cellpose"
+
+    tracker.add_task_to_workflow(workflow_id, "nuclei", "v1", {}, {})
+    assert _workflow_view(workflow_id).main_task_name == "nuclei"
+
 
 def test_remote_shallower_does_not_change_analysis_progress(
         workflow_tracker_and_workflow_progress):
@@ -2701,7 +2766,17 @@ def test_main_task_name_falls_back_when_the_tracker_cannot_be_read(
     with patch("biomero.views.tracker_repository",
                return_value=_broken_repository()):
         name = progress._determine_main_task_name(workflow_id)
-    assert name == progress.workflows[workflow_id].get("task", "unknown")
+    assert name is None
+
+    # A user task as current task is still a usable name; infrastructure is not.
+    progress.workflows[workflow_id]["task"] = "cellpose"
+    with patch("biomero.views.tracker_repository",
+               return_value=_broken_repository()):
+        assert progress._determine_main_task_name(workflow_id) == "cellpose"
+    progress.workflows[workflow_id]["task"] = "CONVERT_ZARR_TO_TIFF"
+    with patch("biomero.views.tracker_repository",
+               return_value=_broken_repository()):
+        assert progress._determine_main_task_name(workflow_id) is None
 
 
 def _prepare_view_write(projection):

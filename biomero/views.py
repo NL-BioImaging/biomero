@@ -39,6 +39,7 @@ from biomero.constants import (
     IMPORT_RESULTS_SCRIPT,
     INFRASTRUCTURE_TASK_PREFIXES,
     LEGACY_CLAIMED_STATUS,
+    launcher_params,
     PROGRESS_CONVERTING,
     PROGRESS_DONE,
     PROGRESS_POSTPROCESSING,
@@ -51,7 +52,6 @@ from biomero.constants import (
     RUN_WF_SCRIPT,
     TASK_STATUS_CREATED,
     TASK_STATUS_UNKNOWN,
-    UNKNOWN_TASK_NAME,
     workflow_status as wfs,
 )
 
@@ -279,13 +279,38 @@ def interpolate_task_progress(task_progress: str) -> str:
     return f"{baseline + (task_value / 100) * (upper_limit - baseline)}%"
 
 
+def is_infrastructure_task(task_name: str) -> bool:
+    """Whether a task name belongs to BIOMERO infrastructure, not the user."""
+    return task_name.lower().startswith(INFRASTRUCTURE_TASK_PREFIXES)
+
+
 def first_user_task_name(task_infos: Iterable[dict]) -> Optional[str]:
     """Return the first task that is not BIOMERO infrastructure, in order."""
     for task_info in task_infos:
         task_name = task_info.get("task_name", "")
-        if not task_name.lower().startswith(INFRASTRUCTURE_TASK_PREFIXES):
+        if not is_infrastructure_task(task_name):
             return task_name
     return None
+
+
+def first_chosen_workflow(task_infos: Iterable[dict]) -> Optional[str]:
+    """Return the first workflow a launcher task was queued for, in order."""
+    for task_info in task_infos:
+        chosen_workflows = task_info.get("chosen_workflows")
+        if chosen_workflows:
+            return chosen_workflows[0]
+    return None
+
+
+def chosen_workflows_of(task) -> list:
+    """Return the workflows a launcher task was queued for (else none).
+
+    Args:
+        task: A Task aggregate or Task.TaskCreated event.
+    """
+    if not is_launcher_task(task):
+        return []
+    return list(task.params.get(launcher_params.WORKFLOWS) or [])
 
 
 # ------------------- View Listener Applications ------------------ #
@@ -570,6 +595,7 @@ class WorkflowProgress(ViewProjection):
                     "task_name": task_agg.task_name,
                     "workflow_id": task_agg.workflow_id,
                     "is_launcher": is_launcher_task(task_agg),
+                    "chosen_workflows": chosen_workflows_of(task_agg),
                     # Progress is reported by events, not kept on the task.
                     "progress": None
                 }
@@ -701,6 +727,7 @@ class WorkflowProgress(ViewProjection):
             "task_name": task_name,
             "workflow_id": domain_event.workflow_id,
             "is_launcher": is_launcher_task(domain_event),
+            "chosen_workflows": chosen_workflows_of(domain_event),
             "progress": None
             }
         logger.debug(f"[WFP] Task created: task_id={task_id}, task_name={task_name} -- {domain_event.__dict__}")
@@ -886,6 +913,7 @@ class WorkflowProgress(ViewProjection):
         # A restarted projection does not have the earlier tasks in memory.
         # Rehydrate them from the persisted WorkflowRun task list so an import
         # or completion event cannot erase main_task_name from the view.
+        persisted_tasks = []
         workflow = get_tracker_aggregate(wf_id, "Workflow")
         if workflow is not None:
             persisted_tasks = [
@@ -896,10 +924,20 @@ class WorkflowProgress(ViewProjection):
             if main_task:
                 return main_task
 
-        # Fallback to current task if no main task found
-        logger.debug(f"[WFP] No user task found for workflow {wf_id}; "
-                     f"using its current task")
-        return self.workflows[wf_id].get("task", UNKNOWN_TASK_NAME)
+        # A run that ends before its analysis task exists (for example when
+        # the conversion fails) shows the workflow it was queued for.
+        chosen_workflow = first_chosen_workflow(in_memory_tasks + persisted_tasks)
+        if chosen_workflow:
+            return chosen_workflow
+
+        # Last resort for a projection that cannot read the tracker: the
+        # current task, unless it is infrastructure (then there is no name).
+        current_task = self.workflows[wf_id].get("task")
+        logger.debug(f"[WFP] No user task or chosen workflow for workflow {wf_id}; "
+                     f"current task is {current_task}")
+        if current_task and not is_infrastructure_task(current_task):
+            return current_task
+        return None
 
 
 class JobProgress(ViewProjection):

@@ -270,7 +270,8 @@ class WorkflowProgressView(Base):
         name (String, optional): The name of the workflow
         task (String, optional): The current task being executed
         main_task_name (String, optional): The main user-facing workflow task
-            (e.g., "cellexpansion" instead of "SLURM_Get_Results.py")
+            (e.g., "cellexpansion" instead of "SLURM_Get_Results.py"). Empty
+            while a run has neither an analysis task nor a chosen workflow.
 
     Note: Schema changes are handled via event sourcing system rebuild.
     Use SlurmClient.initialize_analytics_system(reset_tables=True) to

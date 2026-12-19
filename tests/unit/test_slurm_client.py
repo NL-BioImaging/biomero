@@ -2042,8 +2042,8 @@ def test_get_active_job_progress(mock_get_recent_log_command,
 
 def _progress_warnings(caplog):
     return [r for r in caplog.records
-            if r.name == "biomero.slurm_client"
-            and r.levelno >= logging.WARNING]
+            if (r.name == "biomero.slurm_client" and
+                r.levelno >= logging.WARNING)]
 
 
 @pytest.mark.parametrize("stdout", ["Loading model\nno percent yet\n", ""])

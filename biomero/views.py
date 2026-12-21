@@ -227,6 +227,10 @@ def resolve_workflow_owner(workflows: Dict[UUID, dict],
     return workflows.get(wf_id)
 
 
+# Statuses of the result import that are phases of a running workflow.
+IMPORT_PHASES = (wfs.IMPORTING, wfs.IMPORTED, wfs.POSTPROCESSING)
+
+
 def workflow_phase_for(task_name: str, status: Optional[str] = None,
                        task_progress: Optional[str] = None) -> Tuple[str, str]:
     """Return the workflow status and progress that a running task implies.
@@ -255,7 +259,9 @@ def workflow_phase_for(task_name: str, status: Optional[str] = None,
     if name == IMPORT_RESULTS_SCRIPT.lower():
         progress = (PROGRESS_POSTPROCESSING if status == wfs.POSTPROCESSING
                     else PROGRESS_RETRIEVING)
-        return status or wfs.IMPORTING, progress
+        # Only an import phase moves the run; the task's own outcome (FAILED,
+        # CANCELLED) must not end it before the workflow events do.
+        return (status if status in IMPORT_PHASES else wfs.IMPORTING), progress
     if name in (RUN_WF_SCRIPT.lower(), RUN_WF_BATCHED_SCRIPT.lower()):
         return wfs.RUNNING, PROGRESS_RUNNING
     # Unknown task types (the user's workflow): JOB_ prefix on the status.

@@ -34,6 +34,7 @@ from biomero.views import (JobAccounting, JobProgress, WorkflowAnalytics,
 USER_TASK_NAME = 'cellpose'
 JOB_STATE_RUNNING = 'RUNNING'
 JOB_STATE_CANCELLED = 'CANCELLED'
+JOB_STATE_COMPLETED = 'COMPLETED'
 
 
 def events(observer, aggregate_id):
@@ -649,6 +650,70 @@ def test_cancelled_run_shows_cancelling_then_cancelled(tracking_database):
     assert workflow_id not in candidate_workflow_ids(observer)
 
     client.initialize_analytics_system(reset_tables=True)
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLED
+
+
+def start_import_task(tracker, workflow_id, script, importing):
+    """Complete the analysis task and start the import task after it."""
+    job_task_id = start_user_task(tracker, workflow_id)
+    tracker.update_task_status(job_task_id, JOB_STATE_COMPLETED)
+    tracker.complete_task(job_task_id, 'Job 1 is COMPLETED.')
+    import_task_id = tracker.add_task_to_workflow(
+        workflow_id, script, 'test', [], {})
+    tracker.start_task(import_task_id)
+    if importing:
+        tracker.update_task_status(import_task_id, wfs.IMPORTING)
+    return import_task_id
+
+
+@pytest.mark.parametrize('importing', [True, False])
+@pytest.mark.parametrize('script', [IMPORT_RESULTS_SCRIPT, IMAGE_IMPORT_SCRIPT])
+def test_cancel_during_the_import_ends_cancelled(
+        tracking_database, script, importing):
+    make_client, observer = tracking_database
+    tracker = make_client().workflowTracker
+    workflow_id = tracker.initiate_workflow('cancelled import', '', 1, 1)
+    import_task_id = start_import_task(tracker, workflow_id, script, importing)
+    tracker.request_workflow_cancel(workflow_id, 'Cancelled by alice')
+
+    # What cancel_workflow_run records: the task is closed, then the run fails.
+    tracker.update_task_status(import_task_id, wfs.CANCELLED)
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLING
+    tracker.fail_task(import_task_id, 'Cancelled by alice')
+    tracker.fail_workflow(workflow_id, 'Cancelled by alice')
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLED
+
+
+def test_import_that_fails_on_its_own_ends_failed_with_the_run(
+        tracking_database):
+    make_client, observer = tracking_database
+    tracker = make_client().workflowTracker
+    workflow_id = tracker.initiate_workflow('failed import', '', 1, 1)
+    import_task_id = start_import_task(
+        tracker, workflow_id, IMPORT_RESULTS_SCRIPT, True)
+
+    tracker.update_task_status(import_task_id, wfs.FAILED)
+    tracker.fail_task(import_task_id, 'No images')
+    assert workflow_status(observer, workflow_id) == wfs.IMPORTING
+    tracker.fail_workflow(workflow_id, 'No images')
+    assert workflow_status(observer, workflow_id) == wfs.FAILED
+
+
+def test_cancel_request_and_end_projected_by_two_instances(
+        tracking_database):
+    """The instance that ends the run is not the one that saw the cancel."""
+    make_client, observer = tracking_database
+    requesting = make_client().workflowTracker
+    ending = make_client().workflowTracker
+    workflow_id = requesting.initiate_workflow('two instances', '', 1, 1)
+    import_task_id = start_import_task(
+        requesting, workflow_id, IMPORT_RESULTS_SCRIPT, True)
+    requesting.request_workflow_cancel(workflow_id, 'Cancelled by alice')
+    assert workflow_status(observer, workflow_id) == wfs.CANCELLING
+
+    ending.update_task_status(import_task_id, wfs.CANCELLED)
+    ending.fail_task(import_task_id, 'Cancelled by alice')
+    ending.fail_workflow(workflow_id, 'Cancelled by alice')
     assert workflow_status(observer, workflow_id) == wfs.CANCELLED
 
 

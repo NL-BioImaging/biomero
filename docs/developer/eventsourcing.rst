@@ -76,10 +76,15 @@ status yet) and ``StatusUpdated``:
 - ``convert_*`` and ``SLURM_Remote_Conversion.py``: ``CONVERTING``, 25%
 - ``SLURM_Get_Results.py``: ``RETRIEVING``, 90%; ``POSTPROCESSING``, 95% when
   that is the reported status
-- ``SLURM_Import_Results.py``: ``IMPORTING`` (or the reported status), 90%;
-  95% for ``POSTPROCESSING``
+- ``SLURM_Import_Results.py``: ``IMPORTING``, 90%; ``IMPORTED`` as reported,
+  90%; ``POSTPROCESSING``, 95% when that is the reported status
 - ``SLURM_Run_Workflow.py`` and the batched script: ``RUNNING``, 50%
 - any other task (the user's workflow): ``JOB_`` plus the task status, 50%
+
+A task's status moves the workflow through its phases but never ends it: a task
+that reports ``FAILED`` or ``CANCELLED`` leaves the phase as it is, and only
+``WorkflowCompleted``, ``WorkflowFailed`` and ``CancelRequested`` set ``DONE``,
+``FAILED`` and ``CANCELLING``.
 
 A cancel request (``WorkflowRun.CancelRequested``) shows the workflow as
 ``CANCELLING``, keeping its progress. While it is cancelling, task events do not

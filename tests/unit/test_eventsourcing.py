@@ -2691,6 +2691,11 @@ def test_failing_tracker_lookup_is_not_swallowed(projection_class):
     ('SLURM_Import_Results.py', None, (wfs.IMPORTING, '90%')),
     ('SLURM_Import_Results.py', wfs.IMPORTED, (wfs.IMPORTED, '90%')),
     ('SLURM_Import_Results.py', wfs.POSTPROCESSING, (wfs.POSTPROCESSING, '95%')),
+    # A task's own outcome never becomes the run's status.
+    ('SLURM_Import_Results.py', wfs.FAILED, (wfs.IMPORTING, '90%')),
+    ('SLURM_Import_Results.py', wfs.CANCELLED, (wfs.IMPORTING, '90%')),
+    ('SLURM_Import_Results.py', wfs.DONE, (wfs.IMPORTING, '90%')),
+    ('SLURM_Import_Results.py', wfs.CANCELLING, (wfs.IMPORTING, '90%')),
     ('SLURM_Run_Workflow.py', 'ANYTHING', (wfs.RUNNING, '50%')),
     ('SLURM_Run_Workflow_Batched.py', None, (wfs.RUNNING, '50%')),
     ('cellpose', None, (wfs.JOB_STATUS + wfs.RUNNING, '50%')),

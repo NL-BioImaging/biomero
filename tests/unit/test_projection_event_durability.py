@@ -701,10 +701,7 @@ def test_import_that_fails_on_its_own_ends_failed_with_the_run(
 
 def test_cancel_request_and_end_projected_by_two_instances(
         tracking_database):
-    """Guard: another instance ending the run still gives CANCELLED.
-
-    It also passes without the fix; the tests above are the red ones.
-    """
+    """The instance that ends the run is not the one that saw the cancel."""
     make_client, observer = tracking_database
     requesting = make_client().workflowTracker
     ending = make_client().workflowTracker

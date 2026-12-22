@@ -3041,6 +3041,10 @@ class SlurmClient(Connection):
         cluster: an unreachable cluster, a failed login or a failing command
         is the result. The details go to the log, not into the result.
 
+        The remote output is not echoed to the local stdout (``hide=True`` on
+        every read of the check), so a check in an OMERO script process leaves
+        no stdout file on its script job. Other callers keep their echo.
+
         Build the client for this with
         ``from_config(config_only=True, resolve_workflow_images=False)``.
 
@@ -3058,8 +3062,8 @@ class SlurmClient(Connection):
         started = timesleep.monotonic()
         try:
             with ssh_recovery.scope(self, timeout=timeout):
-                self.run_read_only('echo " "')
-                versions = self._read_workflow_versions()
+                self.run_read_only('echo " "', hide=True)
+                versions = self._read_workflow_versions(hide=True)
         except AuthenticationException as error:
             logger.warning(f"Cluster check: authentication failed: {error}")
             failure = FAILURE_AUTHENTICATION

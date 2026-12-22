@@ -255,11 +255,15 @@ class RecoveryState:
             during waits (for example an OMERO session keepalive).
         heartbeat_error (Optional[Exception]): An error raised by a callback;
             it is the caller's, so it is never retried.
+        deadline (Optional[float]): ``time.monotonic()`` value at which a
+            scope with its own limit ends, however many calls it makes. None
+            when the scope has no limit of its own.
     """
     timeout: float
     windows: List[OutageWindow] = field(default_factory=list)
     heartbeats: List[Callable[[], None]] = field(default_factory=list)
     heartbeat_error: Optional[Exception] = None
+    deadline: Optional[float] = None
 
     def seconds_left_in_outage(self) -> Optional[float]:
         """Seconds left in the tightest active outage window, if any."""
@@ -311,8 +315,8 @@ def _state(client: Any) -> Optional[RecoveryState]:
 
 
 @contextmanager
-def scope(client: Any, heartbeat: Optional[Callable[[], None]] = None
-          ) -> Iterator[RecoveryState]:
+def scope(client: Any, heartbeat: Optional[Callable[[], None]] = None,
+          timeout: Optional[float] = None) -> Iterator[RecoveryState]:
     """Share recovery state and caller callbacks with nested operations.
 
     The outermost scope creates the state from the client's
@@ -322,6 +326,10 @@ def scope(client: Any, heartbeat: Optional[Callable[[], None]] = None
         client (Any): The ``SlurmClient``.
         heartbeat (Optional[Callable[[], None]]): A caller callback that runs
             during waits, such as a session keepalive.
+        timeout (Optional[float]): A shorter limit in seconds for everything
+            in this scope, counted from its start (for a quick health
+            check). It can only shorten the client's window; it is ignored
+            by a nested scope, which joins the outer one.
 
     Yields:
         RecoveryState: The shared state.
@@ -334,7 +342,12 @@ def scope(client: Any, heartbeat: Optional[Callable[[], None]] = None
     state = _state(client)
     owner = state is None
     if owner:
-        state = RecoveryState(getattr(client, "ssh_recovery_timeout", 0))
+        window = getattr(client, "ssh_recovery_timeout", 0)
+        deadline = None
+        if timeout is not None:
+            window = min(window, timeout) if window else timeout
+            deadline = time.monotonic() + timeout
+        state = RecoveryState(window, deadline=deadline)
         client.__dict__[STATE_KEY] = state
     if heartbeat is not None:
         state.heartbeats.append(heartbeat)
@@ -604,6 +617,10 @@ def retry(client: Any, operation: Callable[[], Any], description: str, *,
             state.timeout if seconds_left is None
             else min(state.timeout, max(MINIMUM_TIMEOUT_SECONDS,
                                         seconds_left)))
+        if state.deadline is not None:
+            # The scope's own limit counts from its start, not from the
+            # first failure: a slow first attempt cannot stretch it.
+            window.outage_deadline = state.deadline
         state.windows.append(window)
         try:
             return _attempt_until_done(

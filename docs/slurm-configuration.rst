@@ -859,6 +859,33 @@ For recovery behavior and component responsibilities, see
 :doc:`developer/execution-and-storage`.
 
 
+.. _cluster-check:
+
+Cluster Health Check
+--------------------
+
+A health check tells the web interface whether the cluster answers and which
+workflow versions are installed, without starting a workflow. It connects,
+runs ``echo`` and lists the installed versions of every configured workflow,
+and it does not look up the workflow descriptors on GitHub. Two settings in
+``[SLURM]`` control it; both are runtime settings and need no Slurm Init:
+
+- ``cluster_check_timeout`` (environment ``BIOMERO_CLUSTER_CHECK_TIMEOUT``):
+  seconds the whole check may take before the cluster counts as unreachable.
+  Default ``10``, range 1-300. The check never uses ``ssh_recovery_timeout``;
+  a failed login is not retried.
+- ``cluster_check_interval`` (environment ``BIOMERO_CLUSTER_CHECK_INTERVAL``):
+  seconds the stored result stays fresh. Default ``60``, range 5-3600, always
+  on. All users share one stored result, and at most one session makes a new
+  check per interval.
+
+A value outside its range is clamped and logged as a warning. Known changes
+(an admin saving the Slurm or workflow settings, a version installed or
+removed, a start that failed because the cluster was unreachable) mark the
+stored result as stale, so the next read makes one new check instead of
+waiting for the interval. The result is kept in the cache table
+``biomero_cluster_snapshot`` (see :doc:`developer/eventsourcing`).
+
 .. _ssh-recovery:
 
 Recovering Interrupted SSH Operations

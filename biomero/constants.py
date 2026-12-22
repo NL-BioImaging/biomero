@@ -105,6 +105,15 @@ DEFAULT_SSH_RECOVERY_TIMEOUT = 900
 # Upper bound for a native connect/read detection limit, so that a silent
 # stall returns control long before the recovery window ends.
 SSH_DETECTION_LIMIT_SECONDS = 30
+# The cluster check ([SLURM] cluster_check_timeout / cluster_check_interval):
+# how long a check may wait for the cluster, and how old the stored check may
+# be before a new one is made. Values outside the range are clamped.
+DEFAULT_CLUSTER_CHECK_TIMEOUT = 10
+MIN_CLUSTER_CHECK_TIMEOUT = 1
+MAX_CLUSTER_CHECK_TIMEOUT = 300
+DEFAULT_CLUSTER_CHECK_INTERVAL = 60
+MIN_CLUSTER_CHECK_INTERVAL = 5
+MAX_CLUSTER_CHECK_INTERVAL = 3600
 # Exponential backoff between attempts, doubling from the first to the cap.
 SSH_RETRY_INITIAL_DELAY_SECONDS = 1
 SSH_RETRY_MAX_DELAY_SECONDS = 30
@@ -152,6 +161,8 @@ TRANSFER_PARTIAL_SUFFIX = ".biomero-partial"
 
 class slurm_env:
     BIOMERO_SSH_RECOVERY_TIMEOUT = "BIOMERO_SSH_RECOVERY_TIMEOUT"
+    BIOMERO_CLUSTER_CHECK_TIMEOUT = "BIOMERO_CLUSTER_CHECK_TIMEOUT"
+    BIOMERO_CLUSTER_CHECK_INTERVAL = "BIOMERO_CLUSTER_CHECK_INTERVAL"
     BIOMERO_REMOTE_SHALLOW_ZARR = "BIOMERO_REMOTE_SHALLOW_ZARR"
     BIOMERO_REMOTE_SHALLOWER_WORKERS = "BIOMERO_REMOTE_SHALLOWER_WORKERS"
     BIOMERO_REMOTE_SHALLOWER_PARTITION = "BIOMERO_REMOTE_SHALLOWER_PARTITION"

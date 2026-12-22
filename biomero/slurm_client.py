@@ -5424,8 +5424,8 @@ class SlurmClient(Connection):
         Tags that parse as versions (a leading ``v`` is allowed, e.g.
         ``v1.10.0``) are ordered by version, newest first, so ``v1.10.0``
         comes before ``v1.9.0``. Tags that are not versions (e.g.
-        ``latest``) are kept in front of the versions, in reverse
-        alphabetical order, which is where they always sorted.
+        ``latest``) follow the versions, in reverse alphabetical order,
+        so index 0 is always the newest real version when there is one.
         """
         versions = []
         others = []
@@ -5435,7 +5435,7 @@ class SlurmClient(Connection):
             except InvalidVersion:
                 others.append(tag)
         versions.sort(reverse=True)
-        return sorted(others, reverse=True) + [tag for _, tag in versions]
+        return [tag for _, tag in versions] + sorted(others, reverse=True)
 
     def get_all_image_versions_and_data_files(self
                                               ) -> Tuple[Dict[str, List[str]],

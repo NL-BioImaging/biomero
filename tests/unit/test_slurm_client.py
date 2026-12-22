@@ -5279,16 +5279,17 @@ def test_get_all_image_versions_filters_empty_output(slurm_client):
 def test_get_all_image_versions_sorts_by_version_not_text(slurm_client):
     slurm_client.slurm_model_paths = {"imagej": "imagej", "cp": "cp"}
     slurm_client.run_commands_split_out = MagicMock(return_value=[
-        "v1.9.0\nv1.10.0\nv1.2.0\nv1.10.0-rc1\n",
+        "v1.9.0\nv1.10.0\nv1.2.0\nv1.10.0-rc1\n1.11.0\n",
         "latest\nv2.0.0\nv10.0.0\nnightly\n",
         "data-a\n"])
 
     models, data = slurm_client.get_all_image_versions_and_data_files()
 
-    # newest version first; non-version tags (e.g. latest) stay in front,
-    # in reverse alphabetical order
-    assert models["imagej"] == ["v1.10.0", "v1.10.0-rc1", "v1.9.0", "v1.2.0"]
-    assert models["cp"] == ["nightly", "latest", "v10.0.0", "v2.0.0"]
+    # newest version first; non-version tags (e.g. latest) follow the
+    # versions, in reverse alphabetical order
+    assert models["imagej"] == [
+        "1.11.0", "v1.10.0", "v1.10.0-rc1", "v1.9.0", "v1.2.0"]
+    assert models["cp"] == ["v10.0.0", "v2.0.0", "nightly", "latest"]
     assert data == ["data-a"]
 
 
@@ -5309,7 +5310,7 @@ def test_get_image_versions_and_data_files_sorts_by_version(slurm_client):
 
     versions, data = slurm_client.get_image_versions_and_data_files("imagej")
 
-    assert versions == ["latest", "v1.10.0", "v1.9.0"]
+    assert versions == ["v1.10.0", "v1.9.0", "latest"]
     assert data == ["d"]
 
 

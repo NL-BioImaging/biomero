@@ -132,6 +132,36 @@ def test_check_cluster_reports_versions_newest_first(cluster_client):
     assert run.call_count == 2
 
 
+def test_check_cluster_hides_the_remote_output_on_every_run(cluster_client):
+    listing = "v1.0\n--split--\nv2.0\n--split--\ndata-a\n"
+    with patch.object(SlurmClient, "run",
+                      side_effect=[_ok(" "), _ok(listing)]) as run:
+        cluster_client.check_cluster(timeout=5)
+
+    assert run.call_count == 2
+    for call in run.call_args_list:
+        assert call.kwargs.get("hide") is True
+
+
+def test_check_cluster_prints_nothing_to_stdout(cluster_client, capsys):
+    """Real invoke runner behaviour: hide=True keeps the output off stdout."""
+    listing = "v1.0\n--split--\nv2.0\n--split--\ndata-a\n"
+    outputs = iter([" ", listing])
+
+    def fake_run(command, **kwargs):
+        # Mimic Fabric: echo the remote stdout unless hidden.
+        out = next(outputs)
+        if not kwargs.get("hide"):
+            print(out, end="")
+        return _ok(out)
+
+    with patch.object(SlurmClient, "run", side_effect=fake_run):
+        snapshot = cluster_client.check_cluster(timeout=5)
+
+    assert snapshot.reachable is True
+    assert capsys.readouterr().out == ""
+
+
 def test_check_cluster_failing_transport_ends_within_the_limit(
         cluster_client):
     error = NoValidConnectionsError({("localhost", 22): ConnectionRefusedError()})

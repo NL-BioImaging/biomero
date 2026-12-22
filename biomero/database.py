@@ -20,19 +20,30 @@ from sqlalchemy import (
     Integer,
     String,
     DateTime,
+    Text,
     event,
     inspect,
+    insert,
+    or_,
+    select,
+    update,
 )
 from sqlalchemy.orm import sessionmaker, declarative_base, scoped_session
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
-from sqlalchemy.exc import DBAPIError, OperationalError, IntegrityError
+from sqlalchemy.exc import (
+    DBAPIError, OperationalError, IntegrityError, ProgrammingError)
+from biomero.cluster_load import (
+    CLUSTER_SNAPSHOT_PAYLOAD_VERSION, ClusterSnapshot)
 from biomero.constants import DATABASE_CONFLICT_DEFAULT_RETRIES, slurm_env
+import json
 import os
 import threading
 import time
 import warnings
 import random
 import weakref
+from datetime import datetime, timedelta, timezone
+from typing import Callable, Optional, TypeVar
 from contextlib import contextmanager
 from functools import wraps
 
@@ -345,6 +356,35 @@ class TaskExecution(Base):
     error_type = Column(String, nullable=True)
     
 
+class ClusterSnapshotCache(Base):
+    """
+    SQLAlchemy model for the 'biomero_cluster_snapshot' table: a cache.
+
+    One row (``id`` is always 1) holds the latest cluster check, shared by
+    all sessions. The table is safe to drop: the next read finds no row and
+    one new check is made. The columns are fixed; the content is a versioned
+    JSON payload, and a reader skips a payload version it does not know. Do
+    not add Alembic revisions for it.
+
+    Attributes:
+        id (Integer): Always ``CLUSTER_SNAPSHOT_ROW_ID``.
+        checked_at (DateTime, optional): When the payload was stored (UTC,
+            naive). None marks the row stale (a change event), or that no
+            check was stored yet.
+        claimed_at (DateTime, optional): When a session claimed the refresh
+            that is still running (UTC, naive); None when none is.
+        payload_version (Integer): Version of the payload layout.
+        payload (Text, optional): The ``ClusterSnapshot`` as JSON.
+    """
+    __tablename__ = 'biomero_cluster_snapshot'
+
+    id = Column(Integer, primary_key=True, autoincrement=False)
+    checked_at = Column(DateTime, nullable=True)
+    claimed_at = Column(DateTime, nullable=True)
+    payload_version = Column(Integer, nullable=False)
+    payload = Column(Text, nullable=True)
+
+
 # Listen for SQLAlchemy actually creating one or more tables via create_all
 @event.listens_for(Base.metadata, "after_create")
 def _receive_after_create(target, connection, tables, **kw):
@@ -599,3 +639,241 @@ class EngineManager:
             cls._session = None
             cls._scoped_session_topic = None
             clear_topic_cache()
+
+
+# ------------------- Cluster check cache (one row) ------------------------ #
+
+CLUSTER_SNAPSHOT_ROW_ID = 1
+_T = TypeVar("_T")
+
+
+def _utc_naive(moment: Optional[datetime]) -> datetime:
+    """Return ``moment`` (default: now) as a naive UTC datetime."""
+    if moment is None:
+        moment = datetime.now(timezone.utc)
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(timezone.utc).replace(tzinfo=None)
+    return moment
+
+
+def _utc_aware(moment: Optional[datetime]) -> Optional[datetime]:
+    """Return a stored naive UTC datetime as timezone-aware."""
+    return None if moment is None else moment.replace(tzinfo=timezone.utc)
+
+
+def _with_snapshot_table(session, operation: Callable[[], _T],
+                         default: _T, create_missing: bool) -> _T:
+    """Run ``operation``; a dropped cache table is not an error.
+
+    The table is a cache that may be dropped on a running system. When the
+    operation fails and the table is indeed missing, a reader gets
+    ``default``; a writer creates the table and runs the operation again.
+
+    Args:
+        session: The SQLAlchemy session.
+        operation (Callable[[], _T]): The database work; ends its own
+            transaction.
+        default (_T): The result when the table is missing and may not be
+            created.
+        create_missing (bool): Whether to create the table when missing.
+
+    Returns:
+        _T: The result of the operation, or ``default``.
+
+    Raises:
+        DBAPIError: Any other database error.
+    """
+    try:
+        return operation()
+    except (OperationalError, ProgrammingError):
+        session.rollback()
+        bind = session.get_bind()
+        if inspect(bind).has_table(ClusterSnapshotCache.__tablename__):
+            raise
+        if not create_missing:
+            return default
+        logger.info("Creating the missing cluster check cache table")
+        ClusterSnapshotCache.__table__.create(bind, checkfirst=True)
+        return operation()
+
+
+def read_cluster_snapshot(session, max_age: Optional[float] = None,
+                          now: Optional[datetime] = None
+                          ) -> Optional[ClusterSnapshot]:
+    """Read the stored cluster check.
+
+    Ends the session's transaction, so the next read sees new data.
+
+    Args:
+        session: A SQLAlchemy session on the tracking database.
+        max_age (Optional[float]): Seconds after which the snapshot counts
+            as stale. None: only a marked row is stale.
+        now (Optional[datetime]): The current time (for tests).
+
+    Returns:
+        Optional[ClusterSnapshot]: The latest stored check, with ``stale``
+            set. None when there is no row, the table is missing, or the
+            payload is of an unknown version or unreadable.
+    """
+    def read() -> Optional[ClusterSnapshot]:
+        row = session.execute(
+            select(ClusterSnapshotCache).where(
+                ClusterSnapshotCache.id == CLUSTER_SNAPSHOT_ROW_ID)
+        ).scalar_one_or_none()
+        if row is None or row.payload is None:
+            return None
+        if row.payload_version != CLUSTER_SNAPSHOT_PAYLOAD_VERSION:
+            logger.debug(f"Ignoring cluster snapshot payload version "
+                         f"{row.payload_version}")
+            return None
+        try:
+            snapshot = ClusterSnapshot.from_payload(json.loads(row.payload))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            logger.warning("Ignoring an unreadable cluster snapshot payload")
+            return None
+        stale = row.checked_at is None or (
+            max_age is not None
+            and _utc_naive(now) - row.checked_at > timedelta(seconds=max_age))
+        return snapshot._replace(stale=stale)
+
+    try:
+        return _with_snapshot_table(session, read, None, False)
+    finally:
+        session.rollback()
+
+
+def cluster_refresh_claimed_at(session) -> Optional[datetime]:
+    """Return when the running refresh was claimed.
+
+    Args:
+        session: A SQLAlchemy session on the tracking database.
+
+    Returns:
+        Optional[datetime]: The claim time (UTC), or None when no refresh is
+            claimed or the table is missing.
+    """
+    def read() -> Optional[datetime]:
+        return _utc_aware(session.execute(
+            select(ClusterSnapshotCache.claimed_at).where(
+                ClusterSnapshotCache.id == CLUSTER_SNAPSHOT_ROW_ID)
+        ).scalar_one_or_none())
+
+    try:
+        return _with_snapshot_table(session, read, None, False)
+    finally:
+        session.rollback()
+
+
+def claim_cluster_snapshot_refresh(session, min_age: float,
+                                   claim_ttl: float,
+                                   now: Optional[datetime] = None) -> bool:
+    """Claim the right to refresh the stored cluster check.
+
+    One atomic conditional update, so of all sessions that ask at the same
+    time exactly one gets True. A claim is given when the stored check is
+    older than ``min_age`` or marked stale, and no refresh is running. The
+    claim ends when a snapshot is stored, or after ``claim_ttl`` (a refresh
+    that never answered). Creates the table when it is missing.
+
+    Args:
+        session: A SQLAlchemy session on the tracking database.
+        min_age (float): Seconds a stored check stays fresh.
+        claim_ttl (float): Seconds after which an unanswered claim may be
+            taken over. It must be longer than the check can take (the
+            check timeout plus a start margin), or a second session takes
+            over a check that is still running.
+        now (Optional[datetime]): The current time (for tests).
+
+    Returns:
+        bool: True for the one caller that must now run the check.
+    """
+    moment = _utc_naive(now)
+    ttl = claim_ttl
+    table = ClusterSnapshotCache
+
+    def claim() -> bool:
+        claimed = session.execute(
+            update(table).where(
+                table.id == CLUSTER_SNAPSHOT_ROW_ID,
+                or_(table.checked_at.is_(None),
+                    table.checked_at <= moment - timedelta(seconds=min_age)),
+                or_(table.claimed_at.is_(None),
+                    table.claimed_at <= moment - timedelta(seconds=ttl)),
+            ).values(claimed_at=moment)).rowcount
+        if claimed:
+            session.commit()
+            return True
+        exists = session.execute(select(table.id).where(
+            table.id == CLUSTER_SNAPSHOT_ROW_ID)).first()
+        if exists:
+            session.rollback()
+            return False
+        try:
+            session.execute(insert(table).values(
+                id=CLUSTER_SNAPSHOT_ROW_ID, claimed_at=moment,
+                payload_version=CLUSTER_SNAPSHOT_PAYLOAD_VERSION))
+            session.commit()
+            return True
+        except IntegrityError:
+            # Another session created the row, and so claimed first.
+            session.rollback()
+            return False
+
+    return _with_snapshot_table(session, claim, False, True)
+
+
+def store_cluster_snapshot(session, snapshot: ClusterSnapshot,
+                           now: Optional[datetime] = None) -> None:
+    """Store the latest cluster check and end any claim.
+
+    Creates the table when it is missing, and the row when it is not there.
+
+    Args:
+        session: A SQLAlchemy session on the tracking database.
+        snapshot (ClusterSnapshot): The check to store.
+        now (Optional[datetime]): The current time (for tests).
+    """
+    values = dict(
+        checked_at=_utc_naive(now), claimed_at=None,
+        payload_version=CLUSTER_SNAPSHOT_PAYLOAD_VERSION,
+        payload=json.dumps(snapshot.to_payload()))
+    table = ClusterSnapshotCache
+
+    def store() -> None:
+        def update_row() -> int:
+            return session.execute(update(table).where(
+                table.id == CLUSTER_SNAPSHOT_ROW_ID).values(**values)
+            ).rowcount
+
+        if not update_row():
+            try:
+                session.execute(insert(table).values(
+                    id=CLUSTER_SNAPSHOT_ROW_ID, **values))
+            except IntegrityError:
+                # Another session created the row first: update it.
+                session.rollback()
+                update_row()
+        session.commit()
+
+    _with_snapshot_table(session, store, None, True)
+
+
+def mark_cluster_snapshot_stale(session) -> None:
+    """Mark the stored check stale after a change event.
+
+    The next claim succeeds even inside the interval, while the last answer
+    stays readable. Triggers during a running refresh collapse into it (the
+    claim is not touched); the result stored at its end replaces the mark,
+    so a change that happened during the refresh is covered only by the next
+    interval. Nothing happens when there is no row or table.
+
+    Args:
+        session: A SQLAlchemy session on the tracking database.
+    """
+    def mark() -> None:
+        session.execute(update(ClusterSnapshotCache).where(
+            ClusterSnapshotCache.id == CLUSTER_SNAPSHOT_ROW_ID
+        ).values(checked_at=None))
+        session.commit()
+
+    _with_snapshot_table(session, mark, None, False)

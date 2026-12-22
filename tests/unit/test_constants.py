@@ -132,6 +132,7 @@ def test_launcher_param_names_are_a_persisted_contract():
 def test_script_names_that_components_launch_are_stable():
     assert constants.IMPORT_RESULTS_SCRIPT == "SLURM_Import_Results.py"
     assert constants.CANCEL_WORKFLOW_SCRIPT == "SLURM_Cancel_Workflow.py"
+    assert constants.CLUSTER_STATUS_SCRIPT == "SLURM_Cluster_Status.py"
 
 
 def test_file_transfer_output_and_cancel_params_are_a_contract():

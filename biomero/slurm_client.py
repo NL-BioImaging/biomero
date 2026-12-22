@@ -67,6 +67,8 @@ from eventsourcing.system import System, SingleThreadedRunner
 from eventsourcing.persistence import IntegrityError as ESIntegrityError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.sql import text
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
@@ -2400,6 +2402,8 @@ class SlurmClient(Connection):
         Best effort: it never raises, so a caller's own work is never failed
         by it. It logs at debug level and does nothing when no tracking
         database is configured, and warns when the database cannot be used.
+        It uses its own connection, so it is safe to call while a client is
+        open.
 
         Args:
             reason (str): What changed, for the log.
@@ -2416,12 +2420,14 @@ class SlurmClient(Connection):
                     "No tracking database configured; not marking the "
                     f"cluster check stale ({reason})")
                 return False
-            holder = EngineHolder()
-            EngineManager.acquire(holder, sqlalchemy_url=url)
+            # Its own short-lived engine and session: the shared scoped
+            # session of an open client must not be committed or removed.
+            engine = create_engine(url, pool_pre_ping=True)
             try:
-                mark_cluster_snapshot_stale(EngineManager.get_session())
+                with sessionmaker(bind=engine)() as session:
+                    mark_cluster_snapshot_stale(session)
             finally:
-                EngineManager.release(holder)
+                engine.dispose()
             logger.info(f"Marked the stored cluster check stale: {reason}")
             return True
         except Exception as error:

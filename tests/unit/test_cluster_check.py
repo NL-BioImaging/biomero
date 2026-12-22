@@ -627,23 +627,27 @@ def test_mark_stale_without_a_database_url_logs_at_debug(
 
     with patch.object(SlurmClient, "load_config",
                       return_value=_analytics_config(None)), \
-            patch("biomero.slurm_client.EngineManager") as manager, \
+            patch("biomero.slurm_client.create_engine") as create, \
             caplog.at_level(logging.DEBUG, logger="biomero.slurm_client"):
         assert SlurmClient.mark_cluster_check_stale("x") is False
 
-    manager.acquire.assert_not_called()
+    create.assert_not_called()
     assert [r.levelno for r in caplog.records
             if "stale" in r.getMessage()] == [logging.DEBUG]
 
 
-def test_mark_stale_never_raises(monkeypatch, caplog):
+def test_mark_stale_never_raises_and_warns(monkeypatch, caplog):
     monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, "sqlite:///x.db")
 
     with patch.object(SlurmClient, "load_config",
                       return_value=_analytics_config(None)), \
-            patch("biomero.slurm_client.EngineManager") as manager:
-        manager.acquire.side_effect = RuntimeError("database down")
+            patch("biomero.slurm_client.create_engine",
+                  side_effect=RuntimeError("database down")), \
+            caplog.at_level(logging.DEBUG, logger="biomero.slurm_client"):
         assert SlurmClient.mark_cluster_check_stale("x") is False
+
+    assert [r.levelno for r in caplog.records
+            if "stale" in r.getMessage()] == [logging.WARNING]
 
 
 def test_mark_stale_never_raises_when_config_cannot_be_read():
@@ -652,14 +656,35 @@ def test_mark_stale_never_raises_when_config_cannot_be_read():
         assert SlurmClient.mark_cluster_check_stale("x") is False
 
 
-def test_mark_stale_releases_the_engine_on_failure(monkeypatch):
+def test_mark_stale_disposes_its_engine_on_failure(monkeypatch):
     monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, "sqlite:///x.db")
 
     with patch.object(SlurmClient, "load_config",
                       return_value=_analytics_config(None)), \
-            patch("biomero.slurm_client.EngineManager") as manager, \
+            patch("biomero.slurm_client.create_engine") as create, \
             patch("biomero.slurm_client.mark_cluster_snapshot_stale",
                   side_effect=RuntimeError("boom")):
         assert SlurmClient.mark_cluster_check_stale("x") is False
 
-    manager.release.assert_called_once()
+    create.return_value.dispose.assert_called_once()
+
+
+def test_mark_stale_leaves_an_open_clients_session_alone(
+        tmp_path, monkeypatch):
+    from biomero.database import EngineHolder, EngineManager
+    url = f"sqlite:///{(tmp_path / 'held.sqlite').as_posix()}"
+    monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, url)
+    monkeypatch.setenv("PERSISTENCE_MODULE", "eventsourcing_sqlalchemy")
+    holder = EngineHolder()
+    EngineManager.acquire(holder, sqlalchemy_url=url)
+    try:
+        engine_before = EngineManager._engine
+        with patch.object(SlurmClient, "load_config",
+                          return_value=_analytics_config(None)), \
+                patch("biomero.slurm_client.EngineManager") as manager:
+            SlurmClient.mark_cluster_check_stale("x")
+        manager.release.assert_not_called()
+        manager.get_session.assert_not_called()
+        assert EngineManager._engine is engine_before
+    finally:
+        EngineManager.release(holder)

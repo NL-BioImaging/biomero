@@ -34,6 +34,10 @@ IMPORT_RESULTS_SCRIPT = "SLURM_Import_Results.py"
 # not launch it: callers that act for a user, this script included, must use
 # ``WorkflowTracker.request_workflow_cancel_for_user``.
 CANCEL_WORKFLOW_SCRIPT = "SLURM_Cancel_Workflow.py"
+# Script that runs the lightweight cluster check and stores its snapshot (see
+# ``SlurmClient.check_cluster``). Started by the web plugin for whoever finds
+# the stored check too old; it has no inputs and prints nothing on success.
+CLUSTER_STATUS_SCRIPT = "SLURM_Cluster_Status.py"
 # Longest reason a user may give with a cancel request. Callers check user
 # input against it; ``request_workflow_cancel_for_user`` refuses longer ones.
 CANCEL_REASON_MAX_LENGTH = 200

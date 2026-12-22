@@ -38,7 +38,7 @@ from biomero.database import (
     read_cluster_snapshot, store_cluster_snapshot)
 from biomero.slurm_client import SlurmClient
 
-from .test_slurm_client import slurm_configparser_factory  # noqa: F401
+from .test_slurm_client import slurm_configparser_factory  # noqa: F401,F811
 
 NOW = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -207,6 +207,42 @@ def test_check_cluster_does_not_use_the_recovery_window(cluster_client):
     assert cluster_client.ssh_recovery_timeout == 900
 
 
+def test_check_cluster_bounds_both_commands_with_a_timeout(cluster_client):
+    with patch.object(SlurmClient, "run",
+                      side_effect=[_ok(" "), _ok("v1.0.0\n--split--\n\n"
+                                                  "--split--\n")]) as run:
+        cluster_client.check_cluster(timeout=5)
+
+    timeouts = [call.kwargs.get("timeout") for call in run.call_args_list]
+    assert len(timeouts) == 2
+    assert all(0 < value <= 5 for value in timeouts)
+
+
+def test_lost_connection_during_the_listing_is_unreachable(cluster_client):
+    from invoke.exceptions import UnexpectedExit
+    lost = UnexpectedExit(Result(stdout="", exited=-1))
+    with patch.object(SlurmClient, "run",
+                      side_effect=[_ok(" "), lost, lost, lost, lost]):
+        snapshot = cluster_client.check_cluster(timeout=1)
+
+    assert snapshot.failure == FAILURE_UNREACHABLE
+
+
+def test_check_cluster_logs_the_outcome(cluster_client, caplog):
+    with caplog.at_level(logging.INFO, logger="biomero.slurm_client"):
+        with patch.object(SlurmClient, "run",
+                          side_effect=[_ok(" "), _ok("--split--\n--split--\n")]):
+            cluster_client.check_cluster(timeout=5)
+
+    assert "Cluster check: reachable in" in caplog.text
+
+
+def test_scope_gives_a_client_without_recovery_the_limit():
+    client = SimpleNamespace(ssh_recovery_timeout=0)
+    with ssh_recovery.scope(client, timeout=10) as state:
+        assert state.timeout == 10
+
+
 # --- the stored row ----------------------------------------------------------
 
 @pytest.fixture
@@ -279,10 +315,9 @@ def test_read_flags_an_old_snapshot_as_stale(sessions):
 def test_claim_goes_to_exactly_one_of_two_sessions(sessions):
     first, second = sessions(), sessions()
 
-    assert claim_cluster_snapshot_refresh(first, 60, now=NOW) is True
-    assert claim_cluster_snapshot_refresh(second, 60, now=NOW) is False
-    assert claim_cluster_snapshot_refresh(
-        second, 60, now=NOW + timedelta(seconds=30)) is False
+    assert claim_cluster_snapshot_refresh(first, 60, 60, now=NOW) is True
+    assert claim_cluster_snapshot_refresh(second, 60, 60, now=NOW) is False
+    assert claim_cluster_snapshot_refresh(second, 60, 60, now=NOW + timedelta(seconds=30)) is False
     assert cluster_refresh_claimed_at(second) == NOW
 
 
@@ -290,7 +325,7 @@ def test_claim_on_an_existing_row_goes_to_exactly_one(sessions):
     store_cluster_snapshot(sessions(), _snapshot(), now=NOW)
     later = NOW + timedelta(seconds=61)
 
-    results = [claim_cluster_snapshot_refresh(sessions(), 60, now=later)
+    results = [claim_cluster_snapshot_refresh(sessions(), 60, 60, now=later)
                for _ in range(3)]
 
     assert results == [True, False, False]
@@ -299,26 +334,22 @@ def test_claim_on_an_existing_row_goes_to_exactly_one(sessions):
 def test_no_claim_while_the_stored_check_is_fresh(sessions):
     store_cluster_snapshot(sessions(), _snapshot(), now=NOW)
 
-    assert claim_cluster_snapshot_refresh(
-        sessions(), 60, now=NOW + timedelta(seconds=59)) is False
-    assert claim_cluster_snapshot_refresh(
-        sessions(), 60, now=NOW + timedelta(seconds=61)) is True
+    assert claim_cluster_snapshot_refresh(sessions(), 60, 60, now=NOW + timedelta(seconds=59)) is False
+    assert claim_cluster_snapshot_refresh(sessions(), 60, 60, now=NOW + timedelta(seconds=61)) is True
 
 
 def test_an_unanswered_claim_expires_after_the_claim_time(sessions):
-    assert claim_cluster_snapshot_refresh(sessions(), 60, now=NOW) is True
+    assert claim_cluster_snapshot_refresh(sessions(), 60, 60, now=NOW) is True
 
+    assert claim_cluster_snapshot_refresh(sessions(), 60, 60, now=NOW + timedelta(seconds=59)) is False
+    assert claim_cluster_snapshot_refresh(sessions(), 60, 60, now=NOW + timedelta(seconds=61)) is True
     assert claim_cluster_snapshot_refresh(
-        sessions(), 60, now=NOW + timedelta(seconds=59)) is False
-    assert claim_cluster_snapshot_refresh(
-        sessions(), 60, now=NOW + timedelta(seconds=61)) is True
-    assert claim_cluster_snapshot_refresh(
-        sessions(), 60, claim_ttl=5,
+        sessions(), 60, 5,
         now=NOW + timedelta(seconds=67)) is True
 
 
 def test_store_ends_the_claim(sessions):
-    claim_cluster_snapshot_refresh(sessions(), 60, now=NOW)
+    claim_cluster_snapshot_refresh(sessions(), 60, 60, now=NOW)
     store_cluster_snapshot(sessions(), _snapshot(), now=NOW)
 
     assert cluster_refresh_claimed_at(sessions()) is None
@@ -335,9 +366,9 @@ def test_mark_stale_allows_one_new_claim_inside_the_interval(sessions):
     # the last answer is still there for readers that need one
     assert marked.reachable is True
     # repeated triggers collapse into one refresh under one claim
-    assert claim_cluster_snapshot_refresh(sessions(), 60, now=soon) is True
+    assert claim_cluster_snapshot_refresh(sessions(), 60, 60, now=soon) is True
     mark_cluster_snapshot_stale(sessions())
-    assert claim_cluster_snapshot_refresh(sessions(), 60, now=soon) is False
+    assert claim_cluster_snapshot_refresh(sessions(), 60, 60, now=soon) is False
 
 
 def test_store_after_stale_makes_the_snapshot_fresh_again(sessions):
@@ -361,7 +392,7 @@ def test_dropped_table_reads_as_no_row_and_is_recreated(sessions, engine):
     assert read_cluster_snapshot(sessions()) is None
     mark_cluster_snapshot_stale(sessions())
     assert cluster_refresh_claimed_at(sessions()) is None
-    assert claim_cluster_snapshot_refresh(sessions(), 60, now=NOW) is True
+    assert claim_cluster_snapshot_refresh(sessions(), 60, 60, now=NOW) is True
     assert inspect(engine).has_table("biomero_cluster_snapshot")
 
 

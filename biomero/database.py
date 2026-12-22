@@ -765,7 +765,7 @@ def cluster_refresh_claimed_at(session) -> Optional[datetime]:
 
 
 def claim_cluster_snapshot_refresh(session, min_age: float,
-                                   claim_ttl: Optional[float] = None,
+                                   claim_ttl: float,
                                    now: Optional[datetime] = None) -> bool:
     """Claim the right to refresh the stored cluster check.
 
@@ -778,15 +778,17 @@ def claim_cluster_snapshot_refresh(session, min_age: float,
     Args:
         session: A SQLAlchemy session on the tracking database.
         min_age (float): Seconds a stored check stays fresh.
-        claim_ttl (Optional[float]): Seconds after which an unanswered claim
-            may be taken over. Defaults to ``min_age``.
+        claim_ttl (float): Seconds after which an unanswered claim may be
+            taken over. It must be longer than the check can take (the
+            check timeout plus a start margin), or a second session takes
+            over a check that is still running.
         now (Optional[datetime]): The current time (for tests).
 
     Returns:
         bool: True for the one caller that must now run the check.
     """
     moment = _utc_naive(now)
-    ttl = min_age if claim_ttl is None else claim_ttl
+    ttl = claim_ttl
     table = ClusterSnapshotCache
 
     def claim() -> bool:
@@ -861,7 +863,9 @@ def mark_cluster_snapshot_stale(session) -> None:
 
     The next claim succeeds even inside the interval, while the last answer
     stays readable. Triggers during a running refresh collapse into it (the
-    claim is not touched). Nothing happens when there is no row or table.
+    claim is not touched); the result stored at its end replaces the mark,
+    so a change that happened during the refresh is covered only by the next
+    interval. Nothing happens when there is no row or table.
 
     Args:
         session: A SQLAlchemy session on the tracking database.

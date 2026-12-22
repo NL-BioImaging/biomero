@@ -2975,6 +2975,7 @@ class SlurmClient(Connection):
         """
         versions: Dict[str, List[str]] = {}
         failure = None
+        started = timesleep.monotonic()
         try:
             with ssh_recovery.scope(self, timeout=timeout):
                 self.run_read_only('echo " "')
@@ -2993,6 +2994,9 @@ class SlurmClient(Connection):
                 logger.warning(f"Cluster check failed: "
                                f"{type(error).__name__}: {error}")
                 failure = FAILURE_OTHER
+        logger.info(f"Cluster check: {failure or 'reachable'} in "
+                    f"{timesleep.monotonic() - started:.1f}s "
+                    f"(limit {timeout}s)")
         return ClusterSnapshot(
             reachable=failure is None, failure=failure,
             versions=versions if failure is None else {},
@@ -3226,6 +3230,10 @@ class SlurmClient(Connection):
                                        sep=f" ; echo {self._OUT_SEP} ; ",
                                        **kwargs)
         except UnexpectedExit as e:
+            if ssh_recovery._missing_exit_status(e.result):
+                # A lost connection, not a failed command: let the caller
+                # tell the two apart (and retry a safe read).
+                raise
             logger.warning(e)
             result = e.result
         if result.ok:

@@ -50,7 +50,7 @@ Environment Variable Lookup Table
    * - ``BIOMERO_CLUSTER_CHECK_INTERVAL``
      - ``[SLURM] cluster_check_interval``
      - integer seconds, 5-3600
-     - How long the stored cluster check stays fresh before a new one is made, for all users together; default ``60``, always on. A change event (a saved Slurm or workflow setting, an installed or removed workflow version, a start that failed on an unreachable cluster) makes the stored check stale at once. Runtime; no Slurm Init required.
+     - How long the stored cluster check stays fresh before a new one is made, for all users together; default ``60``, always on. Runtime; no Slurm Init required.
    * - ``BIOMERO_DETACHED_WORKFLOWS``
      - not applicable
      - boolean

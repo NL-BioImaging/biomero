@@ -328,8 +328,10 @@ def scope(client: Any, heartbeat: Optional[Callable[[], None]] = None,
             during waits, such as a session keepalive.
         timeout (Optional[float]): A shorter limit in seconds for everything
             in this scope, counted from its start (for a quick health
-            check). It can only shorten the client's window; it is ignored
-            by a nested scope, which joins the outer one.
+            check). It shortens the client's window; a client without
+            recovery (window 0) gets this limit too, so that the scope is
+            still bounded. It is ignored by a nested scope, which joins the
+            outer one.
 
     Yields:
         RecoveryState: The shared state.

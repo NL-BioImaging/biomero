@@ -879,12 +879,10 @@ and it does not look up the workflow descriptors on GitHub. Two settings in
   on. All users share one stored result, and at most one session makes a new
   check per interval.
 
-A value outside its range is clamped and logged as a warning. Known changes
-(an admin saving the Slurm or workflow settings, a version installed or
-removed, a start that failed because the cluster was unreachable) mark the
-stored result as stale, so the next read makes one new check instead of
-waiting for the interval. The result is kept in the cache table
-``biomero_cluster_snapshot`` (see :doc:`developer/eventsourcing`).
+A value outside its range is clamped and logged as a warning. The result is
+kept in the cache table ``biomero_cluster_snapshot`` (see
+:doc:`developer/eventsourcing`); the web interface and the NL-BIOMERO
+administrator guide describe how it is used.
 
 .. _ssh-recovery:
 

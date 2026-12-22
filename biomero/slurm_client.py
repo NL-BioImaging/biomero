@@ -28,6 +28,7 @@ import logging
 import time as timesleep
 from string import Template
 from importlib_resources import files
+from packaging.version import InvalidVersion, Version
 import io
 import os
 import posixpath
@@ -5412,8 +5413,29 @@ class SlurmClient(Connection):
             [line.strip() for line in response.splitlines() if line.strip()]
             for response in response_list
         ]
-        response_list[0] = sorted(response_list[0], reverse=True)
+        response_list[0] = self._sort_versions_newest_first(response_list[0])
         return response_list[0], response_list[1]
+
+    @staticmethod
+    def _sort_versions_newest_first(tags: Iterable[str]) -> List[str]:
+        """Order workflow image tags so that index 0 is the one to offer
+        as the latest.
+
+        Tags that parse as versions (a leading ``v`` is allowed, e.g.
+        ``v1.10.0``) are ordered by version, newest first, so ``v1.10.0``
+        comes before ``v1.9.0``. Tags that are not versions (e.g.
+        ``latest``) follow the versions, in reverse alphabetical order,
+        so index 0 is always the newest real version when there is one.
+        """
+        versions = []
+        others = []
+        for tag in tags:
+            try:
+                versions.append((Version(tag), tag))
+            except InvalidVersion:
+                others.append(tag)
+        versions.sort(reverse=True)
+        return [tag for _, tag in versions] + sorted(others, reverse=True)
 
     def get_all_image_versions_and_data_files(self
                                               ) -> Tuple[Dict[str, List[str]],
@@ -5451,6 +5473,6 @@ class SlurmClient(Connection):
 
         for i, k in enumerate(self.slurm_model_paths):
             # Return highest version first
-            resultdict[k] = sorted(response_list[i], reverse=True)
+            resultdict[k] = self._sort_versions_newest_first(response_list[i])
 
         return resultdict, response_list[-1]

@@ -43,6 +43,14 @@ Environment Variable Lookup Table
      - ``[SLURM] ssh_recovery_timeout``
      - nonnegative integer seconds
      - Recovery window for replay-safe SSH operations; default ``900`` allows 15 minutes, including absent/empty configuration. The same code runs for every value: ``0`` means no retries. Runtime; no Slurm Init required. Submission/archive recovery requires the lock command (``slurm_lock_cmd``), ``sacct`` and durable writable HPC storage.
+   * - ``BIOMERO_CLUSTER_CHECK_TIMEOUT``
+     - ``[SLURM] cluster_check_timeout``
+     - integer seconds, 1-300
+     - How long a cluster health check waits for the cluster before it reports it as unreachable; default ``10``. Separate from ``ssh_recovery_timeout``, which a check never uses. Values outside the range are clamped (with a warning). Runtime; no Slurm Init required.
+   * - ``BIOMERO_CLUSTER_CHECK_INTERVAL``
+     - ``[SLURM] cluster_check_interval``
+     - integer seconds, 5-3600
+     - How long the stored cluster check stays fresh before a new one is made, for all users together; default ``60``, always on. Runtime; no Slurm Init required.
    * - ``BIOMERO_DETACHED_WORKFLOWS``
      - not applicable
      - boolean

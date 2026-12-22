@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 from fabric import Connection, Result
 from fabric.transfer import Result as TransferResult
 from invoke.exceptions import UnexpectedExit
-from paramiko import SSHException
+from paramiko import AuthenticationException, SSHException
 import configparser
 import re
 import requests_cache
@@ -49,20 +49,26 @@ from biomero.constants import (
     SCRIPT_UPDATE_LOCK_SUFFIX, TCP_KEEPALIVE_IDLE_SECONDS,
     TCP_KEEPALIVE_INTERVAL_SECONDS, TCP_KEEPALIVE_PROBES,
     TCP_USER_TIMEOUT_MILLISECONDS, TRANSFER_PARTIAL_SUFFIX,
-    UNPACKED_MARKER_SUFFIX)
+    UNPACKED_MARKER_SUFFIX, DEFAULT_CLUSTER_CHECK_INTERVAL,
+    DEFAULT_CLUSTER_CHECK_TIMEOUT, MAX_CLUSTER_CHECK_INTERVAL,
+    MAX_CLUSTER_CHECK_TIMEOUT, MIN_CLUSTER_CHECK_INTERVAL,
+    MIN_CLUSTER_CHECK_TIMEOUT)
 from biomero import ssh_recovery, remote_scripts
 from biomero.cluster_load import (
-    GPUS_FLAG, GRES_FLAG, PARTITION_FLAG, JobResources, flag_value,
+    FAILURE_AUTHENTICATION, FAILURE_OTHER, FAILURE_UNREACHABLE, GPUS_FLAG,
+    GRES_FLAG, PARTITION_FLAG, ClusterSnapshot, JobResources, flag_value,
     resources_from_job_params)
 from biomero.eventsourcing import (
     WorkflowTracker, NoOpWorkflowTracker, Task, WorkflowRun)
 from biomero.schema_parsers import DescriptorParserFactory
 from biomero.views import JobAccounting, JobProgress, WorkflowAnalytics, WorkflowProgress
-from biomero.database import EngineManager, EngineHolder, JobProgressView, JobView, TaskExecution, WorkflowProgressView
+from biomero.database import EngineManager, EngineHolder, JobProgressView, JobView, TaskExecution, WorkflowProgressView, mark_cluster_snapshot_stale
 from eventsourcing.system import System, SingleThreadedRunner
 from eventsourcing.persistence import IntegrityError as ESIntegrityError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.sql import text
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
@@ -139,6 +145,20 @@ class SshSettings(NamedTuple):
     host: str
     ssh_recovery_timeout: int
     inline_ssh_env: bool
+
+
+class ClusterCheckSettings(NamedTuple):
+    """Cluster check settings read from the ``[SLURM]`` configuration.
+
+    Attributes:
+        timeout (int): Seconds a check may wait for the cluster before it
+            reports it as unreachable.
+        interval (int): Seconds a stored check stays fresh before a new one
+            is made.
+    """
+
+    timeout: int
+    interval: int
 
 
 class RemoteShallowerSettings(NamedTuple):
@@ -557,6 +577,10 @@ class SlurmClient(Connection):
         ("SLURM", "slurm_lock_cmd"): [slurm_env.BIOMERO_SLURM_LOCK_CMD],
         ("SLURM", "ssh_recovery_timeout"): [
             slurm_env.BIOMERO_SSH_RECOVERY_TIMEOUT],
+        ("SLURM", "cluster_check_timeout"): [
+            slurm_env.BIOMERO_CLUSTER_CHECK_TIMEOUT],
+        ("SLURM", "cluster_check_interval"): [
+            slurm_env.BIOMERO_CLUSTER_CHECK_INTERVAL],
         ("SLURM", "remote_shallow_zarr"): [
             slurm_env.BIOMERO_REMOTE_SHALLOW_ZARR],
         ("SLURM", "remote_shallower_workers"): [
@@ -873,7 +897,8 @@ class SlurmClient(Connection):
                  job_status_retry_seconds: float =
                  DEFAULT_JOB_STATUS_RETRY_SECONDS,
                  ssh_recovery_timeout: int = DEFAULT_SSH_RECOVERY_TIMEOUT,
-                 slurm_lock_cmd: str = DEFAULT_SLURM_LOCK_CMD):
+                 slurm_lock_cmd: str = DEFAULT_SLURM_LOCK_CMD,
+                 resolve_workflow_images: bool = True):
         """
         Initializes a new instance of the SlurmClient class.
 
@@ -896,6 +921,12 @@ class SlurmClient(Connection):
                 are filled in, and the script is appended. Defaults to
                 ``flock -w {wait_seconds} -E {busy_exit_code} {lock_file}``.
                 Overridable via ``BIOMERO_SLURM_LOCK_CMD``.
+            resolve_workflow_images (bool, optional): Whether to look up the
+                container image of each configured workflow (a request to
+                GitHub per workflow, see ``init_workflows``). Set False for a
+                client that only talks to the cluster, such as the cluster
+                check; ``slurm_model_images`` then stays as given.
+                Defaults to True.
             host (str, optional): The hostname or IP address of the remote 
                 server. Defaults to `_DEFAULT_HOST`.
             user (str, optional): The username to use when connecting to 
@@ -1179,7 +1210,11 @@ class SlurmClient(Connection):
             db_path="github_cache", use_temp=True)
         self.get_or_create_github_session()
 
-        self.init_workflows()
+        if resolve_workflow_images:
+            self.init_workflows()
+        else:
+            self.slurm_model_images = slurm_model_images or {}
+            self.slurm_model_repos = slurm_model_repos or {}
 
         if not config_only:
             self.validate(validate_slurm_setup=init_slurm)
@@ -2273,6 +2308,141 @@ class SlurmClient(Connection):
         )
 
     @classmethod
+    def _cluster_check_setting(cls, configs: configparser.ConfigParser,
+                               option: str, default: int, minimum: int,
+                               maximum: int) -> int:
+        """Read one cluster check setting and keep it within its range.
+
+        Args:
+            configs (configparser.ConfigParser): The loaded configuration.
+            option (str): The ``[SLURM]`` option name.
+            default (int): The value when the option is missing or invalid.
+            minimum (int): The lowest allowed value.
+            maximum (int): The highest allowed value.
+
+        Returns:
+            int: The value, clamped to the range (with a warning).
+        """
+        value = cls._get_config_value(
+            configs,
+            section="SLURM",
+            option=option,
+            default=default,
+            env_vars=cls._CONFIG_ENV_VARS[("SLURM", option)],
+            value_type=int,
+        )
+        clamped = max(minimum, min(maximum, value))
+        if clamped != value:
+            logger.warning(
+                f"Config option SLURM.{option} is {value}, outside "
+                f"{minimum}-{maximum}; using {clamped}")
+        return clamped
+
+    @classmethod
+    def read_cluster_check_settings(
+            cls, configfile: str = '') -> ClusterCheckSettings:
+        """Read the cluster check settings without building a client.
+
+        For callers that must not touch the cluster or GitHub, such as the
+        status endpoint of the web plugin.
+
+        Args:
+            configfile (str): The path to your configuration file. Optional.
+
+        Returns:
+            ClusterCheckSettings: ``cluster_check_timeout`` and
+                ``cluster_check_interval`` from ``[SLURM]``, each overridable
+                by its environment variable, and kept within its range.
+        """
+        configs = cls.load_config(configfile)
+        return ClusterCheckSettings(
+            timeout=cls._cluster_check_setting(
+                configs, "cluster_check_timeout",
+                DEFAULT_CLUSTER_CHECK_TIMEOUT,
+                MIN_CLUSTER_CHECK_TIMEOUT, MAX_CLUSTER_CHECK_TIMEOUT),
+            interval=cls._cluster_check_setting(
+                configs, "cluster_check_interval",
+                DEFAULT_CLUSTER_CHECK_INTERVAL,
+                MIN_CLUSTER_CHECK_INTERVAL, MAX_CLUSTER_CHECK_INTERVAL))
+
+    @classmethod
+    def _tracking_database_url(
+            cls, configs: configparser.ConfigParser) -> Optional[str]:
+        """Resolve the tracking database URL from loaded configuration.
+
+        The ``SQLALCHEMY_URL`` environment variable wins over ``[ANALYTICS]
+        sqlalchemy_url``, and also works without an ``ANALYTICS`` section.
+        """
+        return cls._get_config_value(
+            configs,
+            section='ANALYTICS',
+            option='sqlalchemy_url',
+            default=None,
+            env_vars=cls._CONFIG_ENV_VARS[('ANALYTICS', 'sqlalchemy_url')],
+            empty_is_none=True,
+        )
+
+    @classmethod
+    def read_tracking_database_url(cls, configfile: str = '') -> Optional[str]:
+        """Read the tracking database URL without building a client.
+
+        Uses the precedence of ``from_config()``: the ``SQLALCHEMY_URL``
+        environment variable, then ``[ANALYTICS] sqlalchemy_url``. For callers
+        that only need the tracking database, such as scripts and the web
+        plugin, which should not each re-implement this.
+
+        Args:
+            configfile (str): The path to your configuration file. Optional.
+
+        Returns:
+            Optional[str]: The URL, or None when none is configured.
+        """
+        return cls._tracking_database_url(cls.load_config(configfile))
+
+    @classmethod
+    def mark_cluster_check_stale(
+            cls, reason: str, configfile: str = '') -> bool:
+        """Mark the stored cluster check stale after a change event.
+
+        The next status read then starts one new check instead of waiting
+        for ``cluster_check_interval`` (see ``mark_cluster_snapshot_stale``).
+        Best effort: it never raises, so a caller's own work is never failed
+        by it. It logs at debug level and does nothing when no tracking
+        database is configured, and warns when the database cannot be used.
+        It uses its own connection, so it is safe to call while a client is
+        open.
+
+        Args:
+            reason (str): What changed, for the log.
+            configfile (str): The path to your configuration file. Optional.
+
+        Returns:
+            bool: True when the check was marked, False when it was not
+                (nothing configured, or an error).
+        """
+        try:
+            url = cls.read_tracking_database_url(configfile)
+            if not url:
+                logger.debug(
+                    "No tracking database configured; not marking the "
+                    f"cluster check stale ({reason})")
+                return False
+            # Its own short-lived engine and session: the shared scoped
+            # session of an open client must not be committed or removed.
+            engine = create_engine(url, pool_pre_ping=True)
+            try:
+                with sessionmaker(bind=engine)() as session:
+                    mark_cluster_snapshot_stale(session)
+            finally:
+                engine.dispose()
+            logger.info(f"Marked the stored cluster check stale: {reason}")
+            return True
+        except Exception as error:
+            logger.warning(f"Could not mark the cluster check stale "
+                           f"({reason}): {error!r}")
+            return False
+
+    @classmethod
     def _parse_remote_shallower_config(
             cls, configs: configparser.ConfigParser
             ) -> RemoteShallowerSettings:
@@ -2336,7 +2506,8 @@ class SlurmClient(Connection):
     @classmethod
     def from_config(cls, configfile: str = '',
                     init_slurm: bool = False,
-                    config_only: bool = False) -> 'SlurmClient':
+                    config_only: bool = False,
+                    resolve_workflow_images: bool = True) -> 'SlurmClient':
         """Creates a new SlurmClient object using the parameters read from a
         configuration file (.ini).
 
@@ -2359,6 +2530,10 @@ class SlurmClient(Connection):
             configfile (str): The path to your configuration file. Optional.
             init_slurm (bool): Initiate / validate slurm setup. Optional
                 Might take some time the first time with downloading, etc.
+            config_only (bool): Skip validation and analytics setup.
+            resolve_workflow_images (bool): Look up the image of each
+                workflow on GitHub (default). False skips that, for a client
+                that only talks to the cluster.
 
         Returns:
             SlurmClient: A new SlurmClient object.
@@ -2688,13 +2863,7 @@ class SlurmClient(Connection):
         enable_workflow_analytics = analytics_flags["enable_workflow_analytics"]
         # Resolved here: the SQLALCHEMY_URL environment variable wins over the
         # ini value, and also works without an ANALYTICS section.
-        sqlalchemy_url = cls._get_config_value(
-            configs,
-            section='ANALYTICS',
-            option='sqlalchemy_url',
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[('ANALYTICS', 'sqlalchemy_url')],
-        )
+        sqlalchemy_url = cls._tracking_database_url(configs)
 
         # Create the SlurmClient object with the parameters read from
         # the config file
@@ -2753,7 +2922,8 @@ class SlurmClient(Connection):
                    apptainer_cachedir=apptainer_cachedir,
                    slurm_zip_cmd=slurm_zip_cmd,
                    analytics_rebuild_start_time=analytics_rebuild_start_time,
-                   analytics_rebuild_days_ago=analytics_rebuild_days_ago)
+                   analytics_rebuild_days_ago=analytics_rebuild_days_ago,
+                   resolve_workflow_images=resolve_workflow_images)
 
     def cleanup_tmp_files(self,
                           slurm_job_id: str,
@@ -2848,6 +3018,69 @@ class SlurmClient(Connection):
                 logger.error(e)
                 return False
         return connected
+
+    @ssh_recovery.read_only
+    def _read_workflow_versions(self, **kwargs) -> Dict[str, List[str]]:
+        """Read the installed versions of every configured workflow.
+
+        One short read, bounded and repeated like ``run_read_only``.
+
+        Returns:
+            Dict[str, List[str]]: The versions per workflow, newest first.
+        """
+        versions, _ = self.get_all_image_versions_and_data_files(**kwargs)
+        return versions
+
+    def check_cluster(self, timeout: float) -> ClusterSnapshot:
+        """Check whether the cluster answers, and what is installed.
+
+        A lightweight health check for the status of the web plugin. It
+        connects, runs ``echo`` and lists the installed versions of every
+        configured workflow, all within ``timeout`` seconds from the start;
+        it does not use ``ssh_recovery_timeout``. It never raises for the
+        cluster: an unreachable cluster, a failed login or a failing command
+        is the result. The details go to the log, not into the result.
+
+        Build the client for this with
+        ``from_config(config_only=True, resolve_workflow_images=False)``.
+
+        Args:
+            timeout (float): Seconds the whole check may take.
+
+        Returns:
+            ClusterSnapshot: ``reachable`` only when the cluster answered and
+                the versions could be read. Otherwise ``failure`` is
+                ``unreachable`` (also when the time ran out),
+                ``authentication`` or ``other``.
+        """
+        versions: Dict[str, List[str]] = {}
+        failure = None
+        started = timesleep.monotonic()
+        try:
+            with ssh_recovery.scope(self, timeout=timeout):
+                self.run_read_only('echo " "')
+                versions = self._read_workflow_versions()
+        except AuthenticationException as error:
+            logger.warning(f"Cluster check: authentication failed: {error}")
+            failure = FAILURE_AUTHENTICATION
+        except Exception as error:
+            if (isinstance(error, (ssh_recovery.SSHRecoveryTimeout,
+                                   ssh_recovery.ReadOnlyCommandTimeout))
+                    or ssh_recovery.is_transient(error)):
+                logger.warning(f"Cluster check: no answer in {timeout}s: "
+                               f"{type(error).__name__}: {error}")
+                failure = FAILURE_UNREACHABLE
+            else:
+                logger.warning(f"Cluster check failed: "
+                               f"{type(error).__name__}: {error}")
+                failure = FAILURE_OTHER
+        logger.info(f"Cluster check: {failure or 'reachable'} in "
+                    f"{timesleep.monotonic() - started:.1f}s "
+                    f"(limit {timeout}s)")
+        return ClusterSnapshot(
+            reachable=failure is None, failure=failure,
+            versions=versions if failure is None else {},
+            checked_at=datetime.now(timezone.utc))
 
     def get_recent_log_command(self, log_file: str, n: int = 10) -> str:
         """
@@ -3048,8 +3281,8 @@ class SlurmClient(Connection):
 
     def run_commands_split_out(self,
                                cmdlist: List[str],
-                               env: Optional[Dict[str, str]] = None
-                               ) -> List[str]:
+                               env: Optional[Dict[str, str]] = None,
+                               **kwargs) -> List[str]:
         """Run a list of shell commands consecutively and split the output
         of each command.
 
@@ -3063,6 +3296,8 @@ class SlurmClient(Connection):
             cmdlist (List[str]): A list of shell commands to run.
             env (Dict[str, str], optional): Optional environment variables 
                 to set when running the command. Defaults to None.
+            **kwargs: Passed on to ``run_commands`` (for example
+                ``timeout``).
 
         Returns:
             List[str]:
@@ -3076,8 +3311,13 @@ class SlurmClient(Connection):
         try:
             result = self.run_commands(cmdlist=cmdlist,
                                        env=env,
-                                       sep=f" ; echo {self._OUT_SEP} ; ")
+                                       sep=f" ; echo {self._OUT_SEP} ; ",
+                                       **kwargs)
         except UnexpectedExit as e:
+            if ssh_recovery._missing_exit_status(e.result):
+                # A lost connection, not a failed command: let the caller
+                # tell the two apart (and retry a safe read).
+                raise
             logger.warning(e)
             result = e.result
         if result.ok:
@@ -5521,11 +5761,14 @@ class SlurmClient(Connection):
         versions.sort(reverse=True)
         return [tag for _, tag in versions] + sorted(others, reverse=True)
 
-    def get_all_image_versions_and_data_files(self
+    def get_all_image_versions_and_data_files(self, **kwargs
                                               ) -> Tuple[Dict[str, List[str]],
                                                          List[str]]:
         """Retrieve all available image versions and data files from
         the Slurm cluster.
+
+        Args:
+            **kwargs: Passed on to the command run (for example ``timeout``).
 
         Returns:
            Tuple[Dict[str, List[str]], List[str]]:
@@ -5547,7 +5790,7 @@ class SlurmClient(Connection):
             slurm_data_path=self.slurm_data_path))
 
         # Split responses per command
-        response_list = self.run_commands_split_out(cmdlist)
+        response_list = self.run_commands_split_out(cmdlist, **kwargs)
 
         # Split lines further into sublists
         response_list = [

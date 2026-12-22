@@ -62,7 +62,7 @@ from biomero.eventsourcing import (
     WorkflowTracker, NoOpWorkflowTracker, Task, WorkflowRun)
 from biomero.schema_parsers import DescriptorParserFactory
 from biomero.views import JobAccounting, JobProgress, WorkflowAnalytics, WorkflowProgress
-from biomero.database import EngineManager, EngineHolder, JobProgressView, JobView, TaskExecution, WorkflowProgressView
+from biomero.database import EngineManager, EngineHolder, JobProgressView, JobView, TaskExecution, WorkflowProgressView, mark_cluster_snapshot_stale
 from eventsourcing.system import System, SingleThreadedRunner
 from eventsourcing.persistence import IntegrityError as ESIntegrityError
 from sqlalchemy.exc import IntegrityError
@@ -2357,6 +2357,79 @@ class SlurmClient(Connection):
                 MIN_CLUSTER_CHECK_INTERVAL, MAX_CLUSTER_CHECK_INTERVAL))
 
     @classmethod
+    def _tracking_database_url(
+            cls, configs: configparser.ConfigParser) -> Optional[str]:
+        """Resolve the tracking database URL from loaded configuration.
+
+        The ``SQLALCHEMY_URL`` environment variable wins over ``[ANALYTICS]
+        sqlalchemy_url``, and also works without an ``ANALYTICS`` section.
+        """
+        return cls._get_config_value(
+            configs,
+            section='ANALYTICS',
+            option='sqlalchemy_url',
+            default=None,
+            env_vars=cls._CONFIG_ENV_VARS[('ANALYTICS', 'sqlalchemy_url')],
+            empty_is_none=True,
+        )
+
+    @classmethod
+    def read_tracking_database_url(cls, configfile: str = '') -> Optional[str]:
+        """Read the tracking database URL without building a client.
+
+        Uses the precedence of ``from_config()``: the ``SQLALCHEMY_URL``
+        environment variable, then ``[ANALYTICS] sqlalchemy_url``. For callers
+        that only need the tracking database, such as scripts and the web
+        plugin, which should not each re-implement this.
+
+        Args:
+            configfile (str): The path to your configuration file. Optional.
+
+        Returns:
+            Optional[str]: The URL, or None when none is configured.
+        """
+        return cls._tracking_database_url(cls.load_config(configfile))
+
+    @classmethod
+    def mark_cluster_check_stale(
+            cls, reason: str, configfile: str = '') -> bool:
+        """Mark the stored cluster check stale after a change event.
+
+        The next status read then starts one new check instead of waiting
+        for ``cluster_check_interval`` (see ``mark_cluster_snapshot_stale``).
+        Best effort: it never raises, so a caller's own work is never failed
+        by it. It logs at debug level and does nothing when no tracking
+        database is configured, and warns when the database cannot be used.
+
+        Args:
+            reason (str): What changed, for the log.
+            configfile (str): The path to your configuration file. Optional.
+
+        Returns:
+            bool: True when the check was marked, False when it was not
+                (nothing configured, or an error).
+        """
+        try:
+            url = cls.read_tracking_database_url(configfile)
+            if not url:
+                logger.debug(
+                    "No tracking database configured; not marking the "
+                    f"cluster check stale ({reason})")
+                return False
+            holder = EngineHolder()
+            EngineManager.acquire(holder, sqlalchemy_url=url)
+            try:
+                mark_cluster_snapshot_stale(EngineManager.get_session())
+            finally:
+                EngineManager.release(holder)
+            logger.info(f"Marked the stored cluster check stale: {reason}")
+            return True
+        except Exception as error:
+            logger.warning(f"Could not mark the cluster check stale "
+                           f"({reason}): {error!r}")
+            return False
+
+    @classmethod
     def _parse_remote_shallower_config(
             cls, configs: configparser.ConfigParser
             ) -> RemoteShallowerSettings:
@@ -2777,13 +2850,7 @@ class SlurmClient(Connection):
         enable_workflow_analytics = analytics_flags["enable_workflow_analytics"]
         # Resolved here: the SQLALCHEMY_URL environment variable wins over the
         # ini value, and also works without an ANALYTICS section.
-        sqlalchemy_url = cls._get_config_value(
-            configs,
-            section='ANALYTICS',
-            option='sqlalchemy_url',
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[('ANALYTICS', 'sqlalchemy_url')],
-        )
+        sqlalchemy_url = cls._tracking_database_url(configs)
 
         # Create the SlurmClient object with the parameters read from
         # the config file

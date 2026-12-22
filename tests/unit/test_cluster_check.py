@@ -534,3 +534,132 @@ def test_from_config_default_resolves_workflow_images():
     parameter = inspect_module.signature(
         SlurmClient.from_config).parameters['resolve_workflow_images']
     assert parameter.default is True
+
+
+# --- Tracking database URL and the best-effort stale mark --------------------
+
+def _analytics_config(url):
+    import configparser
+    configs = configparser.ConfigParser()
+    configs.add_section("ANALYTICS")
+    if url is not None:
+        configs.set("ANALYTICS", "sqlalchemy_url", url)
+    return configs
+
+
+def _read_url(configs):
+    with patch.object(SlurmClient, "load_config", return_value=configs):
+        return SlurmClient.read_tracking_database_url()
+
+
+def test_tracking_url_comes_from_the_ini(monkeypatch):
+    monkeypatch.delenv(slurm_env.SQLALCHEMY_URL, raising=False)
+
+    assert _read_url(_analytics_config("sqlite:///ini.db")) == \
+        "sqlite:///ini.db"
+
+
+def test_tracking_url_environment_wins_over_the_ini(monkeypatch):
+    monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, "sqlite:///env.db")
+
+    assert _read_url(_analytics_config("sqlite:///ini.db")) == \
+        "sqlite:///env.db"
+
+
+def test_tracking_url_environment_works_without_the_section(monkeypatch):
+    import configparser
+    monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, "sqlite:///env.db")
+
+    assert _read_url(configparser.ConfigParser()) == "sqlite:///env.db"
+
+
+def test_tracking_url_empty_environment_falls_back_to_the_ini(monkeypatch):
+    monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, "")
+
+    assert _read_url(_analytics_config("sqlite:///ini.db")) == \
+        "sqlite:///ini.db"
+
+
+@pytest.mark.parametrize("ini_value", [None, ""])
+def test_tracking_url_none_when_not_configured(monkeypatch, ini_value):
+    monkeypatch.delenv(slurm_env.SQLALCHEMY_URL, raising=False)
+
+    assert _read_url(_analytics_config(ini_value)) is None
+
+
+def test_from_config_uses_the_same_url_precedence(monkeypatch):
+    monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, "sqlite:///env.db")
+    configs = _analytics_config("sqlite:///ini.db")
+    with patch.object(SlurmClient, "_tracking_database_url",
+                      wraps=SlurmClient._tracking_database_url) as resolver, \
+            patch.object(SlurmClient, "load_config", return_value=configs), \
+            patch.object(SlurmClient, "__init__", return_value=None) as init:
+        SlurmClient.from_config(
+            init_slurm=False, config_only=True,
+            resolve_workflow_images=False)
+
+    resolver.assert_called_once_with(configs)
+    assert init.call_args.kwargs["sqlalchemy_url"] == "sqlite:///env.db"
+
+
+def test_mark_stale_marks_the_stored_check(tmp_path, monkeypatch):
+    url = f"sqlite:///{(tmp_path / 'mark.sqlite').as_posix()}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    with factory() as session:
+        store_cluster_snapshot(session, _snapshot(), now=NOW)
+    monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, url)
+
+    with patch.object(SlurmClient, "load_config",
+                      return_value=_analytics_config(None)):
+        assert SlurmClient.mark_cluster_check_stale("settings saved") is True
+
+    with factory() as session:
+        row = session.query(ClusterSnapshotCache).one()
+        assert row.checked_at is None
+    engine.dispose()
+
+
+def test_mark_stale_without_a_database_url_logs_at_debug(
+        monkeypatch, caplog):
+    monkeypatch.delenv(slurm_env.SQLALCHEMY_URL, raising=False)
+
+    with patch.object(SlurmClient, "load_config",
+                      return_value=_analytics_config(None)), \
+            patch("biomero.slurm_client.EngineManager") as manager, \
+            caplog.at_level(logging.DEBUG, logger="biomero.slurm_client"):
+        assert SlurmClient.mark_cluster_check_stale("x") is False
+
+    manager.acquire.assert_not_called()
+    assert [r.levelno for r in caplog.records
+            if "stale" in r.getMessage()] == [logging.DEBUG]
+
+
+def test_mark_stale_never_raises(monkeypatch, caplog):
+    monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, "sqlite:///x.db")
+
+    with patch.object(SlurmClient, "load_config",
+                      return_value=_analytics_config(None)), \
+            patch("biomero.slurm_client.EngineManager") as manager:
+        manager.acquire.side_effect = RuntimeError("database down")
+        assert SlurmClient.mark_cluster_check_stale("x") is False
+
+
+def test_mark_stale_never_raises_when_config_cannot_be_read():
+    with patch.object(SlurmClient, "load_config",
+                      side_effect=OSError("unreadable")):
+        assert SlurmClient.mark_cluster_check_stale("x") is False
+
+
+def test_mark_stale_releases_the_engine_on_failure(monkeypatch):
+    monkeypatch.setenv(slurm_env.SQLALCHEMY_URL, "sqlite:///x.db")
+
+    with patch.object(SlurmClient, "load_config",
+                      return_value=_analytics_config(None)), \
+            patch("biomero.slurm_client.EngineManager") as manager, \
+            patch("biomero.slurm_client.mark_cluster_snapshot_stale",
+                  side_effect=RuntimeError("boom")):
+        assert SlurmClient.mark_cluster_check_stale("x") is False
+
+    manager.release.assert_called_once()

@@ -8,14 +8,21 @@ import logging
 import json
 import shutil
 import subprocess
+import tempfile
+import hashlib
+from datetime import timedelta
 from uuid import uuid4
 from uuid import UUID
 from biomero.slurm_client import (
     SlurmClient, SlurmJob, DEFAULT_JOB_STATUS_ATTEMPTS,
     DEFAULT_JOB_STATUS_RETRY_SECONDS,
     IMAGE_PULL_STATUS_RETENTION_DAYS, GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS,
-    GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS
+    GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS, GITHUB_MAX_RETRIES,
+    GITHUB_REQUEST_TIMEOUT_SECONDS
 )
+# Seconds a cached descriptor stays fresh: a version ref, and any other ref.
+DESCRIPTOR_LIFETIME_VERSIONED = 7 * 24 * 3600
+DESCRIPTOR_LIFETIME_UNVERSIONED = 300
 from requests import Response
 from requests.adapters import BaseAdapter
 from urllib3 import HTTPResponse
@@ -25,6 +32,12 @@ from biomero.database import EngineManager, TaskExecution, JobProgressView, JobV
 from biomero.schema_parsers import DescriptorParserFactory
 import pytest
 import mock
+import requests
+import requests_cache
+import requests_cache.backends.sqlite
+import requests_cache.models.response
+import requests_cache.policy.actions
+import requests_cache.policy.expiration
 from mock import patch, MagicMock
 from paramiko import SSHException
 import os
@@ -1173,11 +1186,14 @@ def test_descriptor_from_github(slurm_client):
             descriptor = slurm_client.generic_descriptor_from_github(workflow)
 
             # THEN
-            mock_get.assert_called_with(expected_raw_url)
+            mock_get.assert_called_with(
+                expected_raw_url, timeout=GITHUB_REQUEST_TIMEOUT_SECONDS,
+                expire_after=DESCRIPTOR_LIFETIME_UNVERSIONED)
             mock_parse.assert_called_once_with(raw_descriptor, name=workflow)
             assert descriptor == expected_descriptor
 
-            # WHEN & THEN
+            # WHEN & THEN (a later read is not served from the memo)
+            slurm_client._github.memo.clear()
             mock_get.return_value.ok = False
             with pytest.raises(ValueError, match="No descriptor file found for repository"):
                 slurm_client.generic_descriptor_from_github(workflow)
@@ -3092,7 +3108,9 @@ def test_init_workflows_force_update(_mock_Connection_put,
     # THEN
     mock_CachedSession.assert_called()
     github_session.get.assert_called_with(
-        wf_repo+"/raw/master/descriptor.json")
+        wf_repo+"/raw/master/descriptor.json",
+        timeout=GITHUB_REQUEST_TIMEOUT_SECONDS,
+        expire_after=DESCRIPTOR_LIFETIME_UNVERSIONED)
     assert slurm_client.slurm_model_images[wf_name] == wf_image
 
 
@@ -5047,7 +5065,9 @@ def test_parse_descriptor_direct_config_yaml_skips_auto_discovery(
 
     # Must call session.get exactly once with the raw URL for config.yaml
     session.get.assert_called_once_with(
-        "https://github.com/org/repo/raw/v0.0.3/config.yaml"
+        "https://github.com/org/repo/raw/v0.0.3/config.yaml",
+        timeout=GITHUB_REQUEST_TIMEOUT_SECONDS,
+        expire_after=DESCRIPTOR_LIFETIME_VERSIONED
     )
     assert result == {"schema-version": "bilayers-0.1"}
 
@@ -5071,7 +5091,9 @@ def test_parse_descriptor_direct_subpath_url_uses_full_path(
 
     # Must fetch the nested path, not the root descriptor.json
     session.get.assert_called_once_with(
-        "https://github.com/org/repo/raw/v0.0.3/schemas/descriptor.json"
+        "https://github.com/org/repo/raw/v0.0.3/schemas/descriptor.json",
+        timeout=GITHUB_REQUEST_TIMEOUT_SECONDS,
+        expire_after=DESCRIPTOR_LIFETIME_VERSIONED
     )
 
 
@@ -5954,42 +5976,481 @@ def test_config_files_are_logged_at_info_only_the_first_time(
 
 
 class _FakeGitHubAdapter(BaseAdapter):
-    """Answers every request with the given headers, without a network."""
+    """Answers GitHub requests without a network, and counts them.
 
-    def __init__(self, headers):
+    Without ``routes`` every URL answers 200 with the given headers. With
+    ``routes`` (URL -> ``(status, headers)``, an exception to raise, or a
+    callable returning either) an unknown URL answers 404, as GitHub does for
+    a missing file: with ``Cache-Control: no-cache``. A 200 route carries an
+    ETag and ``max-age=300`` as GitHub does, and answers 304 to a matching
+    ``If-None-Match``.
+    """
+
+    def __init__(self, headers=None, routes=None):
         super().__init__()
-        self.headers = headers
+        self.headers = headers or {}
+        self.routes = routes
+        self.requests = []
+
+    def _answer(self, request):
+        if self.routes is None:
+            return 200, dict(self.headers)
+        spec = self.routes.get(request.url)
+        if callable(spec):
+            spec = spec()
+        if isinstance(spec, Exception):
+            raise spec
+        if spec is None:
+            return 404, {"Cache-Control": "no-cache"}
+        status, headers = spec
+        headers = dict(headers)
+        if status == 200:
+            headers.setdefault("ETag", '"%s"' % hashlib.md5(
+                request.url.encode()).hexdigest())
+            headers.setdefault("Cache-Control", "max-age=300")
+            if request.headers.get("If-None-Match") == headers["ETag"]:
+                status = 304
+        return status, headers
 
     def send(self, request, **kwargs):
+        self.requests.append(request)
+        status, headers = self._answer(request)
         response = Response()
-        response.status_code = 200
+        response.status_code = status
         response.url = request.url
         response.request = request
-        response.headers.update(self.headers)
+        response.headers.update(headers)
         response.raw = HTTPResponse(
-            body=io.BytesIO(b"{}"), status=200, headers=self.headers,
-            preload_content=False)
+            body=io.BytesIO(b"" if status == 304 else b"{}"), status=status,
+            headers=headers, preload_content=False)
         return response
 
     def close(self):
         pass
 
 
-@pytest.mark.parametrize("path,headers,expected_seconds", [
-    ("o/r/tree/v1.0", {}, GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS),
-    ("o/r/tree/master", {}, GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS),
-    # A max-age sent by GitHub wins over the fallback.
-    ("o/r/tree/v1.0", {"Cache-Control": "max-age=300"}, 300),
+@pytest.fixture(autouse=True)
+def system_temp(tmp_path_factory, monkeypatch):
+    """Keep the descriptor cache of every test out of the real temp directory."""
+    directory = tmp_path_factory.mktemp("system-temp")
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(directory))
+    monkeypatch.setattr(requests_cache.backends.sqlite, "gettempdir",
+                        lambda: str(directory))
+    return directory
+
+
+@pytest.fixture
+def cache_clock(monkeypatch):
+    """Move the clock of requests-cache; call it with the seconds to add."""
+    offset = [0]
+    real_now = requests_cache.policy.expiration.utcnow
+
+    def now():
+        return real_now() + timedelta(seconds=offset[0])
+
+    for module in (requests_cache.models.response,
+                   requests_cache.policy.actions,
+                   requests_cache.policy.expiration):
+        monkeypatch.setattr(module, "utcnow", now)
+
+    def advance(seconds):
+        offset[0] += seconds
+    return advance
+
+
+@pytest.fixture
+def descriptor_parser():
+    """Parse every descriptor to a minimal one, whatever the file holds."""
+    parsed = SimpleNamespace(model_dump=lambda by_alias=True: {
+        "container-image": {"image": "img"}, "inputs": []})
+    with patch('biomero.slurm_client.DescriptorParserFactory.parse_descriptor',
+               return_value=parsed):
+        yield
+
+
+GH = "https://github.com"
+
+
+def _raw(repo, ref, filename):
+    return f"{GH}/{repo}/raw/{ref}/{filename}"
+
+
+def _github_client(monkeypatch, adapter, repos=None):
+    """A client whose GitHub sessions talk to ``adapter``."""
+    monkeypatch.setattr("biomero.slurm_client.HTTPAdapter",
+                        lambda **kwargs: adapter)
+    return SlurmClient(config_only=True, slurm_model_repos=repos)
+
+
+def _forget_memo(client):
+    state = getattr(client, "_github", None)
+    if state:
+        state.memo.clear()
+
+
+def _one_start(monkeypatch, adapter, repos):
+    """One workflow start: a new client, then the three passes of the parse
+    job over every workflow, each pass without the in-process memo. Returns
+    the number of HTTP requests of each pass."""
+    counts = []
+    before = len(adapter.requests)
+    client = _github_client(monkeypatch, adapter, repos)
+    counts.append(len(adapter.requests) - before)
+    for read in (client.get_workflow_parameters,
+                 client.generic_descriptor_from_github):
+        _forget_memo(client)
+        before = len(adapter.requests)
+        for workflow in repos:
+            read(workflow)
+        counts.append(len(adapter.requests) - before)
+    return counts
+
+
+# Four repositories as in the field: a json descriptor, a yaml one, a
+# config.yaml one, and a repository that moved (301); plus a branch ref.
+_START_REPOS = {
+    "wf_json": f"{GH}/o/json/tree/v1.0.0",
+    "wf_yaml": f"{GH}/o/yaml/tree/v1.0.0",
+    "wf_cfg": f"{GH}/o/cfg/tree/1.0.0",
+    "wf_moved": f"{GH}/o/moved/tree/v1.1.0",
+    "wf_branch": f"{GH}/o/branch/tree/validation",
+}
+_START_ROUTES = {
+    _raw("o/json", "v1.0.0", "descriptor.json"): (200, {}),
+    _raw("o/yaml", "v1.0.0", "descriptor.yaml"): (200, {}),
+    _raw("o/cfg", "1.0.0", "config.yaml"): (200, {}),
+    _raw("o/moved", "v1.1.0", "descriptor.json"):
+        (301, {"Location": _raw("o/moved2", "v1.1.0", "descriptor.json")}),
+    _raw("o/moved", "v1.1.0", "descriptor.yaml"):
+        (301, {"Location": _raw("o/moved2", "v1.1.0", "descriptor.yaml")}),
+    _raw("o/moved2", "v1.1.0", "descriptor.yaml"): (200, {}),
+    _raw("o/branch", "validation", "descriptor.yaml"): (200, {}),
+}
+# Requests of a cold start: json 1, yaml 2, config 3, moved 2 + 2, branch 2.
+_COLD_REQUESTS = 12
+
+
+def test_a_start_reads_github_only_once_and_the_next_start_not_at_all(
+        monkeypatch, descriptor_parser):
+    adapter = _FakeGitHubAdapter(routes=_START_ROUTES)
+
+    first = _one_start(monkeypatch, adapter, _START_REPOS)
+    second = _one_start(monkeypatch, adapter, _START_REPOS)
+
+    assert first == [_COLD_REQUESTS, 0, 0]
+    assert second == [0, 0, 0]
+
+
+def test_after_six_minutes_only_branch_refs_are_checked_again(
+        monkeypatch, descriptor_parser, cache_clock):
+    adapter = _FakeGitHubAdapter(routes=_START_ROUTES)
+    _one_start(monkeypatch, adapter, _START_REPOS)
+    cache_clock(6 * 60)
+    start = len(adapter.requests)
+
+    counts = _one_start(monkeypatch, adapter, _START_REPOS)
+
+    # The branch repository probes json (404) and revalidates yaml (304).
+    sent = adapter.requests[start:]
+    assert {r.url for r in sent} == {
+        _raw("o/branch", "validation", "descriptor.json"),
+        _raw("o/branch", "validation", "descriptor.yaml")}
+    assert [r.url for r in sent if r.headers.get("If-None-Match")] == [
+        _raw("o/branch", "validation", "descriptor.yaml")]
+    assert counts == [2, 0, 0]
+
+
+def test_after_eight_days_version_refs_are_checked_and_renewed(
+        monkeypatch, descriptor_parser, cache_clock):
+    adapter = _FakeGitHubAdapter(routes=_START_ROUTES)
+    _one_start(monkeypatch, adapter, _START_REPOS)
+    cache_clock(8 * 24 * 3600)
+    start = len(adapter.requests)
+
+    first = _one_start(monkeypatch, adapter, _START_REPOS)
+
+    assert first == [_COLD_REQUESTS, 0, 0]
+    conditional = {r.url for r in adapter.requests[start:]
+                   if r.headers.get("If-None-Match")}
+    assert _raw("o/json", "v1.0.0", "descriptor.json") in conditional
+    assert _raw("o/cfg", "1.0.0", "config.yaml") in conditional
+    # Renewed for a new lifetime.
+    cache_clock(6 * 24 * 3600)
+    assert _one_start(monkeypatch, adapter, {
+        k: v for k, v in _START_REPOS.items() if k != "wf_branch"}) == [0, 0, 0]
+
+
+@pytest.mark.parametrize("ref,expected", [
+    ("v1.2.0", True), ("1.2.0", True), ("v2", True), ("1.0.0rc1", True),
+    ("a" * 40, True), ("0123456789abcdef0123456789abcdef01234567", True),
+    ("master", False), ("main", False), ("validation", False),
+    ("vv1.0", False), ("feature/x", False), ("abc123", False), ("", False),
 ])
-def test_github_cache_expiry_uses_the_fallback_unless_github_says_otherwise(
-        slurm_client, path, headers, expected_seconds):
-    session = slurm_client.get_or_create_github_session()
-    session.mount("https://github.com/", _FakeGitHubAdapter(headers))
+def test_which_refs_count_as_versions(ref, expected):
+    from biomero import slurm_client as module
+    assert module._is_versioned_ref(ref) is expected
 
-    response = session.get(f"https://github.com/{path}/{uuid4().hex}")
 
-    lifetime = response.expires - response.created_at
-    assert lifetime.total_seconds() == pytest.approx(expected_seconds, abs=5)
+@pytest.mark.parametrize("url,versioned", [
+    ("o/r/tree/v1.2.0", True), ("o/r/tree/1.2.0", True),
+    ("o/r/tree/0123456789abcdef0123456789abcdef01234567", True),
+    ("o/r/tree/master", False), ("o/r/tree/validation", False),
+    ("o/r", False),
+])
+def test_cached_descriptor_lifetime_follows_the_ref(
+        monkeypatch, descriptor_parser, url, versioned):
+    """On the real /raw/<ref>/ URL, whatever max-age GitHub sends."""
+    from biomero import slurm_client as module
+    adapter = _FakeGitHubAdapter(headers={"Cache-Control": "max-age=300"})
+    client = _github_client(monkeypatch, adapter)
+
+    client._parse_descriptor_from_repo(f"{GH}/{url}", "wf")
+
+    (cached,) = list(client.cache.responses.values())
+    lifetime = (cached.expires - cached.created_at).total_seconds()
+    assert lifetime == pytest.approx(
+        module.GITHUB_CACHE_VERSIONED_SECONDS if versioned
+        else module.GITHUB_CACHE_UNVERSIONED_SECONDS, abs=5)
+
+
+def test_the_old_fallback_names_still_exist():
+    from biomero import slurm_client as module
+    assert (module.GITHUB_CACHE_VERSIONED_SECONDS,
+            module.GITHUB_CACHE_UNVERSIONED_SECONDS) == (7 * 24 * 3600, 300)
+    assert module.GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS > 0
+    assert module.GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS > 0
+
+
+def test_a_404_with_no_cache_is_stored_when_a_later_candidate_hits(
+        monkeypatch, descriptor_parser):
+    adapter = _FakeGitHubAdapter(routes={
+        _raw("o/r", "v1.0.0", "descriptor.yaml"): (200, {})})
+    client = _github_client(monkeypatch, adapter)
+
+    client._parse_descriptor_from_repo(f"{GH}/o/r/tree/v1.0.0", "wf")
+    assert len(adapter.requests) == 2
+    assert client.cache.contains(
+        url=_raw("o/r", "v1.0.0", "descriptor.json"))
+
+    other = _github_client(monkeypatch, adapter)
+    other._parse_descriptor_from_repo(f"{GH}/o/r/tree/v1.0.0", "wf")
+    assert len(adapter.requests) == 2
+
+
+@pytest.mark.parametrize("url,missing", [
+    (f"{GH}/o/r/tree/v1.0.0",
+     ["descriptor.json", "descriptor.yaml", "config.yaml"]),
+    (f"{GH}/o/r/tree/v1.0.0/schemas/descriptor.json",
+     ["schemas/descriptor.json"]),
+])
+def test_a_lookup_that_finds_nothing_leaves_no_404_behind(
+        monkeypatch, descriptor_parser, url, missing):
+    routes = {}
+    adapter = _FakeGitHubAdapter(routes=routes)
+    client = _github_client(monkeypatch, adapter)
+
+    with pytest.raises(ValueError, match="No descriptor file found"):
+        client._parse_descriptor_from_repo(url, "wf")
+
+    assert len(adapter.requests) == len(missing)
+    assert list(client.cache.responses.keys()) == []
+    # The file appears: the next read finds it at once.
+    routes[_raw("o/r", "v1.0.0", missing[-1])] = (200, {})
+    assert client._parse_descriptor_from_repo(url, "wf")
+    assert len(adapter.requests) == 2 * len(missing)
+
+
+def test_a_moved_repository_without_a_descriptor_leaves_no_entry_behind(
+        monkeypatch, descriptor_parser):
+    routes = {
+        _raw("o/old", "v1.0.0", name): (301, {
+            "Location": _raw("o/new", "v1.0.0", name)})
+        for name in ("descriptor.json", "descriptor.yaml", "config.yaml")}
+    adapter = _FakeGitHubAdapter(routes=routes)
+    client = _github_client(monkeypatch, adapter)
+
+    with pytest.raises(ValueError, match="No descriptor file found"):
+        client._parse_descriptor_from_repo(f"{GH}/o/old/tree/v1.0.0", "wf")
+
+    assert list(client.cache.responses.keys()) == []
+
+
+@pytest.mark.parametrize("failure", [
+    lambda: (429, {}),
+    lambda: requests.exceptions.ConnectTimeout("slow"),
+])
+def test_an_expired_descriptor_is_served_stale_when_github_fails(
+        monkeypatch, descriptor_parser, cache_clock, failure):
+    """Guard: stays as it was."""
+    routes = {_raw("o/r", "master", "descriptor.json"): (200, {})}
+    adapter = _FakeGitHubAdapter(routes=routes)
+    client = _github_client(monkeypatch, adapter)
+    client._parse_descriptor_from_repo(f"{GH}/o/r", "wf")
+    cache_clock(10 * 60)
+    _forget_memo(client)
+    routes[_raw("o/r", "master", "descriptor.json")] = failure
+
+    assert client._parse_descriptor_from_repo(f"{GH}/o/r", "wf")
+
+
+def test_an_uncached_429_is_the_rate_limit_error(
+        monkeypatch, descriptor_parser):
+    adapter = _FakeGitHubAdapter(routes={
+        _raw("o/r", "master", "descriptor.json"): (429, {})})
+    client = _github_client(monkeypatch, adapter)
+
+    with pytest.raises(ValueError, match="rate limit"):
+        client._parse_descriptor_from_repo(f"{GH}/o/r", "wf")
+
+
+def test_one_github_session_per_retry_value(slurm_client):
+    default = slurm_client.get_or_create_github_session()
+    assert slurm_client.get_or_create_github_session() is default
+    assert slurm_client.get_or_create_github_session(
+        GITHUB_MAX_RETRIES) is default
+    fast = slurm_client.get_or_create_github_session(max_retries=0)
+    assert fast is not default
+    assert slurm_client.get_or_create_github_session(max_retries=0) is fast
+    assert _retries_mounted_on(fast) == 0
+    assert _retries_mounted_on(default) == GITHUB_MAX_RETRIES
+
+
+def _memo_client(slurm_client, responses):
+    session = MagicMock()
+    session.get.side_effect = responses
+    slurm_client.get_or_create_github_session = MagicMock(return_value=session)
+    return session
+
+
+def _ok_response():
+    response = MagicMock(ok=True, from_cache=False)
+    response.json.return_value = {"raw": 1}
+    return response
+
+
+def test_a_second_read_of_a_descriptor_makes_no_request(slurm_client):
+    session = _memo_client(slurm_client, [_ok_response()])
+    parsed = MagicMock()
+    parsed.model_dump.side_effect = lambda by_alias: {"inputs": [1]}
+    with patch('biomero.slurm_client.DescriptorParserFactory.parse_descriptor',
+               return_value=parsed):
+        first = slurm_client._parse_descriptor_from_repo(
+            f"{GH}/o/r/tree/v1.0.0", "wf")
+        first["inputs"].append("mutated by the caller")
+        second = slurm_client._parse_descriptor_from_repo(
+            f"{GH}/o/r/tree/v1.0.0", "wf")
+        second["inputs"].append("mutated by the second caller")
+        third = slurm_client._parse_descriptor_from_repo(
+            f"{GH}/o/r/tree/v1.0.0", "wf")
+
+    assert session.get.call_count == 1
+    assert third == {"inputs": [1]}
+
+
+def test_the_memo_tells_repositories_apart_and_drops_expired_entries(
+        slurm_client):
+    session = _memo_client(slurm_client, [_ok_response(), _ok_response(),
+                                          _ok_response()])
+    with patch('biomero.slurm_client.timesleep') as clock, patch(
+            'biomero.slurm_client.DescriptorParserFactory.parse_descriptor'
+            ) as parse:
+        parse.return_value.model_dump.return_value = {"inputs": []}
+        clock.monotonic.return_value = 0.0
+        slurm_client._parse_descriptor_from_repo(f"{GH}/o/a/tree/validation", "wf")
+        slurm_client._parse_descriptor_from_repo(f"{GH}/o/b/tree/validation", "wf")
+        assert session.get.call_count == 2
+        clock.monotonic.return_value = 1000.0
+        slurm_client._parse_descriptor_from_repo(f"{GH}/o/c/tree/validation", "wf")
+
+    assert list(slurm_client._github.memo) == [(f"{GH}/o/c/tree/validation", "wf")]
+
+
+def test_a_failed_lookup_is_not_memoised(slurm_client):
+    miss = MagicMock(ok=False, status_code=404)
+    session = _memo_client(
+        slurm_client, [miss, miss, miss, _ok_response()])
+    url = f"{GH}/o/r/tree/v1.0.0"
+    with patch('biomero.slurm_client.DescriptorParserFactory.parse_descriptor'
+               ) as parse:
+        parse.return_value.model_dump.return_value = {"inputs": []}
+        with pytest.raises(ValueError):
+            slurm_client._parse_descriptor_from_repo(url, "wf")
+        assert slurm_client._parse_descriptor_from_repo(url, "wf") == {
+            "inputs": []}
+
+
+@pytest.mark.parametrize("url,seconds,fresh_after", [
+    (f"{GH}/o/r/tree/v1.0.0", 7 * 24 * 3600, True),
+    (f"{GH}/o/r/tree/validation", 300, True),
+])
+def test_a_memoised_descriptor_expires_with_its_ref_lifetime(
+        slurm_client, url, seconds, fresh_after):
+    session = _memo_client(slurm_client, [_ok_response(), _ok_response()])
+    with patch('biomero.slurm_client.timesleep') as clock, patch(
+            'biomero.slurm_client.DescriptorParserFactory.parse_descriptor'
+            ) as parse:
+        parse.return_value.model_dump.return_value = {"inputs": []}
+        clock.monotonic.return_value = 1000.0
+        slurm_client._parse_descriptor_from_repo(url, "wf")
+        clock.monotonic.return_value = 1000.0 + seconds - 1
+        slurm_client._parse_descriptor_from_repo(url, "wf")
+        assert session.get.call_count == 1
+        clock.monotonic.return_value = 1000.0 + seconds + 1
+        slurm_client._parse_descriptor_from_repo(url, "wf")
+        assert session.get.call_count == 2
+
+
+posix_only = pytest.mark.skipif(
+    os.name == "nt", reason="file ownership and modes are POSIX")
+
+
+def _cache_dir(system_temp):
+    return system_temp / f"biomero-cache-{os.getuid()}"
+
+
+@posix_only
+def test_the_descriptor_cache_lives_in_a_private_directory(system_temp):
+    client = SlurmClient(config_only=True)
+
+    directory = _cache_dir(system_temp)
+    assert directory.stat().st_mode & 0o777 == 0o700
+    assert (directory / "github_cache.sqlite").exists()
+    assert str(client.cache.db_path) == str(directory / "github_cache.sqlite")
+
+
+@posix_only
+@pytest.mark.parametrize("spoil", ["group", "world", "symlink"])
+def test_an_unsafe_cache_directory_falls_back_to_memory_with_a_warning(
+        system_temp, tmp_path, caplog, spoil):
+    directory = _cache_dir(system_temp)
+    if spoil == "symlink":
+        real = tmp_path / "elsewhere"
+        real.mkdir(mode=0o700)
+        directory.symlink_to(real)
+    else:
+        directory.mkdir(mode=0o700)
+        directory.chmod(0o770 if spoil == "group" else 0o707)
+    caplog.set_level(logging.WARNING, logger="biomero.slurm_client")
+
+    client = SlurmClient(config_only=True)
+
+    assert "memory" in str(client.cache.db_path)
+    warnings = [r for r in caplog.records
+                if r.levelno == logging.WARNING and "cache" in r.getMessage()]
+    assert len(warnings) == 1
+    assert not list(directory.glob("*.sqlite"))
+
+
+@posix_only
+def test_a_cache_directory_of_another_user_is_not_used(tmp_path):
+    from biomero import slurm_client as module
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o700)
+
+    assert module._github_cache_directory_problem(
+        directory, os.getuid()) is None
+    assert module._github_cache_directory_problem(
+        directory, os.getuid() + 1)
 
 
 def test_job_status_attempts_are_reachable_from_the_constructor_and_config(
@@ -6035,3 +6496,63 @@ def test_unconfigured_zip_command_is_not_infozip_and_reads_no_stdin(
     with patch("biomero.slurm_client.shlex.split",
                side_effect=AssertionError("split must not be called")):
         assert slurm_client._uses_infozip() is False
+
+
+# ---------------------------------------------------------------------------
+# Tests for the GitHub request timeout and retry options
+# ---------------------------------------------------------------------------
+
+def _retries_mounted_on(session):
+    return session.get_adapter("https://github.com/").max_retries.total
+
+
+@patch('biomero.slurm_client.SlurmClient.get_or_create_github_session')
+def test_descriptor_lookup_passes_timeout_to_every_request(
+        mock_session_fn, slurm_client):
+    """Auto-discovery tries three files; each request carries the timeout."""
+    session = MagicMock()
+    session.get.return_value = MagicMock(ok=False, status_code=404)
+    mock_session_fn.return_value = session
+
+    with pytest.raises(ValueError, match="No descriptor file found"):
+        slurm_client.generic_descriptor_from_github(
+            "https://github.com/org/repo/tree/v1", timeout=5, max_retries=0)
+
+    assert session.get.call_count == 3
+    assert all(call.kwargs == {
+        "timeout": 5, "expire_after": DESCRIPTOR_LIFETIME_VERSIONED}
+        for call in session.get.call_args_list)
+    mock_session_fn.assert_called_once_with(0)
+
+
+@patch('biomero.slurm_client.SlurmClient.get_or_create_github_session')
+def test_descriptor_lookup_defaults_to_the_standard_timeout_and_retries(
+        mock_session_fn, slurm_client):
+    session = MagicMock()
+    session.get.return_value = MagicMock(ok=False, status_code=404)
+    mock_session_fn.return_value = session
+
+    with pytest.raises(ValueError):
+        slurm_client.generic_descriptor_from_github(
+            "https://github.com/org/repo/tree/v1")
+
+    mock_session_fn.assert_called_once_with(GITHUB_MAX_RETRIES)
+    assert session.get.call_args.kwargs == {
+        "timeout": GITHUB_REQUEST_TIMEOUT_SECONDS,
+        "expire_after": DESCRIPTOR_LIFETIME_VERSIONED}
+
+
+def test_github_session_retry_policy_follows_max_retries(slurm_client):
+    assert _retries_mounted_on(
+        slurm_client.get_or_create_github_session()) == GITHUB_MAX_RETRIES
+    assert _retries_mounted_on(
+        slurm_client.get_or_create_github_session(max_retries=0)) == 0
+
+
+def test_github_session_returns_the_last_error_response_instead_of_raising(
+        slurm_client):
+    """Exhausted retries must surface as a response, so the rate-limit
+    ValueError of the descriptor lookup is reached."""
+    session = slurm_client.get_or_create_github_session(max_retries=0)
+
+    assert session.get_adapter("https://github.com/").max_retries.raise_on_status is False

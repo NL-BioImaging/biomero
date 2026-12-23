@@ -6339,9 +6339,30 @@ def test_a_second_read_of_a_descriptor_makes_no_request(slurm_client):
         first["inputs"].append("mutated by the caller")
         second = slurm_client._parse_descriptor_from_repo(
             f"{GH}/o/r/tree/v1.0.0", "wf")
+        second["inputs"].append("mutated by the second caller")
+        third = slurm_client._parse_descriptor_from_repo(
+            f"{GH}/o/r/tree/v1.0.0", "wf")
 
     assert session.get.call_count == 1
-    assert second == {"inputs": [1]}
+    assert third == {"inputs": [1]}
+
+
+def test_the_memo_tells_repositories_apart_and_drops_expired_entries(
+        slurm_client):
+    session = _memo_client(slurm_client, [_ok_response(), _ok_response(),
+                                          _ok_response()])
+    with patch('biomero.slurm_client.timesleep') as clock, patch(
+            'biomero.slurm_client.DescriptorParserFactory.parse_descriptor'
+            ) as parse:
+        parse.return_value.model_dump.return_value = {"inputs": []}
+        clock.monotonic.return_value = 0.0
+        slurm_client._parse_descriptor_from_repo(f"{GH}/o/a/tree/validation", "wf")
+        slurm_client._parse_descriptor_from_repo(f"{GH}/o/b/tree/validation", "wf")
+        assert session.get.call_count == 2
+        clock.monotonic.return_value = 1000.0
+        slurm_client._parse_descriptor_from_repo(f"{GH}/o/c/tree/validation", "wf")
+
+    assert list(slurm_client._github.memo) == [(f"{GH}/o/c/tree/validation", "wf")]
 
 
 def test_a_failed_lookup_is_not_memoised(slurm_client):

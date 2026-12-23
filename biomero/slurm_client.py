@@ -131,9 +131,12 @@ def _open_github_cache() -> requests_cache.backends.base.BaseCache:
     """
     try:
         if os.name == "nt":
-            # The temp directory of a Windows user is already private.
+            # The temp directory of a Windows user is already private; all
+            # that remains to refuse is a link planted in its place.
             directory = Path(tempfile.gettempdir()) / "biomero-cache"
             directory.mkdir(exist_ok=True)
+            if directory.is_symlink():
+                raise OSError(f"{directory} is a symbolic link")
         else:
             uid = os.getuid()
             directory = Path(tempfile.gettempdir()) / f"biomero-cache-{uid}"
@@ -151,6 +154,7 @@ def _open_github_cache() -> requests_cache.backends.base.BaseCache:
             "Cannot use a private directory for the GitHub cache (%s); "
             "using an in-memory cache.", error)
         return requests_cache.backends.sqlite.SQLiteCache(use_memory=True)
+
 
 # ``sbatch`` flags that ``build_sbatch_wrap_command`` sets itself, so that
 # global ``sbatch_*`` settings must not add them.
@@ -4680,6 +4684,7 @@ class SlurmClient(Connection):
         key = (repo_url, name)
         memoised = self._github.memo.get(key)
         if memoised and timesleep.monotonic() < memoised[0]:
+            logger.debug("Descriptor of %s served from memory", repo_url)
             return copy.deepcopy(memoised[1])
 
         descriptor = self._read_descriptor_from_repo(
@@ -4738,6 +4743,7 @@ class SlurmClient(Connection):
                         f"please wait a few minutes and try again: {repo_url}"
                     )
                 # Do not keep a 404 for a file that may appear later.
+                logger.debug("Dropping the cached 404s of %s", repo_url)
                 github_session.cache.delete(urls=tried)
                 raise ValueError(
                     f"No descriptor file found for repository: {repo_url} "
@@ -4776,6 +4782,7 @@ class SlurmClient(Connection):
 
         # The 404s of a repository with no descriptor at all are not kept: the
         # file may be added next. They are kept when a later candidate hits.
+        logger.debug("Dropping the cached 404s of %s", repo_url)
         github_session.cache.delete(urls=tried)
         raise ValueError(
             f"No descriptor file found for repository: {repo_url}"

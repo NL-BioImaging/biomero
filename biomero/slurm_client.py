@@ -33,7 +33,13 @@ import os
 import posixpath
 import yaml
 import shlex
+from pathlib import Path
+from packaging.version import InvalidVersion, Version
 import socket
+import copy
+import sqlite3
+import stat
+import tempfile
 import warnings
 import hashlib
 import json
@@ -63,6 +69,89 @@ from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger(__name__)
 
+_COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+class _GithubState:
+    """What a client keeps for its GitHub reads: its sessions (one per retry
+    value) and the descriptors it parsed (``(repo_url, name)`` to
+    ``(deadline, descriptor)``). A plain object, because the client is an
+    invoke ``Config`` and would track, copy and merge a dict attribute."""
+
+    def __init__(self):
+        self.sessions: Dict[int, Any] = {}
+        self.memo: Dict[Tuple[str, str], Tuple[float, Dict]] = {}
+
+
+def _is_versioned_ref(ref: str) -> bool:
+    """Whether a git ref names a release: a version number (one leading
+    ``v`` allowed) or a commit SHA. Any other ref is a branch."""
+    if _COMMIT_SHA.fullmatch(ref):
+        return True
+    number = ref[1:] if ref.startswith("v") else ref
+    if number.startswith("v"):
+        return False
+    try:
+        Version(number)
+    except InvalidVersion:
+        return False
+    return True
+
+
+def _github_cache_lifetime(ref: str) -> int:
+    """Seconds a cached GitHub response for this ref stays fresh."""
+    return (GITHUB_CACHE_VERSIONED_SECONDS if _is_versioned_ref(ref)
+            else GITHUB_CACHE_UNVERSIONED_SECONDS)
+
+
+def _github_cache_directory_problem(
+        directory: Path, uid: int) -> Optional[str]:
+    """Why a cache directory cannot be trusted, or None when it can: it must
+    be a real directory of this user that nobody else can write to."""
+    try:
+        status = directory.lstat()
+    except OSError as error:
+        return str(error)
+    if stat.S_ISLNK(status.st_mode):
+        return "is a symbolic link"
+    if not stat.S_ISDIR(status.st_mode):
+        return "is not a directory"
+    if status.st_uid != uid:
+        return "belongs to another user"
+    if status.st_mode & 0o022:
+        return "is writable by other users"
+    return None
+
+
+def _open_github_cache() -> requests_cache.backends.base.BaseCache:
+    """Open the cache of GitHub responses, in a private directory of this user.
+
+    Falls back to an in-memory cache, with one warning, when the directory
+    cannot be used.
+    """
+    try:
+        if os.name == "nt":
+            # The temp directory of a Windows user is already private.
+            directory = Path(tempfile.gettempdir()) / "biomero-cache"
+            directory.mkdir(exist_ok=True)
+        else:
+            uid = os.getuid()
+            directory = Path(tempfile.gettempdir()) / f"biomero-cache-{uid}"
+            try:
+                directory.mkdir(mode=0o700)
+            except FileExistsError:
+                pass
+            problem = _github_cache_directory_problem(directory, uid)
+            if problem:
+                raise OSError(f"{directory} {problem}")
+        return requests_cache.backends.sqlite.SQLiteCache(
+            db_path=directory / "github_cache.sqlite")
+    except (OSError, sqlite3.Error) as error:
+        logger.warning(
+            "Cannot use a private directory for the GitHub cache (%s); "
+            "using an in-memory cache.", error)
+        return requests_cache.backends.sqlite.SQLiteCache(use_memory=True)
+
 # ``sbatch`` flags that ``build_sbatch_wrap_command`` sets itself, so that
 # global ``sbatch_*`` settings must not add them.
 SBATCH_WRAP_OWNED_FLAGS = frozenset({
@@ -90,13 +179,18 @@ REQUEUE_RECHECK_SECONDS = 10
 # waited 9 seconds in total.
 DEFAULT_JOB_STATUS_ATTEMPTS = 5
 DEFAULT_JOB_STATUS_RETRY_SECONDS = 3
-# How long cached GitHub responses (workflow descriptors) stay fresh when the
-# response carries no Cache-Control header of its own; with ``cache_control``
-# on, a ``max-age`` sent by GitHub wins over these. Expired responses are
-# revalidated by ETag, which costs no rate-limit quota, and with
-# ``stale_if_error`` an expired one is served when GitHub fails (e.g. 429).
-GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS = 24 * 60 * 60
-GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS = 60 * 60
+# How long a cached GitHub response (a workflow descriptor, or the 404 of a
+# file a repository does not have) is served without asking GitHub again. A
+# version ref (a version number or a commit SHA) is meant to stay as it is, so
+# it lives long; any other ref is a branch and lives briefly. After that the
+# entry is revalidated by ETag, which costs no rate-limit quota, and with
+# ``stale_if_error`` an expired one is served when GitHub fails (e.g. 429). A
+# moved tag is picked up when its lifetime runs out.
+GITHUB_CACHE_VERSIONED_SECONDS = 7 * 24 * 60 * 60
+GITHUB_CACHE_UNVERSIONED_SECONDS = 5 * 60
+# Deprecated names of these two, kept for callers that import them.
+GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS = GITHUB_CACHE_VERSIONED_SECONDS
+GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS = GITHUB_CACHE_UNVERSIONED_SECONDS
 # Every GitHub request gives up after this many seconds, so a stalled
 # connection cannot block the caller forever; callers that must answer quickly
 # (e.g. a web request) pass a shorter ``timeout``. Failed requests (403, 429
@@ -1169,10 +1263,9 @@ class SlurmClient(Connection):
         self.analytics_rebuild_start_time = analytics_rebuild_start_time
         self.analytics_rebuild_days_ago = analytics_rebuild_days_ago
 
-        # Init cache; the expiry per URL pattern is set in
-        # ``get_or_create_github_session``.
-        self.cache = requests_cache.backends.sqlite.SQLiteCache(
-            db_path="github_cache", use_temp=True)
+        # Init cache; the lifetime of an entry is set per request.
+        self.cache = _open_github_cache()
+        self._github = _GithubState()
         self.get_or_create_github_session()
 
         self.init_workflows()
@@ -4582,10 +4675,44 @@ class SlurmClient(Connection):
         Raises:
             ValueError: If no descriptor file is found or the URL is invalid.
         """
+        _, branch = self.extract_parts_from_url(repo_url)
+        lifetime = _github_cache_lifetime(branch)
+        key = (repo_url, name)
+        memoised = self._github.memo.get(key)
+        if memoised and timesleep.monotonic() < memoised[0]:
+            return copy.deepcopy(memoised[1])
+
+        descriptor = self._read_descriptor_from_repo(
+            repo_url, name, timeout, max_retries, lifetime)
+
+        now = timesleep.monotonic()
+        # Single dict operations are atomic, so threads sharing the client
+        # need no lock; ``list`` snapshots the entries while pruning.
+        for stale in [k for k, (deadline, _) in
+                      list(self._github.memo.items())
+                      if deadline <= now]:
+            self._github.memo.pop(stale, None)
+        self._github.memo[key] = (
+            now + lifetime, copy.deepcopy(descriptor))
+        return descriptor
+
+    @staticmethod
+    def _note_final_url(tried: List[str], response) -> None:
+        """Add the URL a request ended at after redirects (a moved repository
+        stores its 404 there) to the URLs of this lookup."""
+        final = getattr(response, "url", None)
+        if isinstance(final, str) and final not in tried:
+            tried.append(final)
+
+    def _read_descriptor_from_repo(
+            self, repo_url: str, name: str, timeout: float,
+            max_retries: int, lifetime: int) -> Dict:
+        """Read and parse a descriptor from GitHub, through the cache."""
         url_parts, branch = self.extract_parts_from_url(repo_url)
         base = (f"https://github.com/{url_parts[3]}/{url_parts[4]}"
                 f"/raw/{branch}")
         github_session = self.get_or_create_github_session(max_retries)
+        tried: List[str] = []
 
         # Detect a direct-descriptor URL: any path segments after the branch.
         # Example: .../tree/v0.0.3/descriptor.json  → fetch that exact file.
@@ -4600,13 +4727,18 @@ class SlurmClient(Connection):
         if file_path_parts:
             file_path = "/".join(file_path_parts)
             direct_url = f"{base}/{file_path}"
-            ghfile = github_session.get(direct_url, timeout=timeout)
+            tried.append(direct_url)
+            ghfile = github_session.get(
+                direct_url, timeout=timeout, expire_after=lifetime)
+            self._note_final_url(tried, ghfile)
             if not ghfile.ok:
                 if ghfile.status_code in (403, 429):
                     raise ValueError(
                         f"GitHub rate limit exceeded (HTTP {ghfile.status_code}) — "
                         f"please wait a few minutes and try again: {repo_url}"
                     )
+                # Do not keep a 404 for a file that may appear later.
+                github_session.cache.delete(urls=tried)
                 raise ValueError(
                     f"No descriptor file found for repository: {repo_url} "
                     f"(HTTP {ghfile.status_code})"
@@ -4622,7 +4754,11 @@ class SlurmClient(Connection):
             ).model_dump(by_alias=True)
 
         for filename in ("descriptor.json", "descriptor.yaml", "config.yaml"):
-            ghfile = github_session.get(f"{base}/{filename}", timeout=timeout)
+            url = f"{base}/{filename}"
+            tried.append(url)
+            ghfile = github_session.get(
+                url, timeout=timeout, expire_after=lifetime)
+            self._note_final_url(tried, ghfile)
             if ghfile.status_code in (403, 429):
                 raise ValueError(
                     f"GitHub rate limit exceeded (HTTP {ghfile.status_code}) — "
@@ -4638,6 +4774,9 @@ class SlurmClient(Connection):
                 raw, name=name
             ).model_dump(by_alias=True)
 
+        # The 404s of a repository with no descriptor at all are not kept: the
+        # file may be added next. They are kept when a later candidate hits.
+        github_session.cache.delete(urls=tried)
         raise ValueError(
             f"No descriptor file found for repository: {repo_url}"
         )
@@ -4747,7 +4886,12 @@ class SlurmClient(Connection):
 
     def get_or_create_github_session(
             self, max_retries: int = GITHUB_MAX_RETRIES):
-        """Create the cached GitHub session.
+        """Get the cached GitHub session, creating it on first use.
+
+        There is one session per ``max_retries`` value, so connections are
+        reused. Responses (200 and 404) are cached by the caller's
+        ``expire_after``; an expired entry is revalidated by ETag, and served
+        stale when GitHub fails.
 
         Args:
             max_retries (int): Retries per request on 403, 429 and 5xx;
@@ -4756,21 +4900,16 @@ class SlurmClient(Connection):
         Returns:
             requests_cache.CachedSession: Session for github.com requests.
         """
-        # Note, using requests_cache 1.1.1, conditional queries are default:
-        # The cached response will still be used until the remote content actually changes
-        # Even if the 'expire_after' is triggered. This is built into GitHub, which returns
-        # a Etag in the header that only changes when the content (e.g. the descriptor) changes.
-        # If you provide this Etag when querying, you will get a 304 ('no change') and it will
-        # NOT count towards your Github limits. And requests_cache does that for us now.
-        # Not available in Python3.6 though.
+        if max_retries in self._github.sessions:
+            return self._github.sessions[max_retries]
+        # A revalidation of an expired entry sends its ETag; GitHub answers
+        # 304 ('no change'), which does NOT count towards the Github limits.
+        # requests_cache does that for us. The Cache-Control GitHub sends
+        # (max-age=300, no-cache on a 404) is ignored on purpose: the lifetime
+        # is ours, per ref.
         s = requests_cache.CachedSession(backend=self.cache,
-                                         urls_expire_after={
-                                             # Versioned tree URLs are immutable.
-                                             '*/tree/v*': GITHUB_CACHE_VERSIONED_FALLBACK_SECONDS,
-                                             # Everything else (unversioned, master, etc.).
-                                             '*': GITHUB_CACHE_UNVERSIONED_FALLBACK_SECONDS,
-                                         },
-                                         cache_control=True,
+                                         cache_control=False,
+                                         allowable_codes=(200, 404),
                                          stale_if_error=True,
                                          )
         # Might have bigger issues, this is related to rate limits on GitHub
@@ -4792,6 +4931,7 @@ class SlurmClient(Connection):
         )
         s.mount('https://github.com/', HTTPAdapter(max_retries=retry_strategy))
         s.mount('http://github.com/', HTTPAdapter(max_retries=retry_strategy))
+        self._github.sessions[max_retries] = s
         return s
 
     def get_workflow_command(self,

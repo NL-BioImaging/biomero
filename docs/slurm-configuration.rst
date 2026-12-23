@@ -559,6 +559,18 @@ different parameter interfaces.  Omitting the file suffix (plain ``/tree/vX.Y.Z`
 keeps the current auto-discovery behaviour (``descriptor.json`` →
 ``descriptor.yaml`` → ``config.yaml``).
 
+**Descriptor caching**: BIOMERO caches the descriptors it reads from GitHub
+(and the 404 of a descriptor file a repository does not have), so a workflow
+start does not ask GitHub again. The cache belongs to the service user, in a
+private directory ``biomero-cache-<uid>`` inside the system temporary
+directory; deleting that directory clears it. A ref that is a version number
+(``v1.2.7`` or ``1.2.7``) or a commit SHA is cached for 7 days; any other ref,
+such as a branch, or a repository URL without ``/tree/``, for 5 minutes. After
+that, BIOMERO checks with GitHub whether the file changed, which does not
+count towards the GitHub rate limit, and serves the cached copy when GitHub
+cannot be reached. A tag that is moved is picked up after its lifetime runs
+out or when the cache directory is deleted.
+
 Example ``slurm-config.ini`` Notes
 -----------------------------------------
 

@@ -1063,6 +1063,9 @@ def test_run_conversion_workflow_job(
     assert slurm_job.job_state is None
     # Conversion job tracks its explicit log file (per array task)
     assert slurm_job.log_file == f"omero-{slurm_job.job_id}_*.log"
+    assert slurm_job.container_image == (
+        f"/path/to/slurm_converters/convert_{source_format}_to_"
+        f"{target_format}_latest.sif")
 
 
 @patch("biomero.slurm_client.SlurmClient.run_commands")
@@ -1441,7 +1444,7 @@ def test_get_job_status_command(slurm_client):
     command = slurm_client.get_job_status_command(slurm_job_ids)
 
     # THEN
-    expected_command = 'sacct -n -o JobId,State,End -X -j 123 -j 456 -j 789'
+    expected_command = 'sacct -n -o JobId,State,End,Elapsed -X -j 123 -j 456 -j 789'
     assert command == expected_command
 
 
@@ -1457,7 +1460,7 @@ def test_check_job_status(mock_run_commands,
 
     # THEN
     mock_run_commands.assert_called_with(
-        ['sacct -n -o JobId,State,End -X -j 12345 -j 67890'], env=None)
+        ['sacct -n -o JobId,State,End,Elapsed -X -j 12345 -j 67890'], env=None)
     assert job_status_dict == {12345: 'RUNNING', 67890: 'COMPLETED'}
 
 
@@ -1530,7 +1533,7 @@ def test_check_job_status_exc(mock_run_commands,
 
     # THEN
     mock_run_commands.assert_called_with(
-        ['sacct -n -o JobId,State,End -X -j 12345 -j 67890'], env=None)
+        ['sacct -n -o JobId,State,End,Elapsed -X -j 12345 -j 67890'], env=None)
     mock_logger.error.assert_called_with(f'Result is not ok: {return_mock}')
 
 
@@ -1551,7 +1554,7 @@ def test_check_job_status_exc2(mock_run_commands, _mock_timesleep,
     # forever
     assert mock_run_commands.call_count == DEFAULT_JOB_STATUS_ATTEMPTS
     mock_run_commands.assert_called_with(
-        ['sacct -n -o JobId,State,End -X -j 12345 -j 67890'], env=None)
+        ['sacct -n -o JobId,State,End,Elapsed -X -j 12345 -j 67890'], env=None)
 
 
 @patch('biomero.slurm_client.Result')
@@ -6035,3 +6038,88 @@ def test_unconfigured_zip_command_is_not_infozip_and_reads_no_stdin(
     with patch("biomero.slurm_client.shlex.split",
                side_effect=AssertionError("split must not be called")):
         assert slurm_client._uses_infozip() is False
+
+
+# --- #193: Slurm elapsed time and container image in the finished line ---
+
+def test_parse_job_elapsed_single_row():
+    out = "  12 COMPLETED 2026-01-01T10:00:00   00:01:05\n"
+    assert SlurmClient._parse_job_elapsed(out) == {12: "00:01:05"}
+
+
+def test_parse_job_elapsed_array_takes_longest():
+    out = ("12_1 COMPLETED 2026-01-01T10:00:00 00:00:05\n"
+           "12_2 COMPLETED 2026-01-01T10:00:00 1-02:03:04\n"
+           "12_3 COMPLETED 2026-01-01T10:00:00 00:10:00\n")
+    assert SlurmClient._parse_job_elapsed(out) == {12: "1-02:03:04"}
+
+
+@pytest.mark.parametrize("out", [
+    "12 RUNNING\n", "12 RUNNING Unknown\n", "", None, MagicMock(), 5])
+def test_parse_job_elapsed_unusable_input(out):
+    assert SlurmClient._parse_job_elapsed(out) == {}
+
+
+def _finished_job(elapsed=None, image=None):
+    job = SlurmJob(MagicMock(ok=True), 77, None, None, container_image=image)
+    job.job_state = "COMPLETED"
+    job.elapsed = elapsed
+    return job
+
+
+def test_log_finished_with_elapsed_and_image(caplog):
+    job = _finished_job("00:01:05", "/c/convert_zarr_to_tiff_latest.sif")
+    with caplog.at_level(logging.INFO, logger="biomero.slurm_client"):
+        job._log_finished(False)
+    assert ("Job 77 finished: COMPLETED, Slurm elapsed 00:01:05, "
+            "image /c/convert_zarr_to_tiff_latest.sif") in caplog.text
+
+
+def test_log_finished_without_elapsed_or_image(caplog):
+    job = _finished_job()
+    with caplog.at_level(logging.INFO, logger="biomero.slurm_client"):
+        job._log_finished(False)
+    assert "Job 77 finished: COMPLETED" in caplog.text
+    assert "None" not in caplog.text
+    assert "elapsed" not in caplog.text and "image" not in caplog.text
+
+
+def test_poll_state_sets_elapsed_from_poll_output():
+    client = MagicMock()
+    client.check_job_status.return_value = (
+        {77: "COMPLETED"},
+        SimpleNamespace(ok=True, stdout="77 COMPLETED 2026-01-01 00:02:03\n"))
+    job = _finished_job()
+    job._poll_state(client, strict_status=False)
+    assert job.elapsed == "00:02:03"
+
+
+def test_poll_state_tolerates_mocked_poll_result():
+    client = MagicMock()
+    client.check_job_status.return_value = ({77: "COMPLETED"}, MagicMock())
+    job = _finished_job()
+    job._poll_state(client, strict_status=False)
+    assert job.elapsed is None
+
+
+def test_poll_state_tolerates_client_without_parser():
+    client = SimpleNamespace(check_job_status=lambda ids: (
+        {77: "COMPLETED"}, SimpleNamespace(ok=True, stdout=None)))
+    job = _finished_job()
+    job._poll_state(client, strict_status=False)
+    assert job.elapsed is None
+
+
+@patch("biomero.slurm_client.SlurmClient.run_commands",
+       new_callable=SerializableMagicMock)
+@patch("fabric.Result", new_callable=SerializableMagicMock)
+def test_run_conversion_workflow_job_image_has_converter_tag(
+        mock_result, mock_run_commands, slurm_client):
+    slurm_client.slurm_converters_path = "/path/to/slurm_converters"
+    slurm_client.converter_images = {
+        "zarr_to_tiff": "cellularimagingcf/convert_zarr_to_tiff:v1.2.3"}
+    mock_run_commands.return_value = mock_result
+    slurm_job = slurm_client.run_conversion_workflow_job(
+        "example_folder", "zarr", "tiff")
+    assert slurm_job.container_image == (
+        "/path/to/slurm_converters/convert_zarr_to_tiff_v1.2.3.sif")

@@ -330,7 +330,8 @@ class SlurmJob:
                  wf_id: UUID,
                  task_id: UUID,
                  slurm_polling_interval: int = SLURM_POLLING_INTERVAL,
-                 log_file: str = None):
+                 log_file: str = None,
+                 container_image: str = None):
         """
         Initialize a SlurmJob instance.
 
@@ -349,6 +350,8 @@ class SlurmJob:
                 fetch/upload and clean up exactly the file(s) the job
                 produced. Defaults to None, in which case the default
                 ``omero-<jobid>.log`` workflow convention is used.
+            container_image (str, optional): The container image the job
+                runs, reported in the finished log line. Defaults to None.
         """
         self.job_id = job_id
         self.wf_id = wf_id
@@ -356,6 +359,8 @@ class SlurmJob:
         self.slurm_polling_interval = slurm_polling_interval
         self.submit_result = submit_result
         self.log_file = log_file
+        self.container_image = container_image
+        self.elapsed = None
         self.ok = self.submit_result is not None and self.submit_result.ok
         self.job_state = None
         self.progress = None
@@ -468,6 +473,9 @@ class SlurmJob:
             [self.job_id])
         state = job_status_dict.get(self.job_id, 'UNKNOWN')
         status_unavailable = (poll_result is None or not poll_result.ok)
+        if not status_unavailable:
+            self.elapsed = SlurmClient._parse_job_elapsed(
+                getattr(poll_result, 'stdout', None)).get(self.job_id)
         if strict_status and (status_unavailable or state == 'UNKNOWN'):
             raise RuntimeError(
                 f'Slurm job {self.job_id} state unavailable; '
@@ -511,7 +519,12 @@ class SlurmJob:
 
     def _log_finished(self, track_progress: bool):
         """Log how the job ended and where to find its log."""
-        logger.info(f"Job {self.job_id} finished: {self.job_state}")
+        line = f"Job {self.job_id} finished: {self.job_state}"
+        if self.elapsed:
+            line += f", Slurm elapsed {self.elapsed}"
+        if self.container_image:
+            line += f", image {self.container_image}"
+        logger.info(line)
         if self.log_file:
             logger.info(f'Slurm output: {self.log_file}')
         elif track_progress:
@@ -701,7 +714,7 @@ class SlurmClient(Connection):
     _DATA_CMD = "ls -h \"{slurm_data_path}\" | grep -oP '.+(?=.zip)' || :"
     _ALL_JOBS_CMD = "sacct --starttime {start_time} --endtime {end_time} --state {states} -o {columns} -n -X "
     _ACTIVE_JOBS_CMD = "squeue -u $USER --nohead --format %F"
-    _JOB_STATUS_CMD = "sacct -n -o JobId,State,End -X -j {slurm_job_id}"
+    _JOB_STATUS_CMD = "sacct -n -o JobId,State,End,Elapsed -X -j {slurm_job_id}"
     # The job's current state at the controller; empty or an error once the
     # job left the queue.
     _QUEUE_STATE_CMD = "squeue -h -j {slurm_job_id} -o %T"
@@ -4551,7 +4564,9 @@ class SlurmClient(Connection):
             slurm_job_id=slurm_job_id).replace('"', '')
 
         return SlurmJob(res, slurm_job_id, wf_id, task_id,
-                        log_file=conversion_log)
+                        log_file=conversion_log,
+                        container_image=(
+                            f"{self.slurm_converters_path}/{chosen_converter}"))
 
     def extract_job_id(self, result: Result) -> int:
         """
@@ -4656,7 +4671,7 @@ class SlurmClient(Connection):
 
     @staticmethod
     def _parse_job_statuses(sacct_output: str) -> Dict[int, str]:
-        """Parse ``sacct -n -o JobId,State,End`` output into a state per job.
+        """Parse ``sacct -n -o JobId,State,End,Elapsed`` output into a state per job.
 
         Array task IDs (``11_2``) count for their array job (``11``). Lines
         that do not start with a job ID are skipped and logged.
@@ -4682,6 +4697,50 @@ class SlurmClient(Connection):
                 continue
             job_status_dict[job_id] = parts[1]
         return job_status_dict
+
+    @staticmethod
+    def _parse_job_elapsed(sacct_output) -> Dict[int, str]:
+        """Parse the ``Elapsed`` column of ``sacct -o JobId,State,End,Elapsed``.
+
+        Array tasks (``11_2``) count for their array job (``11``), which gets
+        the longest elapsed time of its tasks. Rows without an elapsed time,
+        and input that is not a string, are skipped.
+
+        Args:
+            sacct_output: The stdout of the sacct command.
+
+        Returns:
+            Dict[int, str]: The elapsed time (``[D-]HH:MM:SS``) per job ID.
+        """
+        if not isinstance(sacct_output, str):
+            return {}
+        elapsed = {}
+        for line in sacct_output.splitlines():
+            parts = line.split()
+            if len(parts) < 4:
+                continue
+            try:
+                job_id = int(parts[0].split('_')[0])
+            except ValueError:
+                continue
+            value = parts[-1]
+            if job_id not in elapsed or (
+                    SlurmClient._elapsed_seconds(value)
+                    > SlurmClient._elapsed_seconds(elapsed[job_id])):
+                elapsed[job_id] = value
+        return elapsed
+
+    @staticmethod
+    def _elapsed_seconds(value: str) -> int:
+        """Return seconds for a Slurm ``[D-]HH:MM:SS`` time; 0 if invalid."""
+        try:
+            days, _, clock = value.rpartition('-')
+            seconds = 0
+            for part in clock.split(':'):
+                seconds = seconds * 60 + int(part)
+            return int(days or 0) * 86400 + seconds
+        except ValueError:
+            return 0
 
     @staticmethod
     def positive_job_ids(slurm_job_ids: List) -> List[int]:

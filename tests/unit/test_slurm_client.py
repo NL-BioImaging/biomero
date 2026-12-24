@@ -6109,3 +6109,17 @@ def test_poll_state_tolerates_client_without_parser():
     job._poll_state(client, strict_status=False)
     assert job.elapsed is None
 
+
+@patch("biomero.slurm_client.SlurmClient.run_commands",
+       new_callable=SerializableMagicMock)
+@patch("fabric.Result", new_callable=SerializableMagicMock)
+def test_run_conversion_workflow_job_image_has_converter_tag(
+        mock_result, mock_run_commands, slurm_client):
+    slurm_client.slurm_converters_path = "/path/to/slurm_converters"
+    slurm_client.converter_images = {
+        "zarr_to_tiff": "cellularimagingcf/convert_zarr_to_tiff:v1.2.3"}
+    mock_run_commands.return_value = mock_result
+    slurm_job = slurm_client.run_conversion_workflow_job(
+        "example_folder", "zarr", "tiff")
+    assert slurm_job.container_image == (
+        "/path/to/slurm_converters/convert_zarr_to_tiff_v1.2.3.sif")

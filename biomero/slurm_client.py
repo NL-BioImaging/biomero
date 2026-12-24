@@ -4323,7 +4323,7 @@ class SlurmClient(Connection):
 
     @staticmethod
     def _parse_job_statuses(sacct_output: str) -> Dict[int, str]:
-        """Parse ``sacct -n -o JobId,State,End`` output into a state per job.
+        """Parse ``sacct -n -o JobId,State,End,Elapsed`` output into a state per job.
 
         Array task IDs (``11_2``) count for their array job (``11``). Lines
         that do not start with a job ID are skipped and logged.

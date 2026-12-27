@@ -14,9 +14,9 @@
 # permissions and limitations under the License.
 """The detached-mode setting, and aliases for names that moved.
 
-A BIOMERO workflow run outlives the OMERO session that asks for it, so a
-script can queue the run in a *launcher task* and a supervisor (the OMERO
-processor in NL-BIOMERO) executes it. Core only provides the mechanisms:
+A BIOMERO workflow run outlives the caller session that asks for it, so a
+script can queue the run in a *launcher task* and an external supervisor
+executes it. Core only provides the mechanisms:
 
 * the launcher marker and rule: ``constants.LAUNCHER_MARKER``,
   ``WorkflowTracker.add_launcher_task`` and ``eventsourcing.is_launcher_task``;
@@ -67,9 +67,9 @@ def detached_mode_enabled() -> bool:
     """Whether workflow scripts should queue runs instead of executing them.
 
     Opt-in through the BIOMERO_DETACHED_WORKFLOWS environment variable of the
-    OMERO processor running the script, because it requires a supervisor to be
+    host runner executing the script, because it requires a supervisor to be
     present: without one, a queued run would never be executed. The variable
-    is declared in constants.slurm_env so that the processor forwards it to the
+    is declared in constants.slurm_env so that the runner forwards it to the
     script subprocesses it starts, which is where this is read. This is the
     only reader of the variable: callers use this function.
 

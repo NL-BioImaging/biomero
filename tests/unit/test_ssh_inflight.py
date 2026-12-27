@@ -20,6 +20,8 @@ class PrivateRelay:
         self.upstream = upstream
         self.paused = threading.Event()
         self.stopped = threading.Event()
+        self._pause_cond = threading.Condition()
+        self._forwarding = 0
         self.sockets = []
         self.listener = socket.socket()
         self.listener.bind(('127.0.0.1', 0))
@@ -42,17 +44,39 @@ class PrivateRelay:
             threading.Thread(target=self.forward, args=(local, remote),
                              daemon=True).start()
 
+    def pause(self):
+        with self._pause_cond:
+            self.paused.set()
+            while self._forwarding > 0 and not self.stopped.is_set():
+                self._pause_cond.wait()
+
+    def _forward_ready(self, local, remote, ready):
+        with self._pause_cond:
+            if self.paused.is_set() or self.stopped.is_set():
+                return True
+            self._forwarding += 1
+        try:
+            for source in ready:
+                data = source.recv(65536)
+                if not data:
+                    return False
+                (remote if source is local else local).sendall(data)
+            return True
+        finally:
+            with self._pause_cond:
+                self._forwarding -= 1
+                if self._forwarding == 0:
+                    self._pause_cond.notify_all()
+
     def forward(self, local, remote):
         try:
             while not self.stopped.is_set():
                 if self.paused.wait(0) or self.stopped.is_set():
                     self.stopped.wait(.01)
                     continue
-                for source in select.select([local, remote], [], [], .02)[0]:
-                    data = source.recv(65536)
-                    if not data:
-                        return
-                    (remote if source is local else local).sendall(data)
+                ready = select.select([local, remote], [], [], .02)[0]
+                if ready and not self._forward_ready(local, remote, ready):
+                    return
         except OSError:
             pass
         finally:
@@ -60,8 +84,10 @@ class PrivateRelay:
             remote.close()
 
     def close(self):
-        self.stopped.set()
-        self.paused.clear()
+        with self._pause_cond:
+            self.stopped.set()
+            self.paused.clear()
+            self._pause_cond.notify_all()
         self.listener.close()
         for sock in self.sockets:
             try:
@@ -233,6 +259,50 @@ def observe(call):
     return worker, outcome
 
 
+def test_relay_does_not_forward_after_pause(monkeypatch):
+    """Data arriving after pause is withheld even if select already began."""
+    upstream = socket.socket()
+    upstream.bind(('127.0.0.1', 0))
+    upstream.listen(1)
+    upstream.settimeout(2)
+    entered = threading.Event()
+    proceed = threading.Event()
+    real_select = select.select
+
+    def blocking_select(rlist, wlist, xlist, timeout=None):
+        if not entered.is_set() and len(rlist) == 2 and timeout == .02:
+            entered.set()
+            proceed.wait(2)
+        return real_select(rlist, wlist, xlist, timeout)
+
+    monkeypatch.setattr(select, 'select', blocking_select)
+    relay = PrivateRelay(upstream.getsockname())
+    client_sock = None
+    server_sock = None
+    try:
+        client_sock = socket.create_connection(
+            ('127.0.0.1', relay.port), timeout=2)
+        server_sock, _ = upstream.accept()
+        assert entered.wait(2)
+        relay.paused.set()
+        server_sock.sendall(b'after-pause')
+        proceed.set()
+        client_sock.settimeout(.2)
+        with pytest.raises(socket.timeout):
+            client_sock.recv(64)
+        relay.paused.clear()
+        client_sock.settimeout(2)
+        assert client_sock.recv(64) == b'after-pause'
+    finally:
+        proceed.set()
+        if client_sock is not None:
+            client_sock.close()
+        if server_sock is not None:
+            server_sock.close()
+        relay.close()
+        upstream.close()
+
+
 def test_channel_timeout_is_transient_but_not_arbitrary_ssh_error():
     assert ssh_recovery.is_transient(
         paramiko.SSHException('Timeout opening channel.'))
@@ -255,13 +325,13 @@ def test_native_bounds_return_silent_monitoring_to_recovery(private_ssh, phase):
             return client.run_read_only('wait-output', hide=True)
 
     if phase == 'channel-open':
-        relay.paused.set()
+        relay.pause()
     began = time.monotonic()
     worker, outcome = observe(operation)
     if phase == 'command-read':
         assert private_ssh.started.wait(2)
         time.sleep(.1)
-        relay.paused.set()
+        relay.pause()
         private_ssh.release_output.set()
     worker.join(2.5)
     bounded = not worker.is_alive()

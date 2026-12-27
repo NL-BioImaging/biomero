@@ -122,6 +122,24 @@ TCP_KEEPALIVE_IDLE_SECONDS = 30
 TCP_KEEPALIVE_INTERVAL_SECONDS = 10
 TCP_KEEPALIVE_PROBES = 3
 TCP_USER_TIMEOUT_MILLISECONDS = 30000
+# Weak SSH algorithms that Paramiko 5.1 still advertises as fallbacks.
+# Paramiko 5 already drops SHA-1 key exchange, 1024-bit DH group1, ssh-dss
+# and SHA-1 ssh-rsa signatures; these disable the remaining CBC ciphers and
+# SHA-1/MD5 MACs by default while keeping CTR/GCM ciphers and SHA-2 MACs.
+DEFAULT_SSH_DISABLED_ALGORITHMS = {
+    "ciphers": (
+        "aes128-cbc",
+        "aes192-cbc",
+        "aes256-cbc",
+        "3des-cbc",
+    ),
+    "macs": (
+        "hmac-sha1",
+        "hmac-md5",
+        "hmac-sha1-96",
+        "hmac-md5-96",
+    ),
+}
 
 # Lock command template: ``{wait_seconds}``, ``{busy_exit_code}`` and
 # ``{lock_file}`` are filled in; the script to run is appended to the result.
@@ -152,6 +170,7 @@ TRANSFER_PARTIAL_SUFFIX = ".biomero-partial"
 
 class slurm_env:
     BIOMERO_SSH_RECOVERY_TIMEOUT = "BIOMERO_SSH_RECOVERY_TIMEOUT"
+    BIOMERO_SSH_DISABLED_ALGORITHMS = "BIOMERO_SSH_DISABLED_ALGORITHMS"
     BIOMERO_REMOTE_SHALLOW_ZARR = "BIOMERO_REMOTE_SHALLOW_ZARR"
     BIOMERO_REMOTE_SHALLOWER_WORKERS = "BIOMERO_REMOTE_SHALLOWER_WORKERS"
     BIOMERO_REMOTE_SHALLOWER_PARTITION = "BIOMERO_REMOTE_SHALLOWER_PARTITION"

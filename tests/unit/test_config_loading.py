@@ -108,7 +108,10 @@ def _config(text=""):
 
 @pytest.fixture
 def no_parser_env(monkeypatch):
-    for name in SHALLOWER_ENV_VARS + (slurm_env.BIOMERO_SSH_RECOVERY_TIMEOUT,):
+    for name in SHALLOWER_ENV_VARS + (
+        slurm_env.BIOMERO_SSH_RECOVERY_TIMEOUT,
+        slurm_env.BIOMERO_SSH_DISABLED_ALGORITHMS,
+    ):
         monkeypatch.delenv(name, raising=False)
 
 

@@ -983,6 +983,15 @@ Native connection timeouts and keepalive are set only when the window is above 0
 so installs that set ``ssh_recovery_timeout=0`` keep their own timeouts for slow
 login or jump hosts.
 
+By default ``SlurmClient`` disables Paramiko's remaining weak SSH algorithm
+fallbacks (CBC ciphers ``aes128-cbc``, ``aes192-cbc``, ``aes256-cbc``,
+``3des-cbc`` and SHA-1/MD5 MACs ``hmac-sha1``, ``hmac-md5``, ``hmac-sha1-96``,
+``hmac-md5-96``) via ``connect_kwargs["disabled_algorithms"]`` and logs the
+effective list. Sites that must connect to legacy SSH servers can override this
+with ``[SSH] disabled_algorithms`` (or ``BIOMERO_SSH_DISABLED_ALGORITHMS``) as a
+JSON object—for example ``{}`` to allow all Paramiko defaults—or by passing
+``disabled_algorithms`` in ``connect_kwargs``.
+
 Recovery requires the lock command (``slurm_lock_cmd``, ``flock`` by default),
 Slurm accounting (``sacct``) and job-name lookup, writable shared HPC storage for
 submission and archive records, and atomic SFTP rename support for input and

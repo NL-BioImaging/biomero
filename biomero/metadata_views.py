@@ -12,11 +12,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Versioned OMERO key/value views of immutable workflow history.
+"""Versioned key/value views of immutable workflow history.
 
 The event store is the authoritative record of a workflow. This module renders
 (and plans refreshes of) the searchable key/value *views* of that history that
-the scripts attach to OMERO objects. It neither writes events nor changes OMERO
+callers attach to target objects. It neither writes events nor mutates external
 objects: it only returns plain data structures that the caller applies.
 
 Full CSV export is deliberately independent of this searchable, selectively
@@ -85,13 +85,13 @@ SOFTWARE_VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+")
 STORAGE_SHALLOW_ZARR = "shallow-zarr"
 STORAGE_FULL_ZARR = "full-zarr"
 STORAGE_FORMATS = (STORAGE_SHALLOW_ZARR, STORAGE_FULL_ZARR)
-# Largest UTF-8 size of the inline ``Canonical_Biocodes`` value. The scripts
+# Largest UTF-8 size of the inline ``Canonical_Biocodes`` value. Callers
 # replace any key/value pair above 1024 bytes by a CSV reference (see
 # LARGE_FIELD_REFERENCE_TEMPLATE), so the biocode list is summarised well
-# before that, to keep the pair searchable in OMERO.
+# before that, to keep the pair searchable within downstream index limits.
 MAX_INLINE_BIOCODES_BYTES = 800
 
-# The scripts replace a key/value pair too large for the OMERO index by this
+# Callers replace a key/value pair too large for the downstream index by this
 # text and attach the full value as a CSV file. A refresh must not re-inflate
 # such a value, so core recognises the text with a pattern that matches what
 # ``format_large_field_reference`` writes.
@@ -144,7 +144,7 @@ class StorageEvidence(NamedTuple):
 # ------------------------------------------------------------------ #
 
 def format_large_field_reference(csv_name: str, size: int, digest: str) -> str:
-    """Format the text that replaces a value too large for the OMERO index.
+    """Format the text that replaces a value too large for the downstream index.
 
     Args:
         csv_name (str): File name of the CSV holding the full value.
@@ -811,7 +811,8 @@ def plan_metadata_refresh(
     Args:
         tracker (WorkflowTracker): The workflow tracker.
         workflow_id (Any): ID of the workflow to refresh.
-        annotations (Sequence[MetadataAnnotation]): All annotations currently on the OMERO object.
+        annotations (Sequence[MetadataAnnotation]): All annotations currently
+            attached to the target object.
         view_version (str): View layout; only ``METADATA_VIEW_VERSION`` exists.
         target_key (Optional[str]): Result target for the storage facts.
         refresh_storage (bool): Advance the import task to newly recorded storage

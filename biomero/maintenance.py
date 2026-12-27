@@ -119,8 +119,9 @@ def queue_metadata_refresh(tracker, user: int, group: int,
 
     Args:
         tracker (WorkflowTracker): Tracker whose event store holds requests.
-        user (int): OMERO user ID of the administrator who asked.
-        group (int): OMERO group ID to run in.
+        user (int): Opaque caller-supplied user ID of the administrator who
+            asked.
+        group (int): Opaque caller-supplied group ID to run in.
         options (dict): Plain request options for the refresh.
 
     Returns:

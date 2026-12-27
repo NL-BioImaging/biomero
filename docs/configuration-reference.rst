@@ -43,6 +43,10 @@ Environment Variable Lookup Table
      - ``[SLURM] ssh_recovery_timeout``
      - nonnegative integer seconds
      - Recovery window for replay-safe SSH operations; default ``900`` allows 15 minutes, including absent/empty configuration. The same code runs for every value: ``0`` means no retries. Runtime; no Slurm Init required. Submission/archive recovery requires the lock command (``slurm_lock_cmd``), ``sacct`` and durable writable HPC storage.
+   * - ``BIOMERO_SSH_DISABLED_ALGORITHMS``
+     - ``[SSH] disabled_algorithms``
+     - JSON object (``{"<type>": ["<alg>", ...]}``)
+     - Overrides the default weak SSH algorithms disabled in Paramiko (CBC ciphers and SHA-1/MD5 MACs). Leave unset or empty for the hardened default; set ``{}`` to allow all Paramiko defaults when connecting to legacy servers.
    * - ``BIOMERO_DETACHED_WORKFLOWS``
      - not applicable
      - boolean

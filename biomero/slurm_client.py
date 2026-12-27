@@ -40,7 +40,8 @@ import json
 import string
 from biomero.constants import (
     slurm_env, TRUTHY_VALUES, LOCK_FILE_PATTERN, COMMAND_NOT_FOUND_EXIT_CODE, DEFAULT_SLURM_LOCK_CMD,
-    DEFAULT_SSH_RECOVERY_TIMEOUT, LOCK_WAIT_SECONDS, REMOTE_BUSY_EXIT_CODE, SSH_AUTH_TIMEOUT_SECONDS,
+    DEFAULT_SSH_DISABLED_ALGORITHMS, DEFAULT_SSH_RECOVERY_TIMEOUT, LOCK_WAIT_SECONDS,
+    REMOTE_BUSY_EXIT_CODE, SSH_AUTH_TIMEOUT_SECONDS,
     SSH_BANNER_TIMEOUT_SECONDS, SSH_CONNECT_TIMEOUT_SECONDS,
     SSH_KEEPALIVE_SECONDS, SUBMISSION_JOB_NAME_PREFIX,
     SUBMISSION_REJECTED_EXIT_CODE, SUBMISSION_STATE_DIRECTORY,
@@ -123,11 +124,15 @@ class SshSettings(NamedTuple):
             SSH operation is retried.
         inline_ssh_env (bool): Whether environment variables are passed
             inline in remote commands.
+        disabled_algorithms (Optional[Dict[str, List[str]]]): Optional override
+            for Paramiko's ``disabled_algorithms`` mapping, or None to use
+            ``DEFAULT_SSH_DISABLED_ALGORITHMS``.
     """
 
     host: str
     ssh_recovery_timeout: int
     inline_ssh_env: bool
+    disabled_algorithms: Optional[Dict[str, List[str]]] = None
 
 
 class RemoteShallowerSettings(NamedTuple):
@@ -546,6 +551,8 @@ class SlurmClient(Connection):
         ("SLURM", "slurm_lock_cmd"): [slurm_env.BIOMERO_SLURM_LOCK_CMD],
         ("SLURM", "ssh_recovery_timeout"): [
             slurm_env.BIOMERO_SSH_RECOVERY_TIMEOUT],
+        ("SSH", "disabled_algorithms"): [
+            slurm_env.BIOMERO_SSH_DISABLED_ALGORITHMS],
         ("SLURM", "remote_shallow_zarr"): [
             slurm_env.BIOMERO_REMOTE_SHALLOW_ZARR],
         ("SLURM", "remote_shallower_workers"): [
@@ -1104,6 +1111,7 @@ class SlurmClient(Connection):
         self.ssh_recovery_timeout = ssh_recovery_timeout
         self.ssh_recovery_cancel = None
         self.slurm_lock_cmd = slurm_lock_cmd
+        self._set_disabled_ssh_algorithms()
         if ssh_recovery_timeout:
             self._set_connection_stage_timeouts()
         else:
@@ -2230,12 +2238,60 @@ class SlurmClient(Connection):
             raise SSHException(r)
 
     @classmethod
+    def _parse_disabled_algorithms(
+            cls, raw_value: Optional[str]
+            ) -> Optional[Dict[str, List[str]]]:
+        """Parse a JSON mapping of Paramiko ``disabled_algorithms``.
+
+        Args:
+            raw_value (Optional[str]): JSON string mapping algorithm
+                categories to lists of algorithm names, or None/empty to use
+                the built-in defaults.
+
+        Returns:
+            Optional[Dict[str, List[str]]]: The validated mapping (possibly
+                ``{}`` to allow all Paramiko defaults), or None when unset.
+
+        Raises:
+            ValueError: If ``raw_value`` is not a valid JSON object mapping
+                non-empty strings to lists of non-empty strings.
+        """
+        if raw_value is None or not str(raw_value).strip():
+            return None
+        try:
+            parsed = json.loads(raw_value)
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                f"disabled_algorithms must be valid JSON: {error}"
+            ) from error
+        if not isinstance(parsed, dict):
+            raise ValueError(
+                "disabled_algorithms must be a JSON object mapping "
+                "algorithm types to lists of algorithm names"
+            )
+        result: Dict[str, List[str]] = {}
+        for category, algorithms in parsed.items():
+            if not isinstance(category, str) or not category.strip():
+                raise ValueError(
+                    "disabled_algorithms keys must be non-empty strings"
+                )
+            if (not isinstance(algorithms, list)
+                    or not all(isinstance(a, str) and a.strip()
+                               for a in algorithms)):
+                raise ValueError(
+                    f"disabled_algorithms[{category!r}] must be a list of "
+                    "non-empty algorithm names"
+                )
+            result[category.strip()] = [a.strip() for a in algorithms]
+        return result
+
+    @classmethod
     def _parse_ssh_config(
             cls, configs: configparser.ConfigParser) -> SshSettings:
         """Parse the SSH connection and recovery settings.
 
-        ``host`` and ``inline_ssh_env`` are read from ``[SSH]``;
-        ``ssh_recovery_timeout`` is read from ``[SLURM]`` and can be
+        ``host``, ``inline_ssh_env`` and ``disabled_algorithms`` are read from
+        ``[SSH]``; ``ssh_recovery_timeout`` is read from ``[SLURM]`` and can be
         overridden by its environment variable.
 
         Args:
@@ -2245,6 +2301,22 @@ class SlurmClient(Connection):
             SshSettings: The parsed settings, with defaults for missing
                 options.
         """
+        raw_disabled = cls._get_config_value(
+            configs,
+            section="SSH",
+            option="disabled_algorithms",
+            default="",
+            env_vars=cls._CONFIG_ENV_VARS[("SSH", "disabled_algorithms")],
+            empty_is_none=True,
+        )
+        disabled_algorithms = None
+        try:
+            disabled_algorithms = cls._parse_disabled_algorithms(raw_disabled)
+        except ValueError as error:
+            logger.warning(
+                f"Invalid value {raw_disabled!r} for SSH.disabled_algorithms "
+                f"({error}); using hardened defaults."
+            )
         return SshSettings(
             host=cls._get_config_value(
                 configs,
@@ -2267,6 +2339,7 @@ class SlurmClient(Connection):
                 default=cls._DEFAULT_INLINE_SSH_ENV,
                 value_type=bool,
             ),
+            disabled_algorithms=disabled_algorithms,
         )
 
     @classmethod
@@ -2695,8 +2768,14 @@ class SlurmClient(Connection):
 
         # Create the SlurmClient object with the parameters read from
         # the config file
+        ssh_connect_kwargs = {}
+        if ssh_settings.disabled_algorithms is not None:
+            ssh_connect_kwargs["connect_kwargs"] = {
+                "disabled_algorithms": ssh_settings.disabled_algorithms
+            }
         return cls(host=ssh_settings.host,
                    ssh_recovery_timeout=ssh_settings.ssh_recovery_timeout,
+                   **ssh_connect_kwargs,
                    slurm_lock_cmd=slurm_lock_cmd,
                    inline_ssh_env=ssh_settings.inline_ssh_env,
                    slurm_data_path=slurm_data_path,
@@ -2903,6 +2982,30 @@ class SlurmClient(Connection):
             logger.warning(f"Issue with extracting progress: {e}")
 
         return latest_progress
+
+    def _set_disabled_ssh_algorithms(self) -> None:
+        """Disable weak SSH algorithm fallbacks unless overridden.
+
+        Defaults only: a ``disabled_algorithms`` entry already set by the
+        caller (including ``{}`` to allow all Paramiko defaults for legacy
+        servers) or Fabric configuration stays in force. The caller's
+        ``connect_kwargs`` is copied first, as it may be shared with other
+        connections.
+        """
+        self.connect_kwargs = dict(self.connect_kwargs)
+        if "disabled_algorithms" not in self.connect_kwargs:
+            self.connect_kwargs["disabled_algorithms"] = {
+                category: list(algorithms)
+                for category, algorithms in (
+                    DEFAULT_SSH_DISABLED_ALGORITHMS.items())
+            }
+        disabled = self.connect_kwargs.get("disabled_algorithms")
+        if disabled:
+            logger.info(f"SSH disabled_algorithms: {disabled}")
+        else:
+            logger.info(
+                "SSH disabled_algorithms: none (all Paramiko defaults allowed)"
+            )
 
     def _set_connection_stage_timeouts(self) -> None:
         """Bound the connection stages so that a silent stall is detected.

@@ -151,6 +151,46 @@ class RemoteShallowerSettings(NamedTuple):
     remote_shallower_time: Optional[str]
 
 
+class GpuSettings(NamedTuple):
+    """GPU job submission defaults read from ``[SLURM]``.
+
+    Attributes:
+        inject_gpu_flag (bool): Whether to inject GPU flags into submissions.
+        gpu_partition (Optional[str]): Fallback GPU partition, or None.
+        gpu_gres (Optional[str]): Fallback ``--gres=`` value, or None.
+        gpu_gpus (Optional[str]): Fallback ``--gpus=`` value, or None.
+    """
+
+    inject_gpu_flag: bool
+    gpu_partition: Optional[str]
+    gpu_gres: Optional[str]
+    gpu_gpus: Optional[str]
+
+
+class ImagePullSettings(NamedTuple):
+    """Container image pull and Apptainer cache settings read from ``[SLURM]``.
+
+    Attributes:
+        slurm_image_pull_via_sbatch (bool): Whether image pulls run via sbatch.
+        image_pull_cpus (Optional[str]): CPU request for sbatch image pulls.
+        image_pull_mem (Optional[str]): Memory request for sbatch image pulls.
+        image_pull_time (Optional[str]): Time limit for sbatch image pulls.
+        image_pull_concurrency (int): Max concurrent image pulls in array jobs.
+        image_pull_partition (Optional[str]): Partition for sbatch image pulls.
+        apptainer_tmpdir (Optional[str]): ``APPTAINER_TMPDIR`` path, or None.
+        apptainer_cachedir (Optional[str]): ``APPTAINER_CACHEDIR`` path, or None.
+    """
+
+    slurm_image_pull_via_sbatch: bool
+    image_pull_cpus: Optional[str]
+    image_pull_mem: Optional[str]
+    image_pull_time: Optional[str]
+    image_pull_concurrency: int
+    image_pull_partition: Optional[str]
+    apptainer_tmpdir: Optional[str]
+    apptainer_cachedir: Optional[str]
+
+
 class SlurmJob:
     """Represents a job submitted to a Slurm cluster.
 
@@ -2331,6 +2371,142 @@ class SlurmClient(Connection):
         )
 
     @classmethod
+    def _parse_gpu_config(
+            cls, configs: configparser.ConfigParser) -> GpuSettings:
+        """Parse GPU submission defaults from ``[SLURM]``.
+
+        Each option can be overridden by its environment variable(s). Empty
+        partition, gres and gpus values mean unset (None).
+
+        Args:
+            configs (configparser.ConfigParser): The loaded configuration.
+
+        Returns:
+            GpuSettings: The parsed settings, with defaults for missing
+                options.
+        """
+        return GpuSettings(
+            inject_gpu_flag=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="inject_gpu_flag",
+                default=False,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "inject_gpu_flag")],
+                value_type=bool,
+            ),
+            gpu_partition=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="gpu_partition",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "gpu_partition")],
+                empty_is_none=True,
+            ),
+            gpu_gres=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="gpu_gres",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "gpu_gres")],
+                empty_is_none=True,
+            ),
+            gpu_gpus=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="gpu_gpus",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "gpu_gpus")],
+                empty_is_none=True,
+            ),
+        )
+
+    @classmethod
+    def _parse_image_pull_config(
+            cls, configs: configparser.ConfigParser) -> ImagePullSettings:
+        """Parse container image pull and Apptainer cache settings from ``[SLURM]``.
+
+        Each option can be overridden by its environment variable. Empty
+        resource, partition and cache directory values mean unset (None).
+
+        Args:
+            configs (configparser.ConfigParser): The loaded configuration.
+
+        Returns:
+            ImagePullSettings: The parsed settings, with defaults for missing
+                options.
+        """
+        return ImagePullSettings(
+            slurm_image_pull_via_sbatch=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="slurm_image_pull_via_sbatch",
+                default=False,
+                env_vars=cls._CONFIG_ENV_VARS[(
+                    "SLURM", "slurm_image_pull_via_sbatch")],
+                value_type=bool,
+            ),
+            image_pull_cpus=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="image_pull_cpus",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "image_pull_cpus")],
+                empty_is_none=True,
+            ),
+            image_pull_mem=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="image_pull_mem",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "image_pull_mem")],
+                empty_is_none=True,
+            ),
+            image_pull_time=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="image_pull_time",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "image_pull_time")],
+                empty_is_none=True,
+            ),
+            image_pull_concurrency=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="image_pull_concurrency",
+                default=1,
+                env_vars=cls._CONFIG_ENV_VARS[
+                    ("SLURM", "image_pull_concurrency")],
+                value_type=int,
+                empty_is_none=True,
+            ),
+            image_pull_partition=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="image_pull_partition",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[
+                    ("SLURM", "image_pull_partition")],
+                empty_is_none=True,
+            ),
+            apptainer_tmpdir=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="apptainer_tmpdir",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "apptainer_tmpdir")],
+                empty_is_none=True,
+            ),
+            apptainer_cachedir=cls._get_config_value(
+                configs,
+                section="SLURM",
+                option="apptainer_cachedir",
+                default=None,
+                env_vars=cls._CONFIG_ENV_VARS[("SLURM", "apptainer_cachedir")],
+                empty_is_none=True,
+            ),
+        )
+
+    @classmethod
     def from_config(cls, configfile: str = '',
                     init_slurm: bool = False,
                     config_only: bool = False) -> 'SlurmClient':
@@ -2472,117 +2648,8 @@ class SlurmClient(Connection):
             value_type=bool,
         )
 
-        inject_gpu_flag = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="inject_gpu_flag",
-            default=False,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "inject_gpu_flag")],
-            value_type=bool,
-        )
-
-        gpu_partition = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="gpu_partition",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "gpu_partition")],
-            empty_is_none=True,
-        )
-
-        gpu_gres = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="gpu_gres",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "gpu_gres")],
-            empty_is_none=True,
-        )
-
-        gpu_gpus = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="gpu_gpus",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "gpu_gpus")],
-            empty_is_none=True,
-        )
-
-        slurm_image_pull_via_sbatch = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="slurm_image_pull_via_sbatch",
-            default=False,
-            env_vars=cls._CONFIG_ENV_VARS[(
-                "SLURM", "slurm_image_pull_via_sbatch")],
-            value_type=bool,
-        )
-
-        image_pull_cpus = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="image_pull_cpus",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "image_pull_cpus")],
-            empty_is_none=True,
-        )
-
-        image_pull_mem = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="image_pull_mem",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "image_pull_mem")],
-            empty_is_none=True,
-        )
-
-        image_pull_time = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="image_pull_time",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "image_pull_time")],
-            empty_is_none=True,
-        )
-
-        image_pull_concurrency = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="image_pull_concurrency",
-            default=1,
-            env_vars=cls._CONFIG_ENV_VARS[
-                ("SLURM", "image_pull_concurrency")],
-            value_type=int,
-            empty_is_none=True,
-        )
-
-        image_pull_partition = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="image_pull_partition",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[
-                ("SLURM", "image_pull_partition")],
-            empty_is_none=True,
-        )
-
-        apptainer_tmpdir = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="apptainer_tmpdir",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "apptainer_tmpdir")],
-            empty_is_none=True,
-        )
-
-        apptainer_cachedir = cls._get_config_value(
-            configs,
-            section="SLURM",
-            option="apptainer_cachedir",
-            default=None,
-            env_vars=cls._CONFIG_ENV_VARS[("SLURM", "apptainer_cachedir")],
-            empty_is_none=True,
-        )
+        gpu_settings = cls._parse_gpu_config(configs)
+        image_pull_settings = cls._parse_image_pull_config(configs)
 
         slurm_zip_cmd = cls._get_config_value(
             configs,
@@ -2735,19 +2802,22 @@ class SlurmClient(Connection):
                    sacct_start_time=sacct_start_time,
                    sacct_days_ago=sacct_days_ago,
                    env_file_submission=env_file_submission,
-                   inject_gpu_flag=inject_gpu_flag,
-                   gpu_partition=gpu_partition,
-                   gpu_gres=gpu_gres,
-                   gpu_gpus=gpu_gpus,
+                   inject_gpu_flag=gpu_settings.inject_gpu_flag,
+                   gpu_partition=gpu_settings.gpu_partition,
+                   gpu_gres=gpu_settings.gpu_gres,
+                   gpu_gpus=gpu_settings.gpu_gpus,
                    slurm_global_job_params=slurm_global_job_params,
-                   slurm_image_pull_via_sbatch=slurm_image_pull_via_sbatch,
-                   image_pull_cpus=image_pull_cpus,
-                   image_pull_mem=image_pull_mem,
-                   image_pull_time=image_pull_time,
-                   image_pull_concurrency=image_pull_concurrency,
-                   image_pull_partition=image_pull_partition,
-                   apptainer_tmpdir=apptainer_tmpdir,
-                   apptainer_cachedir=apptainer_cachedir,
+                   slurm_image_pull_via_sbatch=(
+                       image_pull_settings.slurm_image_pull_via_sbatch),
+                   image_pull_cpus=image_pull_settings.image_pull_cpus,
+                   image_pull_mem=image_pull_settings.image_pull_mem,
+                   image_pull_time=image_pull_settings.image_pull_time,
+                   image_pull_concurrency=(
+                       image_pull_settings.image_pull_concurrency),
+                   image_pull_partition=(
+                       image_pull_settings.image_pull_partition),
+                   apptainer_tmpdir=image_pull_settings.apptainer_tmpdir,
+                   apptainer_cachedir=image_pull_settings.apptainer_cachedir,
                    slurm_zip_cmd=slurm_zip_cmd,
                    analytics_rebuild_start_time=analytics_rebuild_start_time,
                    analytics_rebuild_days_ago=analytics_rebuild_days_ago)

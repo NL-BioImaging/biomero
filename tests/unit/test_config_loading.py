@@ -204,3 +204,178 @@ def test_parse_remote_shallower_config_empty_value_is_none(
         _config(f"[SLURM]\n{option} =\n"))
 
     assert getattr(settings, option) is None
+
+
+GPU_ENV_VARS = (
+    slurm_env.BIOMERO_INJECT_GPU_FLAG,
+    slurm_env.BIOMERO_GPU_PARTITION,
+    slurm_env.GPU_PARTITION,
+    slurm_env.BIOMERO_GPU_GRES,
+    slurm_env.GPU_GRES,
+    slurm_env.BIOMERO_GPU_GPUS,
+    slurm_env.GPU_GPUS,
+)
+
+IMAGE_PULL_ENV_VARS = (
+    slurm_env.BIOMERO_IMAGE_PULL_VIA_SBATCH,
+    slurm_env.BIOMERO_PULL_CPUS,
+    slurm_env.BIOMERO_PULL_MEM,
+    slurm_env.BIOMERO_PULL_TIME,
+    slurm_env.BIOMERO_PULL_CONCURRENCY,
+    slurm_env.BIOMERO_PULL_PARTITION,
+    slurm_env.BIOMERO_APPTAINER_TMPDIR,
+    slurm_env.BIOMERO_APPTAINER_CACHEDIR,
+)
+
+GPU_INI = (
+    "[SLURM]\n"
+    "inject_gpu_flag = true\n"
+    "gpu_partition = gpu\n"
+    "gpu_gres = gpu:1\n"
+    "gpu_gpus = a100:1\n"
+)
+
+IMAGE_PULL_INI = (
+    "[SLURM]\n"
+    "slurm_image_pull_via_sbatch = true\n"
+    "image_pull_cpus = 4\n"
+    "image_pull_mem = 16G\n"
+    "image_pull_time = 01:00:00\n"
+    "image_pull_concurrency = 3\n"
+    "image_pull_partition = pull\n"
+    "apptainer_tmpdir = /scratch/tmp\n"
+    "apptainer_cachedir = /scratch/cache\n"
+)
+
+
+@pytest.fixture
+def no_gpu_or_pull_env(monkeypatch):
+    for name in GPU_ENV_VARS + IMAGE_PULL_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_parse_gpu_config_reads_ini(no_gpu_or_pull_env):
+    from biomero.slurm_client import GpuSettings
+
+    settings = SlurmClient._parse_gpu_config(_config(GPU_INI))
+
+    assert settings == GpuSettings(
+        inject_gpu_flag=True,
+        gpu_partition="gpu",
+        gpu_gres="gpu:1",
+        gpu_gpus="a100:1",
+    )
+
+
+def test_parse_gpu_config_defaults(no_gpu_or_pull_env):
+    from biomero.slurm_client import GpuSettings
+
+    settings = SlurmClient._parse_gpu_config(_config())
+
+    assert settings == GpuSettings(
+        inject_gpu_flag=False,
+        gpu_partition=None,
+        gpu_gres=None,
+        gpu_gpus=None,
+    )
+
+
+@pytest.mark.parametrize("env_var, field, value, expected", [
+    (slurm_env.BIOMERO_INJECT_GPU_FLAG, "inject_gpu_flag", "false", False),
+    (slurm_env.BIOMERO_GPU_PARTITION, "gpu_partition", "gpu-fast", "gpu-fast"),
+    (slurm_env.GPU_PARTITION, "gpu_partition", "legacy-gpu", "legacy-gpu"),
+    (slurm_env.BIOMERO_GPU_GRES, "gpu_gres", "gpu:2", "gpu:2"),
+    (slurm_env.GPU_GRES, "gpu_gres", "gpu:v100:1", "gpu:v100:1"),
+    (slurm_env.BIOMERO_GPU_GPUS, "gpu_gpus", "2", "2"),
+    (slurm_env.GPU_GPUS, "gpu_gpus", "1", "1"),
+])
+def test_parse_gpu_config_env_overrides_ini(
+        no_gpu_or_pull_env, monkeypatch, env_var, field, value, expected):
+    monkeypatch.setenv(env_var, value)
+
+    settings = SlurmClient._parse_gpu_config(_config(GPU_INI))
+
+    assert getattr(settings, field) == expected
+
+
+@pytest.mark.parametrize("option", [
+    "gpu_partition",
+    "gpu_gres",
+    "gpu_gpus",
+])
+def test_parse_gpu_config_empty_value_is_none(no_gpu_or_pull_env, option):
+    settings = SlurmClient._parse_gpu_config(_config(f"[SLURM]\n{option} =\n"))
+
+    assert getattr(settings, option) is None
+
+
+def test_parse_image_pull_config_reads_ini(no_gpu_or_pull_env):
+    from biomero.slurm_client import ImagePullSettings
+
+    settings = SlurmClient._parse_image_pull_config(_config(IMAGE_PULL_INI))
+
+    assert settings == ImagePullSettings(
+        slurm_image_pull_via_sbatch=True,
+        image_pull_cpus="4",
+        image_pull_mem="16G",
+        image_pull_time="01:00:00",
+        image_pull_concurrency=3,
+        image_pull_partition="pull",
+        apptainer_tmpdir="/scratch/tmp",
+        apptainer_cachedir="/scratch/cache",
+    )
+
+
+def test_parse_image_pull_config_defaults(no_gpu_or_pull_env):
+    from biomero.slurm_client import ImagePullSettings
+
+    settings = SlurmClient._parse_image_pull_config(_config())
+
+    assert settings == ImagePullSettings(
+        slurm_image_pull_via_sbatch=False,
+        image_pull_cpus=None,
+        image_pull_mem=None,
+        image_pull_time=None,
+        image_pull_concurrency=1,
+        image_pull_partition=None,
+        apptainer_tmpdir=None,
+        apptainer_cachedir=None,
+    )
+
+
+@pytest.mark.parametrize("env_var, field, value, expected", [
+    (slurm_env.BIOMERO_IMAGE_PULL_VIA_SBATCH,
+     "slurm_image_pull_via_sbatch", "false", False),
+    (slurm_env.BIOMERO_PULL_CPUS, "image_pull_cpus", "8", "8"),
+    (slurm_env.BIOMERO_PULL_MEM, "image_pull_mem", "32G", "32G"),
+    (slurm_env.BIOMERO_PULL_TIME, "image_pull_time", "02:00:00", "02:00:00"),
+    (slurm_env.BIOMERO_PULL_CONCURRENCY, "image_pull_concurrency", "5", 5),
+    (slurm_env.BIOMERO_PULL_PARTITION, "image_pull_partition", "fast", "fast"),
+    (slurm_env.BIOMERO_APPTAINER_TMPDIR,
+     "apptainer_tmpdir", "/tmp/apptainer", "/tmp/apptainer"),
+    (slurm_env.BIOMERO_APPTAINER_CACHEDIR,
+     "apptainer_cachedir", "/cache/apptainer", "/cache/apptainer"),
+])
+def test_parse_image_pull_config_env_overrides_ini(
+        no_gpu_or_pull_env, monkeypatch, env_var, field, value, expected):
+    monkeypatch.setenv(env_var, value)
+
+    settings = SlurmClient._parse_image_pull_config(_config(IMAGE_PULL_INI))
+
+    assert getattr(settings, field) == expected
+
+
+@pytest.mark.parametrize("option", [
+    "image_pull_cpus",
+    "image_pull_mem",
+    "image_pull_time",
+    "image_pull_partition",
+    "apptainer_tmpdir",
+    "apptainer_cachedir",
+])
+def test_parse_image_pull_config_empty_value_is_none(
+        no_gpu_or_pull_env, option):
+    settings = SlurmClient._parse_image_pull_config(
+        _config(f"[SLURM]\n{option} =\n"))
+
+    assert getattr(settings, option) is None

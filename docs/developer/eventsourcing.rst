@@ -57,6 +57,7 @@ Views are updated by ProcessApplications that consume events and persist into BI
 - ``biomero.views.JobProgress`` -> ``biomero_job_progress_view`` (status/progress per Slurm job)
 - ``biomero.views.WorkflowProgress`` -> ``biomero_workflow_progress_view`` (status/progress/name/user/group/task)
 - ``biomero.views.WorkflowAnalytics`` -> ``biomero_task_execution`` (per-task analytics, timings, failures)
+- ``biomero.database.AnalyticsProjectionMetadata`` -> ``biomero_projection_metadata`` (stored projection version for rebuild detection)
 
 These are standard SQLAlchemy models defined in ``biomero.database``. Schema changes are applied via event sourcing system rebuild.
 
@@ -101,8 +102,27 @@ projections (see below) to correct older rows.
 Rebuilding views (reprojection)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Views are derived data. To catch up an existing progress listener, use the
-configured client and invoke the follower, not ``WorkflowTracker`` itself:
+Views are derived data. Every process that saves an event catches the
+projections up from the shared tracking position. During initialization, core
+stores ``biomero.database.ANALYTICS_PROJECTION_VERSION`` in
+``biomero_projection_metadata`` alongside the view tables:
+
+- ``client.needs_analytics_rebuild()`` returns ``True`` when the stored
+  projection version differs from ``ANALYTICS_PROJECTION_VERSION`` (or is
+  missing).
+- ``client.initialize_analytics_system(reset_tables=False, catch_up=True, rebuild_if_outdated=True)``
+  (also used by ``SlurmClient(..., init_slurm=True)``) drops and rebuilds the
+  views automatically only when the projection version differs. When the
+  version already matches, it keeps the tables and catches up every enabled
+  projection from its stored tracking position, so rerunning init finishes an
+  interrupted rebuild instead of leaving it to the next workflow save.
+- ``client.initialize_analytics_system(reset_tables=True)`` forces a full drop
+  and rebuild even when the stored projection version already matches.
+- ``setup_listeners`` / ``bring_listener_uptodate`` logs the start, number of
+  events replayed, and duration for each projection at ``INFO``.
+
+To catch up a single listener manually, use the configured client and invoke
+the follower, not ``WorkflowTracker`` itself:
 
 .. code-block:: python
 
@@ -110,7 +130,7 @@ configured client and invoke the follower, not ``WorkflowTracker`` itself:
 
     client = SlurmClient.from_config()
     client.wfProgress.pull_and_process(
-        leader_name=WorkflowTracker.__name__, start=1)
+        leader_name=WorkflowTracker.__name__, start=None)
 
 The listener's persisted tracking position determines which notifications have
 already been processed. This is not a forced rebuild. Do not truncate view
@@ -128,18 +148,26 @@ Schema changes (views only)
 BIOMERO view tables are managed via the event sourcing system rebuild mechanism.
 The event store tables are managed by the eventsourcing library.
 
-Typical workflow for view schema changes:
+Typical workflow for view schema or projection-rule changes:
 
-1) Edit SQLAlchemy models in ``biomero.database`` (BIOMERO view tables only).
-2) Use the event sourcing rebuild to apply changes:
+1) Edit SQLAlchemy models in ``biomero.database`` (BIOMERO view tables only) or
+   the projection logic in ``biomero.views``.
+2) Bump ``ANALYTICS_PROJECTION_VERSION`` in ``biomero.database`` so that the
+   next Slurm Init run detects the version mismatch and rebuilds automatically.
+3) Run Slurm Init or force a rebuild explicitly:
 
 ::
 
-    # In Python code or SLURM Init script:
+    # Automatic rebuild when projection version changed, catch up otherwise:
+    client.initialize_analytics_system(
+        reset_tables=False, catch_up=True, rebuild_if_outdated=True)
+
+    # Or force a full rebuild unconditionally:
     client.initialize_analytics_system(reset_tables=True)
 
-This will drop and recreate all view tables with the new schema, then replay
-all events to repopulate them with the updated structure.
+This will drop and recreate all view tables with the new schema, record the new
+projection version, and replay all events to repopulate them with the updated
+structure.
 
 Metadata maintenance requests
 -----------------------------

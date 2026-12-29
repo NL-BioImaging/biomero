@@ -135,6 +135,10 @@ Environment Variable Lookup Table
      - ``apptainer_cachedir``
      - string
      - Cache directory exported for Apptainer/Singularity image pull/build commands
+   * - ``BIOMERO_APPTAINER_PERSISTENT_CACHE``
+     - ``apptainer_persistent_cache``
+     - boolean
+     - Retain and reuse per-user OCI layer cache across image builds instead of passing ``--disable-cache`` (default: ``false``)
    * - ``BIOMERO_SLURM_ZIP_CMD``
      - ``slurm_zip_cmd``
      - string
@@ -278,7 +282,11 @@ Environment Variable Lookup Table
    * - ``apptainer_cachedir``
      - string or empty
      - unset
-     - Fallback task-cache parent when ``SLURM_TMPDIR`` is unavailable
+     - Fallback task-cache parent when ``SLURM_TMPDIR`` is unavailable (or persistent cache directory when ``apptainer_persistent_cache=true``)
+   * - ``apptainer_persistent_cache``
+     - boolean
+     - ``false``
+     - Opt-in persistent OCI layer cache across image builds (omits ``--disable-cache``, honors ``apptainer_cachedir`` over ``SLURM_TMPDIR``, and retains cache after builds)
    * - ``slurm_zip_cmd``
      - string or empty
      - ``$(command -v 7z || command -v 7za)``

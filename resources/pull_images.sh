@@ -140,12 +140,13 @@ else
     fail_task 69 "Apptainer or Singularity is required on the compute node"
 fi
 
+allocated_cpus=${SLURM_CPUS_PER_TASK:-${BIOMERO_PULL_CPUS:-1}}
 # --mksquashfs-args exists only in Apptainer 1.4+; older Apptainer and
 # SingularityCE reject it, so pass it only when the runtime lists it.
 mksquashfs_args=()
 runtime_version=$("$container_runtime" --version 2>/dev/null | head -n 1)
 if "$container_runtime" build --help 2>&1 | grep -q -- '--mksquashfs-args'; then
-    mksquashfs_args=(--mksquashfs-args "-processors ${SLURM_CPUS_PER_TASK:-${BIOMERO_PULL_CPUS:-1}}")
+    mksquashfs_args=(--mksquashfs-args "-processors ${allocated_cpus}")
     echo "Using $container_runtime (${runtime_version:-unknown version}): parallel squashfs build enabled (${mksquashfs_args[*]})"
 else
     echo "Using $container_runtime (${runtime_version:-unknown version}): --mksquashfs-args not supported, building squashfs single-threaded"
@@ -167,15 +168,42 @@ work_dir=$(mktemp -d "${work_parent%/}/biomero-pull-${array_job_id}_${task_id}.X
 local_sif="$work_dir/image.sif"
 export APPTAINER_TMPDIR="$work_dir/tmp"
 export SINGULARITY_TMPDIR="$work_dir/tmp"
-cache_parent=${SLURM_TMPDIR:-${configured_cachedir:-$work_dir}}
-task_cache="${cache_parent%/}/biomero-cache-${array_job_id}_${task_id}"
-mkdir -p -- "$APPTAINER_TMPDIR" "$task_cache" || \
-    fail_task 73 "unable to create temporary or cache directory"
-task_cache=$(cd -- "$task_cache" && pwd -P) || \
-    fail_task 73 "unable to resolve cache directory"
-export APPTAINER_CACHEDIR="$task_cache"
-export SINGULARITY_CACHEDIR="$task_cache"
 
+persistent_cache=0
+case "${BIOMERO_APPTAINER_PERSISTENT_CACHE:-0}" in
+    1|true|TRUE|True|yes|YES|Yes|on|ON|On) persistent_cache=1 ;;
+esac
+
+if [ "$persistent_cache" -eq 1 ]; then
+    # Persistent OCI layer cache: honor configured_cachedir over SLURM_TMPDIR,
+    # omit --disable-cache, and keep the cache across builds (cleanup removes
+    # only task_cache and work_dir).
+    cache_dir=${configured_cachedir:-${APPTAINER_CACHEDIR:-${SINGULARITY_CACHEDIR:-${HOME:-/tmp}/.apptainer/cache}}}
+    mkdir -p -- "$APPTAINER_TMPDIR" "$cache_dir" || \
+        fail_task 73 "unable to create temporary or persistent cache directory"
+    cache_dir=$(cd -- "$cache_dir" && pwd -P) || \
+        fail_task 73 "unable to resolve persistent cache directory"
+    export APPTAINER_CACHEDIR="$cache_dir"
+    export SINGULARITY_CACHEDIR="$cache_dir"
+    task_cache=""
+    cache_flags=()
+    cache_mode_label="persistent"
+    echo "Image pull cache mode: persistent ($cache_dir), CPUs: ${allocated_cpus}"
+else
+    cache_parent=${SLURM_TMPDIR:-${configured_cachedir:-$work_dir}}
+    task_cache="${cache_parent%/}/biomero-cache-${array_job_id}_${task_id}"
+    mkdir -p -- "$APPTAINER_TMPDIR" "$task_cache" || \
+        fail_task 73 "unable to create temporary or cache directory"
+    task_cache=$(cd -- "$task_cache" && pwd -P) || \
+        fail_task 73 "unable to resolve cache directory"
+    export APPTAINER_CACHEDIR="$task_cache"
+    export SINGULARITY_CACHEDIR="$task_cache"
+    cache_flags=(--disable-cache)
+    cache_mode_label="isolated"
+    echo "Image pull cache mode: isolated ($task_cache), CPUs: ${allocated_cpus}"
+fi
+
+build_started=$SECONDS
 if [ "$source_type" = "registry" ]; then
     if [[ "$image_version" == sha256:* ]]; then
         registry_ref="docker://${source}@${image_version}"
@@ -184,23 +212,28 @@ if [ "$source_type" = "registry" ]; then
     fi
     # Native registry resolution is the portable preflight. The runtime reads
     # the OCI manifest before downloading, extracting, and converting layers.
-    run_with_retry build "$container_runtime" build --force --disable-cache \
+    run_with_retry build "$container_runtime" build --force \
+        ${cache_flags[@]+"${cache_flags[@]}"} \
         ${mksquashfs_args[@]+"${mksquashfs_args[@]}"} \
         "$local_sif" "$registry_ref"
     rc=$?
 else
     [ -r "$source" ] || fail_task 66 "converter definition is missing or unreadable"
     source=$(readlink -f -- "$source") || fail_task 66 "unable to resolve converter definition"
-    run_with_retry build build_from_definition "$container_runtime" build --force --disable-cache \
+    run_with_retry build build_from_definition "$container_runtime" build --force \
+        ${cache_flags[@]+"${cache_flags[@]}"} \
         ${mksquashfs_args[@]+"${mksquashfs_args[@]}"} \
         "$local_sif" "$source"
     rc=$?
 fi
+build_elapsed=$((SECONDS - build_started))
 
 if [ "$rc" -ne 0 ]; then
     fail_task "$rc" "$(concise_reason "$work_dir/build-${attempt}.log")"
 fi
+echo "Container build finished in ${build_elapsed}s (cache=${cache_mode_label}, cpus=${allocated_cpus})"
 
+publish_started=$SECONDS
 [ -s "$local_sif" ] || fail_task 65 "build returned success but produced an empty SIF"
 "$container_runtime" inspect "$local_sif" >/dev/null 2>&1 || \
     fail_task 65 "built SIF failed Apptainer/Singularity inspection"
@@ -211,6 +244,8 @@ cp -- "$local_sif" "$shared_partial" || fail_task 74 "copy to shared storage fai
 "$container_runtime" inspect "$shared_partial" >/dev/null 2>&1 || \
     fail_task 65 "shared temporary SIF failed Apptainer/Singularity inspection"
 mv -- "$shared_partial" "$destination" || fail_task 74 "atomic SIF publish failed"
+publish_elapsed=$((SECONDS - publish_started))
+echo "SIF validated and published in ${publish_elapsed}s (total ${SECONDS}s)"
 
 final_state=READY
 write_status READY 0 "built and validated"

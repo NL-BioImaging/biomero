@@ -54,10 +54,20 @@ from biomero.eventsourcing import (
     WorkflowTracker, NoOpWorkflowTracker, Task, WorkflowRun)
 from biomero.schema_parsers import DescriptorParserFactory
 from biomero.views import JobAccounting, JobProgress, WorkflowAnalytics, WorkflowProgress
-from biomero.database import EngineManager, EngineHolder, JobProgressView, JobView, TaskExecution, WorkflowProgressView
+from biomero.database import (
+    ANALYTICS_PROJECTION_VERSION,
+    ANALYTICS_PROJECTION_VERSION_KEY,
+    AnalyticsProjectionMetadata,
+    EngineManager,
+    EngineHolder,
+    JobProgressView,
+    JobView,
+    TaskExecution,
+    WorkflowProgressView,
+)
 from eventsourcing.system import System, SingleThreadedRunner
 from eventsourcing.persistence import IntegrityError as ESIntegrityError
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.sql import text
 from datetime import datetime, timedelta, timezone
 
@@ -1185,7 +1195,14 @@ class SlurmClient(Connection):
             # client without a URL falls back to the environment variable.
             self.sqlalchemy_url = (
                 sqlalchemy_url or os.getenv(slurm_env.SQLALCHEMY_URL))
-            self.initialize_analytics_system(reset_tables=init_slurm)
+            if init_slurm:
+                self.initialize_analytics_system(
+                    reset_tables=False,
+                    catch_up=True,
+                    rebuild_if_outdated=True,
+                )
+            else:
+                self.initialize_analytics_system(reset_tables=False)
         else:
             logger.warning("Setup SlurmClient for config only")
 
@@ -1401,13 +1418,24 @@ class SlurmClient(Connection):
             counts[state] += 1
         return {"counts": counts, "images": images}
 
-    def initialize_analytics_system(self, reset_tables=False):
+    def initialize_analytics_system(
+            self,
+            reset_tables: bool = False,
+            catch_up: bool = False,
+            rebuild_if_outdated: bool = False):
         """
         Initialize the analytics system based on the analytics configuration
         passed to the constructor.
 
         Args:
-            reset_tables (bool): If True, drops and recreates all views.
+            reset_tables (bool): If True, forces a drop and full rebuild of
+                all analytics views regardless of the stored projection version.
+            catch_up (bool): If True and tables are not dropped, catches up
+                enabled projections from their stored tracking positions so
+                rerunning init finishes an interrupted rebuild.
+            rebuild_if_outdated (bool): If True and ``reset_tables`` is False,
+                automatically drops and rebuilds the views when the stored
+                projection version differs from ``ANALYTICS_PROJECTION_VERSION``.
         """
         # Get persistence settings, prioritize environment variables
         persistence_module = os.getenv(
@@ -1455,60 +1483,156 @@ class SlurmClient(Connection):
                 "Tracking workflows is disabled. No-op WorkflowTracker will be used.")
             self.workflowTracker = NoOpWorkflowTracker()
 
-        self.setup_listeners(runner, reset_tables)
+        self.setup_listeners(
+            runner,
+            reset_tables,
+            catch_up=catch_up,
+            rebuild_if_outdated=rebuild_if_outdated,
+        )
 
-    def setup_listeners(self, runner, reset_tables):
-        # Only when people run init script, we just drop and rebuild.
-        self.get_listeners(runner)
+    def get_stored_projection_version(self) -> Optional[int]:
+        """Return the analytics projection version stored in the database.
 
-        # Optionally drop and recreate tables
-        if reset_tables:
-            logger.info("Resetting view tables.")
-            tables = []
-            # gather the listener tables
-            listeners = [self.jobAccounting,
-                         self.jobProgress,
-                         self.wfProgress,
-                         self.workflowAnalytics]
-            for listener in listeners:
-                if not isinstance(listener, NoOpWorkflowTracker):
-                    tables.append(listener.recorder.tracking_table_name)
-                    tables.append(listener.recorder.events_table_name)
-            runner.stop()
-            # gather the view tables
-            tables.append(TaskExecution.__tablename__)
-            tables.append(JobProgressView.__tablename__)
-            tables.append(WorkflowProgressView.__tablename__)
-            tables.append(JobView.__tablename__)
+        Returns:
+            Optional[int]: Stored integer version, or ``None`` if no version
+                has been recorded yet or the metadata table is absent.
+        """
+        try:
             with EngineManager.get_session() as session:
-                try:
-                    # Begin a transaction
-                    for table in tables:
-                        # Drop the table if it exists
-                        logger.info(f"Dropping table {table}")
-                        drop_table_sql = text(f'DROP TABLE IF EXISTS {table}')
-                        session.execute(drop_table_sql)
-                    # Only when people run init script, we just drop and rebuild.
-                    session.commit()
-                    logger.info("Dropped view tables successfully")
-                except IntegrityError as e:
-                    logger.error(e)
-                    session.rollback()
-                    raise Exception(
-                        f"Error trying to reset the view tables: {e}")
+                row = session.get(
+                    AnalyticsProjectionMetadata,
+                    ANALYTICS_PROJECTION_VERSION_KEY,
+                )
+                return row.version if row is not None else None
+        except SQLAlchemyError as error:
+            logger.debug(
+                f"Could not read stored projection version: {error}")
+            return None
 
+    def needs_analytics_rebuild(self) -> bool:
+        """Whether the analytics views need a rebuild for the current version.
+
+        Returns:
+            bool: ``True`` when workflow tracking is enabled and the stored
+                projection version differs from
+                ``ANALYTICS_PROJECTION_VERSION`` (including when unset).
+        """
+        if not self.track_workflows:
+            return False
+        return (
+            self.get_stored_projection_version()
+            != ANALYTICS_PROJECTION_VERSION
+        )
+
+    def _record_projection_version(
+            self, version: int = ANALYTICS_PROJECTION_VERSION) -> None:
+        """Persist the projection version for the analytics views."""
+        with EngineManager.get_session() as session:
+            session.merge(AnalyticsProjectionMetadata(
+                key=ANALYTICS_PROJECTION_VERSION_KEY,
+                version=version,
+                updated_at=datetime.now(tz=timezone.utc).replace(tzinfo=None),
+            ))
+            session.commit()
+
+    def _enabled_listeners(self) -> List[Any]:
+        """Return the active (non-NoOp) analytics view listeners."""
+        listeners = [
+            self.jobAccounting,
+            self.jobProgress,
+            self.wfProgress,
+            self.workflowAnalytics,
+        ]
+        return [
+            listener for listener in listeners
+            if listener and not isinstance(listener, NoOpWorkflowTracker)
+        ]
+
+    def _drop_view_tables(self, runner) -> None:
+        """Drop all listener tracking/events tables and analytics view tables."""
+        logger.info("Resetting view tables.")
+        tables = []
+        for listener in self._enabled_listeners():
+            tables.append(listener.recorder.tracking_table_name)
+            tables.append(listener.recorder.events_table_name)
+        if runner is not None:
+            runner.stop()
+        tables.extend([
+            TaskExecution.__tablename__,
+            JobProgressView.__tablename__,
+            WorkflowProgressView.__tablename__,
+            JobView.__tablename__,
+            AnalyticsProjectionMetadata.__tablename__,
+        ])
+        with EngineManager.get_session() as session:
+            try:
+                for table in tables:
+                    logger.info(f"Dropping table {table}")
+                    session.execute(text(f'DROP TABLE IF EXISTS {table}'))
+                session.commit()
+                logger.info("Dropped view tables successfully")
+            except IntegrityError as e:
+                logger.error(e)
+                session.rollback()
+                raise Exception(
+                    f"Error trying to reset the view tables: {e}")
+
+    def _catch_up_listeners(self, start: Optional[int] = None) -> None:
+        """Catch up all enabled analytics listeners, logging per projection."""
+        for listener in self._enabled_listeners():
+            self.bring_listener_uptodate(listener, start=start)
+
+    def setup_listeners(
+            self,
+            runner,
+            reset_tables: bool,
+            catch_up: bool = False,
+            rebuild_if_outdated: bool = False):
+        """Attach analytics listeners and optionally rebuild or catch them up.
+
+        Args:
+            runner: The ``SingleThreadedRunner`` hosting the listeners, or
+                ``None`` when tracking is disabled.
+            reset_tables (bool): Force dropping and rebuilding all view tables.
+            catch_up (bool): Catch up listeners from their stored tracking
+                positions when tables are not dropped.
+            rebuild_if_outdated (bool): Automatically drop and rebuild views
+                when the stored projection version differs from the current
+                ``ANALYTICS_PROJECTION_VERSION``.
+        """
+        self.get_listeners(runner)
+        if not self.track_workflows:
+            return
+
+        should_reset = bool(reset_tables)
+        if not should_reset and rebuild_if_outdated:
+            stored_version = self.get_stored_projection_version()
+            if stored_version != ANALYTICS_PROJECTION_VERSION:
+                logger.info(
+                    f"Analytics projection version differs "
+                    f"(stored={stored_version}, "
+                    f"current={ANALYTICS_PROJECTION_VERSION}); "
+                    f"rebuilding view tables."
+                )
+                should_reset = True
+            else:
+                logger.info(
+                    f"Analytics projection version {stored_version} is up to "
+                    f"date; skipping table drop."
+                )
+
+        if should_reset:
+            self._drop_view_tables(runner)
             EngineManager.close_engine()  # close current sql session
-            # restart runner, listeners and recreate views
+            # Restart runner, listeners and recreate views
             self.initialize_analytics_system(reset_tables=False)
-            # Update the view tables again, optionally from a cutoff event ID
+            # Record the projection version once fresh tables exist so an
+            # interrupted replay can be resumed by a subsequent catch-up run.
+            self._record_projection_version(ANALYTICS_PROJECTION_VERSION)
             start_id = self._find_analytics_start_id()
-            listeners = [self.jobAccounting,
-                         self.jobProgress,
-                         self.wfProgress,
-                         self.workflowAnalytics]
-            for listener in listeners:
-                if listener:
-                    self.bring_listener_uptodate(listener, start=start_id)
+            self._catch_up_listeners(start=start_id)
+        elif catch_up:
+            self._catch_up_listeners(start=None)
 
     def get_listeners(self, runner):
         if self.track_workflows and self.enable_job_accounting:
@@ -1579,26 +1703,96 @@ class SlurmClient(Connection):
             )
             return 1
 
-    def bring_listener_uptodate(self, listener, start=1):
+    @staticmethod
+    def _listener_tracking_id(listener) -> Optional[int]:
+        """Return the listener's highest recorded tracking notification ID."""
+        try:
+            tracking_id = listener.recorder.max_tracking_id(
+                WorkflowTracker.__name__)
+        except Exception:
+            return None
+        return int(tracking_id) if isinstance(tracking_id, int) else None
+
+    def _count_replayed_events(
+            self, cursor_before: int, after_id: Optional[int]) -> int:
+        """Count stored workflow events between ``cursor_before`` and ``after_id``."""
+        if after_id is None or after_id <= cursor_before:
+            return 0
+        try:
+            events_table = self.workflowTracker.recorder.events_table_name
+            with EngineManager.get_session() as session:
+                count = session.execute(
+                    text(
+                        f"SELECT COUNT(*) FROM {events_table} "
+                        "WHERE id > :before AND id <= :after"
+                    ),
+                    {"before": cursor_before, "after": after_id},
+                ).scalar()
+            if count is not None:
+                return int(count)
+        except Exception:
+            pass
+        return max(0, after_id - cursor_before)
+
+    def bring_listener_uptodate(
+            self, listener, start: Optional[int] = 1) -> int:
+        """Pull and process notifications for one listener, logging progress.
+
+        Args:
+            listener: The analytics projection listener to update.
+            start (Optional[int]): Inclusive starting event ID for a rebuild,
+                or ``None`` to resume from the listener's stored tracking
+                position.
+
+        Returns:
+            int: Number of events replayed for this listener.
+        """
+        listener_name = type(listener).__name__
+        before_id = self._listener_tracking_id(listener)
+        if start is None:
+            pull_start = None
+            cursor_before = before_id or 0
+            logger.info(
+                f"Starting projection {listener_name} catch-up from tracking "
+                f"position {cursor_before}"
+            )
+        else:
+            pull_start = max(0, start - 1)
+            cursor_before = max(before_id or 0, pull_start)
+            logger.info(
+                f"Starting projection {listener_name} replay from event ID "
+                f"{start}"
+            )
+
+        started = timesleep.monotonic()
         with EngineManager.get_session() as session:
             try:
-                # Begin a transaction
                 listener.pull_and_process(
                     # Our start ID is inclusive; the follower's cursor is not.
                     leader_name=WorkflowTracker.__name__,
-                    start=max(0, start - 1))
+                    start=pull_start)
                 session.commit()
             except (IntegrityError, ESIntegrityError) as e:
                 session.rollback()
                 error_msg = str(e).lower()
-                if 'unique constraint' in error_msg or 'duplicate key' in error_msg or isinstance(e, ESIntegrityError):
-                    # Already processed by another worker - this is expected and harmless.
-                    # The listener is already up to date.
+                if ('unique constraint' in error_msg
+                        or 'duplicate key' in error_msg
+                        or isinstance(e, ESIntegrityError)):
+                    # Already processed by another worker - expected and harmless.
                     logger.debug(
                         f"Listener already up to date (notification already processed): {e}")
                 else:
                     logger.warning(
                         f"Database conflict in bring_listener_uptodate (non-unique): {e}")
+
+        elapsed = timesleep.monotonic() - started
+        after_id = self._listener_tracking_id(listener)
+        events_replayed = self._count_replayed_events(cursor_before, after_id)
+        logger.info(
+            f"Finished projection {listener_name}: {events_replayed} events "
+            f"replayed in {elapsed:.2f}s"
+        )
+        return events_replayed
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         """Close the connection and release the database engine.

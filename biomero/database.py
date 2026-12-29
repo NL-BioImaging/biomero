@@ -343,7 +343,35 @@ class TaskExecution(Base):
     start_time = Column(DateTime, nullable=False)
     end_time = Column(DateTime, nullable=True)
     error_type = Column(String, nullable=True)
-    
+
+
+# Bump this integer whenever a view table schema or projection rule changes so
+# that Slurm Init automatically rebuilds existing analytics views on upgrade.
+ANALYTICS_PROJECTION_VERSION = 1
+ANALYTICS_PROJECTION_VERSION_KEY = "analytics_views"
+
+
+class AnalyticsProjectionMetadata(Base):
+    """
+    SQLAlchemy model for the 'biomero_projection_metadata' table.
+
+    Records the projection version that last built the analytics views so that
+    Slurm Init rebuilds views automatically only when the version changes.
+    Treated as a view table: dropped and recreated alongside the analytics
+    views during a rebuild, and safe to drop on a running stack (a missing row
+    causes the next init to rebuild the views).
+
+    Attributes:
+        key (String): Identifier for the projection set (primary key).
+        version (Integer): Projection version that built the current views.
+        updated_at (DateTime): UTC timestamp when the version was recorded.
+    """
+    __tablename__ = 'biomero_projection_metadata'
+
+    key = Column(String, primary_key=True)
+    version = Column(Integer, nullable=False)
+    updated_at = Column(DateTime, nullable=False)
+
 
 # Listen for SQLAlchemy actually creating one or more tables via create_all
 @event.listens_for(Base.metadata, "after_create")

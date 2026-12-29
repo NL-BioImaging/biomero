@@ -382,4 +382,128 @@ test ! -e "$missing_definition_dir/build-count"
 grep -q $'FAILED\t66\tconverter definition is missing or unreadable' \
     "$missing_definition_dir/status/status-0.status"
 
+# Isolated mode (default) must pass --disable-cache and log cache mode.
+grep -q -- '--disable-cache' "$success_dir/runtime-args"
+grep -q 'Image pull cache mode: isolated' "$success_dir/job.log"
+grep -q 'Container build finished in ' "$success_dir/job.log"
+grep -q 'SIF validated and published in ' "$success_dir/job.log"
+
+# Persistent cache mode (#44):
+# - omits --disable-cache
+# - honors configured_cachedir even when SLURM_TMPDIR is set
+# - retains cache contents after both success and failure
+# - still removes task scratch workspace under SLURM_TMPDIR
+# - keeps older version SIFs intact when building a newer version
+persistent_dir="$test_root/persistent-cache"
+persistent_bin="$persistent_dir/bin"
+persistent_cache_dir="$persistent_dir/shared cache"
+mkdir -p "$persistent_bin" "$persistent_dir/status" "$persistent_dir/slurm-tmp" \
+    "$persistent_dir/shared" "$persistent_cache_dir"
+cat > "$persistent_bin/apptainer" <<'EOF'
+#!/bin/bash
+case $1 in
+    --version)
+        echo "apptainer version fake-1.4"
+        ;;
+    inspect)
+        [ -s "$2" ]
+        ;;
+    build)
+        if [ "${2:-}" = --help ]; then
+            echo '    --mksquashfs-args string   arguments for mksquashfs'
+            exit 0
+        fi
+        printf '%s\n' "$*" > "${FAKE_RUNTIME_ARGS:?}"
+        printf '%s\n' "${APPTAINER_CACHEDIR:-}" > "${FAKE_CACHE_DIR_FILE:?}"
+        printf '%s\n' "${APPTAINER_TMPDIR:-}" > "${FAKE_TMP_DIR_FILE:?}"
+        mkdir -p "${APPTAINER_CACHEDIR:?}/oci-blob"
+        printf 'cached-layer\n' > "${APPTAINER_CACHEDIR}/oci-blob/sha256-shared"
+        if [ "${FAKE_RUNTIME_MODE:-success}" = permanent ]; then
+            echo 'FATAL: manifest unknown' >&2
+            exit 22
+        fi
+        destination=${@: -2:1}
+        source=${@: -1}
+        printf 'valid-sif-%s\n' "$source" > "$destination"
+        ;;
+    *)
+        exit 64
+        ;;
+esac
+EOF
+chmod +x "$persistent_bin/apptainer"
+
+write_manifest "$persistent_dir/manifest-v1.tsv" "$persistent_dir/shared/imagej_v1.sif"
+PATH="$persistent_bin:$PATH" \
+FAKE_RUNTIME_ARGS="$persistent_dir/args-v1" \
+FAKE_CACHE_DIR_FILE="$persistent_dir/used-cache-v1" \
+FAKE_TMP_DIR_FILE="$persistent_dir/used-tmp-v1" \
+BIOMERO_APPTAINER_PERSISTENT_CACHE=1 \
+SLURM_ARRAY_JOB_ID=200 \
+SLURM_ARRAY_TASK_ID=0 \
+SLURM_TMPDIR="$persistent_dir/slurm-tmp" \
+    bash "$runner" "$persistent_dir/manifest-v1.tsv" "$persistent_dir/status" \
+    "" "$persistent_cache_dir" > "$persistent_dir/v1.log" 2>&1
+
+if grep -q -- '--disable-cache' "$persistent_dir/args-v1"; then
+    echo 'persistent cache mode unexpectedly passed --disable-cache' >&2
+    exit 1
+fi
+expected_cache_path=$(cd "$persistent_cache_dir" && pwd -P)
+test "$(cat "$persistent_dir/used-cache-v1")" = "$expected_cache_path"
+case "$(cat "$persistent_dir/used-tmp-v1")" in
+    "$(cd "$persistent_dir/slurm-tmp" && pwd -P)"/*) ;;
+    *)
+        echo "expected APPTAINER_TMPDIR under SLURM_TMPDIR, got $(cat "$persistent_dir/used-tmp-v1")" >&2
+        exit 1
+        ;;
+esac
+test -f "$persistent_cache_dir/oci-blob/sha256-shared"
+test -z "$(find "$persistent_dir/slurm-tmp" -mindepth 1 -print -quit)"
+grep -q 'Image pull cache mode: persistent' "$persistent_dir/v1.log"
+grep -q 'Container build finished in ' "$persistent_dir/v1.log"
+grep -q 'SIF validated and published in ' "$persistent_dir/v1.log"
+
+# Installing v2 reuses the persistent cache and leaves v1 SIF untouched.
+v1_checksum=$(cksum "$persistent_dir/shared/imagej_v1.sif")
+printf 'kind\tname\tversion\tsource_type\tsource\tdestination\n' > "$persistent_dir/manifest-v2.tsv"
+printf 'workflow\timagej\tv2\tregistry\texample/imagej\t%s\n' \
+    "$persistent_dir/shared/imagej_v2.sif" >> "$persistent_dir/manifest-v2.tsv"
+PATH="$persistent_bin:$PATH" \
+FAKE_RUNTIME_ARGS="$persistent_dir/args-v2" \
+FAKE_CACHE_DIR_FILE="$persistent_dir/used-cache-v2" \
+FAKE_TMP_DIR_FILE="$persistent_dir/used-tmp-v2" \
+BIOMERO_APPTAINER_PERSISTENT_CACHE=1 \
+SLURM_ARRAY_JOB_ID=201 \
+SLURM_ARRAY_TASK_ID=0 \
+SLURM_TMPDIR="$persistent_dir/slurm-tmp" \
+    bash "$runner" "$persistent_dir/manifest-v2.tsv" "$persistent_dir/status" \
+    "" "$persistent_cache_dir" > "$persistent_dir/v2.log" 2>&1
+
+test "$(cat "$persistent_dir/used-cache-v2")" = "$expected_cache_path"
+test -s "$persistent_dir/shared/imagej_v2.sif"
+test "$(cksum "$persistent_dir/shared/imagej_v1.sif")" = "$v1_checksum"
+test -f "$persistent_cache_dir/oci-blob/sha256-shared"
+
+# A failed build in persistent mode must retain the cache while cleaning scratch.
+printf 'kind\tname\tversion\tsource_type\tsource\tdestination\n' > "$persistent_dir/manifest-fail.tsv"
+printf 'workflow\timagej\tv3\tregistry\texample/imagej\t%s\n' \
+    "$persistent_dir/shared/imagej_v3.sif" >> "$persistent_dir/manifest-fail.tsv"
+if PATH="$persistent_bin:$PATH" \
+    FAKE_RUNTIME_MODE=permanent \
+    FAKE_RUNTIME_ARGS="$persistent_dir/args-fail" \
+    FAKE_CACHE_DIR_FILE="$persistent_dir/used-cache-fail" \
+    FAKE_TMP_DIR_FILE="$persistent_dir/used-tmp-fail" \
+    BIOMERO_APPTAINER_PERSISTENT_CACHE=1 \
+    SLURM_ARRAY_JOB_ID=202 \
+    SLURM_ARRAY_TASK_ID=0 \
+    SLURM_TMPDIR="$persistent_dir/slurm-tmp" \
+        bash "$runner" "$persistent_dir/manifest-fail.tsv" "$persistent_dir/status" \
+        "" "$persistent_cache_dir" > "$persistent_dir/fail.log" 2>&1; then
+    echo 'permanent error in persistent cache mode unexpectedly succeeded' >&2
+    exit 1
+fi
+test -f "$persistent_cache_dir/oci-blob/sha256-shared"
+test -z "$(find "$persistent_dir/slurm-tmp" -mindepth 1 -print -quit)"
+
 echo 'pull_images integration checks passed'

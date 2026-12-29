@@ -286,12 +286,31 @@ Apptainer temp and cache directories
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use ``apptainer_tmpdir`` and ``apptainer_cachedir`` when the default temporary
-or cache location is too small for large image pulls/builds.
+or cache location is too small for large image pulls/builds. Set
+``apptainer_persistent_cache=true`` (or ``BIOMERO_APPTAINER_PERSISTENT_CACHE=true``;
+defaults to ``false``) to opt into persistent OCI layer blob caching across
+workflow image builds.
 
 Impact:
 
-* Array tasks prefer ``SLURM_TMPDIR`` for OCI extraction, SquashFS creation,
-  and a task-private cache. Configured paths are fallbacks when it is absent.
+* **Isolated mode (default, ``apptainer_persistent_cache=false``):** array tasks
+  prefer ``SLURM_TMPDIR`` for OCI extraction, SquashFS creation, and a
+  task-private cache, pass ``--disable-cache``, and delete both the scratch
+  workspace and task cache after success or failure. Configured paths are
+  fallbacks when ``SLURM_TMPDIR`` is absent.
+* **Persistent mode (``apptainer_persistent_cache=true``):** tasks omit
+  ``--disable-cache`` and reuse content-addressed OCI blobs in a stable per-user
+  cache directory. Configured ``apptainer_cachedir`` takes precedence over
+  ``SLURM_TMPDIR`` so local scratch still handles temporary extraction/SquashFS
+  workspaces (which are always cleaned up), while the persistent cache is
+  retained after both successful and failed builds.
+* **Filesystem and maintenance requirements:** enable persistent caching only
+  when the cache directory is per-user and resides on a filesystem supporting
+  atomic rename. A node-local cache benefits subsequent builds on the same node,
+  while a shared filesystem cache benefits builds across nodes. Existing
+  version-specific SIF files are never modified or pruned by cache maintenance;
+  administrators can inspect and prune disposable blobs outside active builds
+  with ``apptainer cache list`` and ``apptainer cache clean --days <N>``.
 * Temporary data and partial shared SIFs are removed after success or failure.
 * A completed SIF is published only after local and shared-copy inspection,
   using an atomic rename in the destination directory.
@@ -581,6 +600,7 @@ client-level options introduced, including:
 * ``image_pull_partition``
 * ``apptainer_tmpdir``
 * ``apptainer_cachedir``
+* ``apptainer_persistent_cache``
 * ``slurm_zip_cmd``
 * ``analytics_rebuild_start_time``
 * ``analytics_rebuild_days_ago``

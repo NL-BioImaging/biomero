@@ -2667,6 +2667,7 @@ def test_from_config(mock_ConfigParser,
         image_pull_partition=mv,
         apptainer_tmpdir=mv,
         apptainer_cachedir=mv,
+        apptainer_persistent_cache=False,
         slurm_zip_cmd=mv,
         analytics_rebuild_start_time=mv,
         analytics_rebuild_days_ago=None,
@@ -4746,7 +4747,9 @@ def test_setup_converters_image_pull_via_sbatch(
         call.args[0] for call in mock_stringio.call_args_list
         if isinstance(call.args[0], str)
         and "command -v apptainer" in call.args[0])
-    assert '"$container_runtime" build --force --disable-cache' in script
+    assert '"$container_runtime" build --force' in script
+    assert "cache_flags=(--disable-cache)" in script
+    assert "BIOMERO_APPTAINER_PERSISTENT_CACHE" in script
     assert "skopeo" not in script
     assert "BIOMERO_PULL_CPUS" in script
     sbatch_command = next(

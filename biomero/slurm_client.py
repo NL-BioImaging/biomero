@@ -542,6 +542,8 @@ class SlurmClient(Connection):
             slurm_env.BIOMERO_APPTAINER_TMPDIR],
         ("SLURM", "apptainer_cachedir"): [
             slurm_env.BIOMERO_APPTAINER_CACHEDIR],
+        ("SLURM", "apptainer_persistent_cache"): [
+            slurm_env.BIOMERO_APPTAINER_PERSISTENT_CACHE],
         ("SLURM", "slurm_zip_cmd"): [slurm_env.BIOMERO_SLURM_ZIP_CMD],
         ("SLURM", "slurm_lock_cmd"): [slurm_env.BIOMERO_SLURM_LOCK_CMD],
         ("SLURM", "ssh_recovery_timeout"): [
@@ -862,7 +864,8 @@ class SlurmClient(Connection):
                  job_status_retry_seconds: float =
                  DEFAULT_JOB_STATUS_RETRY_SECONDS,
                  ssh_recovery_timeout: int = DEFAULT_SSH_RECOVERY_TIMEOUT,
-                 slurm_lock_cmd: str = DEFAULT_SLURM_LOCK_CMD):
+                 slurm_lock_cmd: str = DEFAULT_SLURM_LOCK_CMD,
+                 apptainer_persistent_cache: bool = False):
         """
         Initializes a new instance of the SlurmClient class.
 
@@ -1071,6 +1074,12 @@ class SlurmClient(Connection):
                 ``APPTAINER_CACHEDIR`` and ``SINGULARITY_CACHEDIR`` for image
                 pull/build commands when set. Overridable via
                 ``BIOMERO_APPTAINER_CACHEDIR``. Defaults to None.
+            apptainer_persistent_cache (bool, optional): If True, image pull
+                workers omit ``--disable-cache``, honor ``apptainer_cachedir``
+                over ``SLURM_TMPDIR``, and retain the per-user OCI layer cache
+                after both successful and failed builds while still cleaning
+                per-task scratch workspaces. Overridable via
+                ``BIOMERO_APPTAINER_PERSISTENT_CACHE``. Defaults to False.
             slurm_zip_cmd (str, optional): Command used to zip job output on
                 the cluster. ``zip`` (including an explicit path ending in
                 ``/zip``) selects Info-ZIP syntax and the corresponding
@@ -1158,6 +1167,7 @@ class SlurmClient(Connection):
         self.image_pull_partition = image_pull_partition
         self.apptainer_tmpdir = apptainer_tmpdir
         self.apptainer_cachedir = apptainer_cachedir
+        self.apptainer_persistent_cache = apptainer_persistent_cache
         self.slurm_zip_cmd = slurm_zip_cmd
         self.analytics_rebuild_start_time = analytics_rebuild_start_time
         self.analytics_rebuild_days_ago = analytics_rebuild_days_ago
@@ -1355,10 +1365,12 @@ class SlurmClient(Connection):
             self._flag_value(resource_params, "cpus-per-task") or "1")
         logger.info(f"Image pull job resources: {resource_params}, "
                     f"{squashfs_processes} SquashFS process(es)")
+        persistent_cache_flag = "1" if self.apptainer_persistent_cache else "0"
         array_params = [
             f"--array=0-{task_count - 1}%{self.image_pull_concurrency}",
             f"--job-name={IMAGE_PULL_JOB_NAME}",
-            f"--export=ALL,BIOMERO_PULL_CPUS={squashfs_processes}",
+            (f"--export=ALL,BIOMERO_PULL_CPUS={squashfs_processes},"
+             f"BIOMERO_APPTAINER_PERSISTENT_CACHE={persistent_cache_flag}"),
             f"--output={posixpath.join(status_dir, 'pull-image-%A_%a.log')}",
         ]
         script_args = " ".join(shlex.quote(value or "") for value in (
@@ -1864,12 +1876,14 @@ class SlurmClient(Connection):
             SSHException: If starting the pulls fails.
         """
         commands = []
+        persistent_cache_flag = "1" if self.apptainer_persistent_cache else "0"
         for index in range(task_count):
             logfile = posixpath.join(
                 status_dir, f"pull-image-direct_{index}.log")
             commands.append(
                 "nohup env "
                 f"BIOMERO_PULL_CPUS={shlex.quote(self.image_pull_cpus or '1')} "
+                f"BIOMERO_APPTAINER_PERSISTENT_CACHE={persistent_cache_flag} "
                 f"SLURM_ARRAY_TASK_ID={index} "
                 f"SLURM_ARRAY_JOB_ID=direct-{submission_id} "
                 f"bash {shlex.quote(script_path)} "
@@ -2584,6 +2598,16 @@ class SlurmClient(Connection):
             empty_is_none=True,
         )
 
+        apptainer_persistent_cache = cls._get_config_value(
+            configs,
+            section="SLURM",
+            option="apptainer_persistent_cache",
+            default=False,
+            env_vars=cls._CONFIG_ENV_VARS[
+                ("SLURM", "apptainer_persistent_cache")],
+            value_type=bool,
+        )
+
         slurm_zip_cmd = cls._get_config_value(
             configs,
             section="SLURM",
@@ -2748,6 +2772,7 @@ class SlurmClient(Connection):
                    image_pull_partition=image_pull_partition,
                    apptainer_tmpdir=apptainer_tmpdir,
                    apptainer_cachedir=apptainer_cachedir,
+                   apptainer_persistent_cache=apptainer_persistent_cache,
                    slurm_zip_cmd=slurm_zip_cmd,
                    analytics_rebuild_start_time=analytics_rebuild_start_time,
                    analytics_rebuild_days_ago=analytics_rebuild_days_ago)

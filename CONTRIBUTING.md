@@ -46,7 +46,7 @@ python -m pip install --editable ".[test]"
 ## Tests
 
 ```bash
-python -m pytest tests/unit/ --cov=biomero --cov-report=xml   # what CI runs
+python -m pytest tests/unit/ --cov=biomero --cov-branch --cov-report=xml   # what CI runs
 python -m pytest tests/unit/test_slurm_client.py -q           # one file
 ```
 
